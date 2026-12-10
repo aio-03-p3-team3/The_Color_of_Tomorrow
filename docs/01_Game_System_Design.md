@@ -1,9 +1,7 @@
-# THE COLOR OF TOMORROW
-## 게임 시스템 기획서 | Game Design Document
+# 게임 시스템 기획서 | Game Design Document
 
 | 문서 정보 | 내용 |
 |---|---|
-| 문서 ID | TCT-GDD |
 | 문서 상태 | 개정 설계안 |
 | 대상 | 기획 · 클라이언트 · 서버 · AI 개발 |
 | 관련 문서 | [개발 구현 설계서](02_Technical_Design.md) |
@@ -14,7 +12,6 @@
 
 | 항목 | 정의 |
 |---|---|
-| 프로젝트명 | The Color of Tomorrow |
 | 장르 | 연애 시뮬레이션 / 대화형 어드벤처 |
 | 플랫폼 | 모바일 화면비 기반 웹 게임 |
 | 플레이 형태 | 싱글 플레이 |
