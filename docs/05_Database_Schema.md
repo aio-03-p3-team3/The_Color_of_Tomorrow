@@ -2,10 +2,10 @@
 
 | 항목 | 내용 |
 |---|---|
-| 상태 | P0 구현 설계안 |
+| 상태 | P0 PostgreSQL 마이그레이션 및 API 적용 |
 | 저장소 | PostgreSQL 17, `game`·`integration` 스키마 |
 | 범위 | 게임 세션, 시간, 메신저, 약속, 캘린더, SNS, 홈 알림, 사건·엔딩, NPC 상태, 외부 연동 |
-| 현재 적용 범위 | 새 Compose DB 초기화에서 `vector` 확장, 앱 계정, `game`·`integration` 스키마를 생성한다. 각 스키마의 테이블과 Alembic 마이그레이션은 구현 예정이다. |
+| 현재 적용 범위 | Compose 초기화에서 `vector`와 두 스키마를 준비한다. Alembic `0001`부터 `0006`까지 게임 테이블, 작업 큐와 NPC 기억 임베딩 테이블을 적용한다. |
 
 [게임 시스템 기획서](01_Game_System_Design.md) · [동적 시나리오 시스템](01-1_Scenario_System_Design.md) · [캐릭터 상태 설계](04_Character_State_Design.md) · [API 계약과 Swagger](DEVELOPMENT.md#api-계약과-swagger)
 
@@ -104,7 +104,11 @@ NPC 소유 상태·관계·목표·기억은 `(session_id, npc_actor_id)`로 조
 
 날짜와 NPC별로 감독 시나리오를 확정한 뒤 해당 NPC의 목표와 일과를 만든다. 성공한 재계획은 이전 계획의 지나간 시간과 확정 약속을 보존하고 현재 슬롯의 남은 구간과 미래 일과를 바꾼다. 새 계획의 슬롯 24개를 검증한 다음 한 트랜잭션에서 현재 버전을 교체한다. 생성에 실패하면 해당 날짜의 유효 계획을 유지하거나 고정 일과와 확정 약속을 반영한 기본 계획을 활성화한다.
 
-메모리 본문과 출처가 P0 저장 기준이며, 임베딩 컬럼·모델·차원·검색 인덱스는 임베딩 모델 선정 후 별도 마이그레이션으로 정의한다.
+메모리 본문과 출처는 `game.npc_memories`에 저장한다. `game.npc_memory_embeddings`는 `(session_id, npc_actor_id, memory_seq)`를 PK와 원본 기억 FK로 사용하며, `embedding public.vector(1536)`, `model text`, `created_at timestamptz`를 저장한다. 모델은 `text-embedding-3-small`이고, 원본 기억이 삭제되면 임베딩도 삭제된다.
+
+기억을 저장하는 트랜잭션에서 `integration.game_jobs`에 임베딩 작업을 추가한다. 작업자는 외부 호출 후 임대 토큰을 확인하고 벡터와 완료 상태를 함께 저장한다. 기존 기억은 마이그레이션 이후 백필 명령으로 큐에 추가한다.
+
+의미 검색은 세션과 NPC로 먼저 범위를 좁히고, 코사인 거리가 가까운 순서로 최대 8건을 읽는다. 거리가 같으면 큰 기억 순번이 먼저다. 질의를 임베딩할 수 없거나 저장한 벡터가 없으면 같은 NPC의 최근 기억을 읽는다. 성찰의 처리 범위는 아래 순번 규칙을 따른다. [임베딩 모델](https://developers.openai.com/api/docs/guides/embeddings) · [pgvector 검색](https://github.com/pgvector/pgvector#filtering)
 
 ### 성찰 저장과 조회
 
@@ -216,11 +220,11 @@ erDiagram
 
 ## 8. 마이그레이션 적용 순서
 
-1. DB 초기화에서 `game`, `integration`과 앱 계정을 준비한다. Alembic을 도입하면 `version_table_schema`를 `integration`으로 지정한다.
-2. `game`에 세션·날짜·초기 콘텐츠·인물·대화 구간을 만든다. 세션의 현재 날짜 FK는 세션과 날짜 테이블을 모두 만든 뒤 추가한다.
-3. 대화방, 후보, 약속·예약, 사건·장면·선택지, 타임라인을 만든다. 활성 사건, 종료 대기 사건, 읽음 위치, 현재·결과 장면처럼 서로 참조하는 FK는 양쪽 테이블을 만든 뒤 추가한다.
-4. `game`에 홈 알림, NPC 상태·기억, SNS를 생성하고 초기 캐릭터·장소를 등록한다. `integration.game_jobs`에는 `game.game_sessions`를 참조하는 FK와 작업 큐 인덱스를 추가한다.
-5. 아래 화면별 흐름에 더해 재시작 후 대화 내역 복원, 중복 전송, 같은 시각 약속 동시 허락, 사건 선택 재전송과 다른 세션 ID에 대한 참조 차단을 검증한다.
+1. DB 초기화에서 `game`, `integration`, `vector`와 앱 계정을 준비한다. Alembic은 `integration.alembic_version`에 이력을 기록한다.
+2. `0001`은 세션·날짜·인물·대화 구간·대화방과 외부 작업 큐를 생성한다.
+3. `0002`는 메신저 타임라인과 홈 알림을, `0003`은 NPC 상태·기억·일과를 생성한다.
+4. `0004`는 약속·예약·사건·장면·선택지를 생성하고 타임라인과 사건 참조를 연결한다. `0005`는 공개 SNS를 생성한다.
+5. `0006`은 기억 임베딩 테이블을 생성한다. 기존 기억의 임베딩 작업은 업그레이드 후 백필한다.
 
 ### 대화 구간과 성찰 검증 사례
 

@@ -14,6 +14,8 @@
 | CSS | Tailwind CSS v4 | 유틸리티 기반 스타일링 |
 | API 서버 | Python, FastAPI, Pydantic Settings, PyJWT | HTTP API, 환경설정 로딩, JWT 인증 |
 | 데이터 저장소 | PostgreSQL, pgvector 이미지 | 관계형 데이터와 벡터 검색 기반 |
+| DB·마이그레이션 | SQLAlchemy, psycopg 3, Alembic | DB 트랜잭션과 스키마 변경 관리 |
+| 임베딩 | `text-embedding-3-small`, pgvector `vector(1536)` | NPC 소유 기억의 코사인 거리 검색 |
 | 개발 환경 | Docker Compose | 프런트엔드, API, DB 로컬 실행 |
 | 테스트 | Vitest, pytest | 프런트엔드와 백엔드 API 계약 테스트 |
 | 린트·포맷 | Biome, Ruff | 프런트엔드 및 백엔드 코드 검사 |
@@ -26,8 +28,6 @@
 | 애니메이션 | Motion | 화면 전환과 UI 애니메이션 |
 | 에이전트 워크플로 | LangGraph | 상태 기반 분기, 재시도, 승인 대기 및 재개 |
 | 언어 모델 | 구조화 출력과 도구 호출을 지원하는 모델 | 인물 판단, 성찰, 시간 계획, 사건 구성 |
-| 임베딩 | 한국어 의미 검색을 지원하는 모델 | 관련 기억 검색 |
-| ORM·마이그레이션 | SQLAlchemy, Alembic | DB 트랜잭션과 스키마 변경 관리 |
 | 메시지 전달 | HTTP 및 SSE 또는 요청 기반 갱신 | 응답과 상태 변화 순차 표시 |
 | 배포 자동화 | GitHub Actions | 검사·빌드 및 EC2 배포 자동화 |
 
@@ -143,6 +143,17 @@ docker compose -p app-dev --env-file .env -f compose.yaml -f compose.dev.yaml ex
   bash /docker-entrypoint-initdb.d/20-create-app-schemas.sh
 ```
 
+`make dev-up`은 DB가 준비된 뒤 `make db-upgrade`로 Alembic을 적용한다. API를 Compose 밖에서 실행할 때는 `DATABASE_URL`에 `postgresql+psycopg` 연결 주소를 설정한다. `OPENAI_API_KEY`가 설정되면 작업자가 `text-embedding-3-small`로 임베딩을 생성하고, `OPENAI_MODEL`이 설정되면 NPC 대사와 일과 작성에도 OpenAI를 사용한다.
+
+기존 기억의 임베딩을 생성하려면 마이그레이션을 적용한 뒤 아래 명령으로 작업을 등록한다. 백필은 다시 실행할 수 있다.
+
+```sh
+docker compose -p app-dev --env-file .env -f compose.yaml -f compose.dev.yaml exec -T api \
+  uv run --no-sync python -m app.workflows.backfill
+```
+
+PostgreSQL 통합 테스트는 마이그레이션을 적용한 전용 테스트 DB의 `TEST_DATABASE_URL`을 지정하고 `make test-backend`를 실행한다.
+
 API만 실행할 때는 아래 명령을 사용한다.
 
 ```sh
@@ -154,6 +165,6 @@ uv run --project backend --env-file .env uvicorn app.main:app --host 127.0.0.1 -
 
 1. Swagger의 **인증**에서 `POST /api/auth/token`의 **Try it out**을 누르고 요청 본문 `{"key":"<API_ACCESS_KEY 값>"}`을 실행한다.
 2. 응답에서 `access_token`을 복사한다. 화면 상단의 **Authorize**에 토큰 값만 입력하면 Swagger가 `Authorization: Bearer <토큰>`을 보낸다.
-3. 기능별 **Responses**에서 성공 스키마와 상태별 오류 예시를 확인한다. 인증과 상태 확인은 실제로 동작한다. 게임 API는 유효한 요청에 `501 FEATURE_NOT_IMPLEMENTED`를 반환하며, Swagger에는 게임 로직을 연결할 때 적용할 성공 응답과 기능별 오류가 표시된다.
+3. 기능별 **Responses**에서 성공 스키마와 상태별 오류 예시를 확인한다. `POST /api/game/sessions`에서 세션을 만들고, 반환된 ID로 홈·메신저·날짜 진행을 시험할 수 있다.
 
 모든 오류 본문은 `{"code":"CHAT_WINDOW_CLOSED","message":"현재는 대화 가능 시간이 아닙니다."}` 형식이다. 클라이언트는 `code`로 분기하고 `message`를 표시한다. 토큰이 만료되면 같은 고정 키로 다시 발급받는다.
