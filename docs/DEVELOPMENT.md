@@ -136,6 +136,8 @@ make dev-ps
 
 `make dev-up`으로 개발 스택을 시작하면 기능별 API 계약을 확인할 수 있다. [Swagger UI](http://127.0.0.1:8000/docs) · [OpenAPI JSON](http://127.0.0.1:8000/openapi.json)
 
+게임 API와 연결할 PostgreSQL 테이블, 관계, 제약은 별도 설계 문서에서 관리한다. [DB 스키마 설계](05_Database_Schema.md)
+
 API만 실행할 때는 아래 명령을 사용한다.
 
 ```sh
