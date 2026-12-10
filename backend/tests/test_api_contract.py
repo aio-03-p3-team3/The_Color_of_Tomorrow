@@ -233,6 +233,11 @@ async def test_swagger_describes_security_models_and_expected_errors(client: Asy
     assert set(error_schema["required"]) == {"code", "message"}
     assert error_schema["additionalProperties"] is False
 
+    models = schema["components"]["schemas"]
+    session = models["SessionView"]
+    assert {"game_date", "game_time", "server_now"} <= set(session["required"])
+    assert session["properties"]["game_date"]["format"] == "date"
+    assert "place" in models["EventView"]["properties"]
     home_notifications = paths["/api/game/sessions/{session_id}/notifications"]["get"]
     assert home_notifications["tags"] == ["홈 알림"]
     assert home_notifications["summary"] == "홈 알림 조회"

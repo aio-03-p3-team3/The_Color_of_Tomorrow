@@ -29,6 +29,7 @@ class EventView(BaseModel):
     id: UUID
     title: str
     occurs_at: GameDateTime
+    place: str | None = None
     status: Literal["scheduled", "awaiting_choice", "resolved", "completed"]
     presentation: Literal["messenger", "scene"]
     conversation_id: UUID | None = None

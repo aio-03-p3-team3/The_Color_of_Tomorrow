@@ -8,7 +8,7 @@ from typing import Literal
 from uuid import UUID
 
 from fastapi import status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.api.contracts import (
     Command,
@@ -38,7 +38,11 @@ class SessionView(BaseModel):
 
     id: UUID
     phase: Literal["preparing", "playing", "event", "ending_day", "day_ready", "ending", "finished"]
+    game_date: date = Field(
+        description="현재 플레이 날짜. 23시 대화가 자정에 끝나도 취침 전에는 유지됩니다."
+    )
     game_time: GameDateTime
+    server_now: ServerDateTime = Field(description="남은 대화 시간을 계산할 서버 응답 시각.")
     chat_window: ChatWindowView | None = None
     unread_notification_count: int
     active_event_id: UUID | None = None
@@ -75,8 +79,9 @@ async def create_session(request: Command) -> SessionView:
 )
 async def get_session(session_id: UUID) -> SessionView:
     """
-    가상 시각, 대화 구간, 미확인 알림 수와 게임 진행 상태를 반환합니다.
+    현재 플레이 날짜와 가상 시각, 서버 응답 시각을 반환합니다.
 
+    대화 구간, 미확인 알림 수와 게임 진행 상태도 함께 조회합니다.
     대화 구간이 시작된 뒤에는 새로고침하거나 재접속해도 같은 현실 마감 시각을 사용합니다.
     """
     return feature_pending()
