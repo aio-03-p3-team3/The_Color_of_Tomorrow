@@ -1,3 +1,7 @@
+---
+status: NEEDS_UPDATE
+---
+
 # 게임 시스템 기획서 | Game Design Document
 
 | 문서 정보 | 내용 |

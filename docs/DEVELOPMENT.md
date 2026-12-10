@@ -1,3 +1,7 @@
+---
+status: ACTIVE
+---
+
 # 개발 문서
 
 로컬 개발에는 Docker Compose를 사용한다. 이 문서는 저장소 구조와 로컬 개발·검사 기준을 설명한다. AWS EC2 초기 설정과 CI/CD 계획은 [배포 문서](deploy.md)를 참고한다.
