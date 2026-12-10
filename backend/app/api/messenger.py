@@ -1,4 +1,4 @@
-"""Contracts for conversations, message history, sending, and read receipts."""
+"""Contracts for conversations, profiles, message history, and read receipts."""
 
 # ruff: noqa: ARG001
 # Route parameters define the contract until the game service is connected.
@@ -35,6 +35,30 @@ class ConversationView(BaseModel):
     last_item_at: GameDateTime | None = None
     unread_count: int
     input_status: Literal["available", "chat_window_closed", "pending_proposal", "unavailable"]
+
+
+class ProfileMusicView(BaseModel):
+    """The track shown on a character's public profile."""
+
+    title: str
+    artist: str
+    audio_url: str | None = Field(
+        default=None,
+        description="재생 가능한 음원 URL. null이면 곡 정보만 표시합니다.",
+    )
+
+
+class ConversationProfileView(CharacterView):
+    """The public profile of the NPC in the requested conversation."""
+
+    background_url: str | None = Field(
+        default=None,
+        description="공개 배경 이미지 URL. null이면 기본 배경을 사용합니다.",
+    )
+    music: ProfileMusicView | None = Field(
+        default=None,
+        description="프로필 음악. null이면 곡 정보와 재생 조작을 숨깁니다.",
+    )
 
 
 class TextMessageView(BaseModel):
@@ -97,6 +121,22 @@ class ReadMessages(RequestBody):
 )
 async def list_conversations(session_id: UUID) -> list[ConversationView]:
     """최근 활동 순으로 대화 목록을 조회합니다. 대화 구간 밖에서도 열람할 수 있습니다."""
+    return feature_pending()
+
+
+@router.get(
+    "/{conversation_id}/profile",
+    summary="대화 상대 공개 프로필 조회",
+    responses=game_error_responses(Error.SESSION_NOT_FOUND, Error.CONVERSATION_NOT_FOUND),
+)
+async def get_conversation_profile(
+    session_id: UUID, conversation_id: UUID
+) -> ConversationProfileView:
+    """
+    요청한 세션의 대화 상대가 공개한 이름, 프로필 사진, 배경과 음악을 조회합니다.
+
+    대화 구간 밖에서도 조회할 수 있습니다. 메시지 읽음 처리는 별도 API로 요청합니다.
+    """
     return feature_pending()
 
 

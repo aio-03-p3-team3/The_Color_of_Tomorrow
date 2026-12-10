@@ -179,6 +179,43 @@ async def test_direct_proposals_require_hourly_slots(
     )
 
 
+async def test_conversation_profile_contract(client: AsyncClient, settings: Settings) -> None:
+    """Expose a session-scoped public profile with the common API errors."""
+    assert settings.api_access_key is not None
+    token = await client.post(
+        AUTH_ENDPOINT, json={"key": settings.api_access_key.get_secret_value()}
+    )
+    headers = {"Authorization": f"Bearer {token.json()['access_token']}"}
+    conversations = f"{SESSION_PATH}/messenger/conversations"
+    profile = f"{conversations}/{uuid4()}/profile"
+    assert_error(await client.get(profile), Error.AUTH_REQUIRED)
+    assert_error(await client.get(profile, headers=headers), Error.FEATURE_NOT_IMPLEMENTED)
+    assert_error(
+        await client.get(f"{conversations}/invalid/profile", headers=headers),
+        Error.VALIDATION_ERROR,
+    )
+
+    schema = (await client.get("/openapi.json")).json()
+    template = "/api/game/sessions/{session_id}/messenger/conversations/{conversation_id}/profile"
+    responses = schema["paths"][template]["get"]["responses"]
+    assert responses["200"]["content"]["application/json"]["schema"]["$ref"] == (
+        "#/components/schemas/ConversationProfileView"
+    )
+    assert set(responses["404"]["content"]["application/json"]["examples"]) == {
+        "SESSION_NOT_FOUND",
+        "CONVERSATION_NOT_FOUND",
+    }
+    models = schema["components"]["schemas"]
+    assert set(models["ConversationProfileView"]["properties"]) == {
+        "id",
+        "name",
+        "avatar_url",
+        "background_url",
+        "music",
+    }
+    assert set(models["ProfileMusicView"]["properties"]) == {"title", "artist", "audio_url"}
+
+
 async def test_swagger_describes_security_models_and_expected_errors(client: AsyncClient) -> None:
     """Swagger can render the schema, including errors that share a status code."""
     swagger = await client.get("/docs")
