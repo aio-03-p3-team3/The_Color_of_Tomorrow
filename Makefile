@@ -1,0 +1,85 @@
+.DEFAULT_GOAL := help
+
+COMPOSE_PROJECT ?= app-dev
+ENV_FILE ?= .env
+COMPOSE_FILES := -f compose.yaml -f compose.dev.yaml
+COMPOSE := docker compose -p $(COMPOSE_PROJECT) --env-file $(ENV_FILE) $(COMPOSE_FILES)
+
+.PHONY: help install install-frontend install-backend \
+	dev-up dev-build dev-down dev-logs dev-ps dev-config \
+	lint lint-frontend lint-backend lint-fix lint-fix-frontend lint-fix-backend \
+	format format-frontend format-backend format-check format-check-frontend format-check-backend \
+	typecheck typecheck-frontend test test-frontend check
+
+help: ## Show available commands
+	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "%-24s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+
+install: install-frontend install-backend ## Install frontend and backend development dependencies
+
+install-frontend: ## Install frontend dependencies from the lockfile
+	npm ci --prefix frontend
+
+install-backend: ## Install backend dependencies, including development tools
+	uv sync --project backend
+
+dev-up: ## Build and start the local Compose development stack
+	$(COMPOSE) up --build --detach --wait
+
+dev-build: ## Build local Compose development images
+	$(COMPOSE) build
+
+dev-down: ## Stop and remove local Compose development containers
+	$(COMPOSE) down
+
+dev-logs: ## Follow logs from local Compose development services
+	$(COMPOSE) logs --follow
+
+dev-ps: ## Show local Compose development service status
+	$(COMPOSE) ps
+
+dev-config: ## Validate the merged local Compose configuration
+	$(COMPOSE) config --quiet
+
+lint: lint-frontend lint-backend ## Run frontend and backend linters
+
+lint-frontend: ## Run Biome lint checks
+	npm run lint --prefix frontend
+
+lint-backend: ## Run Ruff lint checks
+	uv run --project backend ruff check
+
+lint-fix: lint-fix-frontend lint-fix-backend ## Apply frontend and backend lint fixes
+
+lint-fix-frontend: ## Apply safe Biome lint fixes
+	npm run lint:fix --prefix frontend
+
+lint-fix-backend: ## Apply safe Ruff lint fixes
+	uv run --project backend ruff check --fix
+
+format: format-frontend format-backend ## Format frontend and backend files
+
+format-frontend: ## Format frontend files with Biome
+	npm run format --prefix frontend
+
+format-backend: ## Format backend files with Ruff
+	uv run --project backend ruff format
+
+format-check: format-check-frontend format-check-backend ## Check frontend and backend formatting
+
+format-check-frontend: ## Check frontend formatting with Biome
+	npm run format:check --prefix frontend
+
+format-check-backend: ## Check backend formatting with Ruff
+	uv run --project backend ruff format --check
+
+typecheck: typecheck-frontend ## Run frontend TypeScript checks
+
+typecheck-frontend: ## Typecheck frontend files
+	npm run typecheck --prefix frontend
+
+test: test-frontend ## Run available automated tests
+
+test-frontend: ## Run frontend Vitest tests once
+	npm test --prefix frontend
+
+check: lint format-check typecheck test ## Run lint, formatting, type, and test checks

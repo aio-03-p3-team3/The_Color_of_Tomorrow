@@ -1,0 +1,42 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "the-color-of-tomorrow-backend"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115,<1",
+    "pydantic-settings>=2.7,<3",
+    "uvicorn>=0.34,<1",
+]
+
+[tool.setuptools.packages.find]
+include = ["app", "app.*"]
+
+[tool.ruff]
+include = ["app/**/*.py", "tests/**/*.py"]
+extend-exclude = ["migrations/**"]
+force-exclude = true
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["ALL"]
+preview = false
+ignore = [
+    "CPY001", # No project-wide copyright header policy is defined.
+    "D203",   # Conflicts with the selected D211 class spacing rule.
+    "D212",   # Conflicts with the selected D213 docstring summary rule.
+    "COM812", # Conflicts with Ruff's formatter trailing-comma behavior.
+]
+
+[tool.ruff.format]
+line-ending = "lf"
+quote-style = "double"
+
+[dependency-groups]
+dev = [
+    "ruff>=0.17.6",
+]
