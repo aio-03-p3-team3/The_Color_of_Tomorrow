@@ -9,7 +9,7 @@ COMPOSE := docker compose -p $(COMPOSE_PROJECT) --env-file $(ENV_FILE) $(COMPOSE
 	dev-up dev-build dev-down dev-logs dev-ps dev-config \
 	lint lint-frontend lint-backend lint-fix lint-fix-frontend lint-fix-backend \
 	format format-frontend format-backend format-check format-check-frontend format-check-backend \
-	typecheck typecheck-frontend test test-frontend check
+	typecheck typecheck-frontend test test-frontend test-backend check
 
 help: ## Show available commands
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "%-24s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -77,9 +77,12 @@ typecheck: typecheck-frontend ## Run frontend TypeScript checks
 typecheck-frontend: ## Typecheck frontend files
 	npm run typecheck --prefix frontend
 
-test: test-frontend ## Run available automated tests
+test: test-frontend test-backend ## Run available automated tests
 
 test-frontend: ## Run frontend Vitest tests once
 	npm test --prefix frontend
+
+test-backend: ## Run backend API and OpenAPI contract tests
+	uv run --project backend pytest backend/tests
 
 check: lint format-check typecheck test ## Run lint, formatting, type, and test checks

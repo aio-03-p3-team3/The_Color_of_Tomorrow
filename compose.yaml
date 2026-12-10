@@ -24,6 +24,9 @@ services:
       context: ./backend
     environment:
       APP_NAME: The Color of Tomorrow
+      API_ACCESS_KEY: ${API_ACCESS_KEY:-}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-}
+      JWT_EXPIRE_SECONDS: "${JWT_EXPIRE_SECONDS:-3600}"
     depends_on:
       db:
         condition: service_healthy

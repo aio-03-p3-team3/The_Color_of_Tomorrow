@@ -1,0 +1,162 @@
+"""Contracts for conversations, message history, sending, and read receipts."""
+
+# ruff: noqa: ARG001
+# Route parameters define the contract until the game service is connected.
+
+from typing import Annotated, Literal
+from uuid import UUID
+
+from fastapi import status
+from pydantic import BaseModel, Field, StringConstraints
+
+from app.api.appointments import ProposalView
+from app.api.contracts import (
+    CharacterView,
+    Command,
+    Cursor,
+    GameDateTime,
+    PageSize,
+    RequestBody,
+    feature_pending,
+    game_error_responses,
+    game_router,
+)
+from app.api.errors import Error
+
+router = game_router("/game/sessions/{session_id}/messenger/conversations", "메신저")
+
+
+class ConversationView(BaseModel):
+    """Conversation state needed by the list and chat views."""
+
+    id: UUID
+    character: CharacterView
+    last_item_summary: str | None = None
+    last_item_at: GameDateTime | None = None
+    unread_count: int
+    input_status: Literal["available", "chat_window_closed", "pending_proposal", "unavailable"]
+
+
+class TextMessageView(BaseModel):
+    """A player or NPC message in the conversation timeline."""
+
+    kind: Literal["text"]
+    id: UUID
+    sent_at: GameDateTime
+    sender: Literal["player", "npc"]
+    text: str
+
+
+class ProposalMessageView(BaseModel):
+    """An appointment proposal in the conversation timeline."""
+
+    kind: Literal["proposal"]
+    id: UUID
+    sent_at: GameDateTime
+    proposal: ProposalView
+
+
+class EventMessageView(BaseModel):
+    """A link to the event being played in the conversation."""
+
+    kind: Literal["event"]
+    id: UUID
+    sent_at: GameDateTime
+    event_id: UUID
+    title: str
+
+
+class HistoryView(BaseModel):
+    """One page of the conversation in chronological order."""
+
+    conversation: ConversationView
+    items: list[
+        Annotated[
+            TextMessageView | ProposalMessageView | EventMessageView, Field(discriminator="kind")
+        ]
+    ]
+    next_cursor: str | None = None
+
+
+class SendMessage(Command):
+    """A natural-language message entered by the player."""
+
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+
+
+class ReadMessages(RequestBody):
+    """Mark the conversation read up to a specific timeline item."""
+
+    last_read_message_id: UUID
+
+
+@router.get(
+    "",
+    summary="대화 목록 조회",
+    responses=game_error_responses(Error.SESSION_NOT_FOUND),
+)
+async def list_conversations(session_id: UUID) -> list[ConversationView]:
+    """최근 활동 순으로 대화 목록을 조회합니다. 대화 구간 밖에서도 열람할 수 있습니다."""
+    return feature_pending()
+
+
+@router.get(
+    "/{conversation_id}/messages",
+    summary="대화 내역 조회",
+    responses=game_error_responses(
+        Error.SESSION_NOT_FOUND,
+        Error.CONVERSATION_NOT_FOUND,
+        Error.INVALID_CURSOR,
+    ),
+)
+async def list_messages(
+    session_id: UUID, conversation_id: UUID, before: Cursor = None, limit: PageSize = 30
+) -> HistoryView:
+    """
+    기본 요청은 최신 페이지를 반환합니다. 이전 내역은 next_cursor를 before로 보냅니다.
+
+    각 페이지 내 항목은 오래된 순서이며, 조회만으로 읽음 처리하지 않습니다.
+    """
+    return feature_pending()
+
+
+@router.post(
+    "/{conversation_id}/messages",
+    summary="메시지 전송",
+    status_code=status.HTTP_201_CREATED,
+    responses=game_error_responses(
+        Error.SESSION_NOT_FOUND,
+        Error.CONVERSATION_NOT_FOUND,
+        Error.SESSION_NOT_PLAYABLE,
+        Error.CHAT_WINDOW_CLOSED,
+        Error.PENDING_PROPOSAL,
+        Error.REQUEST_ID_REUSED,
+    ),
+)
+async def send_message(
+    session_id: UUID, conversation_id: UUID, request: SendMessage
+) -> TextMessageView:
+    """
+    마감 전에 서버에서 접수한 메시지를 저장합니다. 해당 대화의 미결 카드는 입력을 막습니다.
+
+    NPC 응답은 마감 뒤에도 내역에 추가될 수 있습니다. 같은 client_request_id로 재시도하면
+    저장했던 메시지를 반환합니다.
+    """
+    return feature_pending()
+
+
+@router.put(
+    "/{conversation_id}/read",
+    summary="대화 읽음 처리",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=game_error_responses(
+        Error.SESSION_NOT_FOUND,
+        Error.CONVERSATION_NOT_FOUND,
+        Error.MESSAGE_NOT_FOUND,
+    ),
+)
+async def mark_messages_read(
+    session_id: UUID, conversation_id: UUID, request: ReadMessages
+) -> None:
+    """해당 항목까지 읽음 처리합니다. 기존 읽음 위치보다 뒤로 이동하지 않습니다."""
+    feature_pending()
