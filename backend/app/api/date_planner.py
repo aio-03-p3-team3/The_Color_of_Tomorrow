@@ -1,16 +1,15 @@
 """Contract for requesting appointment candidates."""
 
-# ruff: noqa: ARG001
-# Route parameters define the contract until the game service is connected.
-
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints, TypeAdapter
 
 from app.api.appointments import AppointmentSlot
-from app.api.contracts import RequestBody, feature_pending, game_error_responses, game_router
+from app.api.contracts import RequestBody, game_error_responses, game_router
 from app.api.errors import Error
+from app.db.connection import GameDB
+from app.domain import appointments
 
 router = game_router("/game/sessions/{session_id}/date-planner", "데이트 도우미")
 
@@ -67,11 +66,16 @@ PlannerResult = Annotated[
         Error.SERVICE_UNAVAILABLE,
     ),
 )
-async def request_candidates(session_id: UUID, request: CandidateRequest) -> PlannerResult:
+async def request_candidates(
+    session_id: UUID, request: CandidateRequest, db: GameDB
+) -> PlannerResult:
     """
     대화 구간 밖에서도 후보를 요청할 수 있으며 상대의 비공개 일정은 표시하지 않습니다.
 
     조건이 더 필요하면 추가 질문을 반환합니다. 답을 받은 클라이언트는 기존 조건과 답을
     합쳐 다시 요청합니다. 가능한 후보가 없어도 정상 응답을 반환합니다.
     """
-    return feature_pending()
+    result = await appointments.candidates(
+        db, session_id, request.character_id, request.preferences
+    )
+    return TypeAdapter(PlannerResult).validate_python(result)

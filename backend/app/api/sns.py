@@ -1,8 +1,5 @@
 """Contract for the public, read-only NPC feed."""
 
-# ruff: noqa: ARG001
-# Route parameters define the contract until the game service is connected.
-
 from typing import Literal
 from uuid import UUID
 
@@ -13,11 +10,12 @@ from app.api.contracts import (
     Cursor,
     GameDateTime,
     PageSize,
-    feature_pending,
     game_error_responses,
     game_router,
 )
 from app.api.errors import Error
+from app.db.connection import GameDB
+from app.domain import feeds
 
 router = game_router("/game/sessions/{session_id}/sns", "SNS")
 
@@ -45,6 +43,8 @@ class FeedView(BaseModel):
     summary="SNS 공개 피드 조회",
     responses=game_error_responses(Error.SESSION_NOT_FOUND, Error.INVALID_CURSOR),
 )
-async def list_posts(session_id: UUID, cursor: Cursor = None, limit: PageSize = 30) -> FeedView:
+async def list_posts(
+    session_id: UUID, db: GameDB, cursor: Cursor = None, limit: PageSize = 30
+) -> FeedView:
     """대화 구간 밖에서도 NPC의 공개 게시물을 최신순으로 조회할 수 있습니다."""
-    return feature_pending()
+    return FeedView.model_validate(await feeds.posts(db, session_id, cursor, limit))

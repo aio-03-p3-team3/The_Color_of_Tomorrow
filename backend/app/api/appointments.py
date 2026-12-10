@@ -1,8 +1,5 @@
 """Contracts for appointment proposals and player decisions."""
 
-# ruff: noqa: ARG001
-# Route parameters define the contract until the game service is connected.
-
 from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
@@ -15,11 +12,12 @@ from app.api.contracts import (
     Command,
     GameDateTime,
     RequestBody,
-    feature_pending,
     game_error_responses,
     game_router,
 )
 from app.api.errors import Error
+from app.db.connection import GameDB
+from app.domain import appointments, gameplay
 
 router = game_router("/game/sessions/{session_id}", "약속")
 ShortText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
@@ -104,7 +102,7 @@ class ProposalView(AppointmentSlot):
     ),
 )
 async def create_proposal(
-    session_id: UUID, conversation_id: UUID, request: ProposalRequest
+    session_id: UUID, conversation_id: UUID, request: ProposalRequest, db: GameDB
 ) -> ProposalView:
     """
     대화 구간이 열려 있고 대화방에 미결 카드가 없으면 참여자의 일정을 검사합니다.
@@ -112,7 +110,14 @@ async def create_proposal(
     선택한 후보 또는 직접 입력한 제안을 같은 메신저 카드로 등록합니다.
     같은 client_request_id로 재시도해도 제안은 한 건만 등록됩니다.
     """
-    return feature_pending()
+    proposal = await appointments.create_player_proposal(
+        db,
+        session_id,
+        conversation_id,
+        request.client_request_id,
+        request.proposal.model_dump(mode="json"),
+    )
+    return ProposalView.model_validate(proposal)
 
 
 @router.post(
@@ -128,7 +133,7 @@ async def create_proposal(
     ),
 )
 async def decide_proposal(
-    session_id: UUID, proposal_id: UUID, request: ProposalDecision
+    session_id: UUID, proposal_id: UUID, request: ProposalDecision, db: GameDB
 ) -> ProposalView:
     """
     플레이어가 받은 제안에 대화 구간 중 응답하고 처리된 카드를 받습니다.
@@ -136,4 +141,8 @@ async def decide_proposal(
     허락 시 시작 시각이 이미 지났거나 일정이 겹치면 만료된 카드를 성공 응답으로
     반환합니다. 동일한 결정의 재요청에는 현재 카드를 반환합니다.
     """
-    return feature_pending()
+    game = await gameplay.advance(db, await db.game(session_id, lock=True))
+    card = await appointments.proposal(db, session_id, proposal_id)
+    return ProposalView.model_validate(
+        await appointments.resolve(db, game, card, request.decision, player=True)
+    )

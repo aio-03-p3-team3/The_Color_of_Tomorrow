@@ -49,7 +49,6 @@ class Error(Enum):
     INVALID_CHOICE = 422, "현재 장면에서 제공하는 선택지를 선택해 주세요."
     INVALID_CURSOR = 422, "이 목록에서 사용할 수 있는 페이지 커서가 아닙니다."
     INTERNAL_ERROR = 500, "서버 오류가 발생했습니다."
-    FEATURE_NOT_IMPLEMENTED = 501, "API 계약이 정의되어 있으며 게임 로직은 구현 예정입니다."
     AUTH_NOT_CONFIGURED = 503, "인증 설정을 확인해 주세요."
     SERVICE_UNAVAILABLE = 503, "기능을 일시적으로 사용할 수 없습니다. 다시 시도해 주세요."
 

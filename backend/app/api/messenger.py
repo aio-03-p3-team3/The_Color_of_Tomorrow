@@ -1,8 +1,5 @@
 """Contracts for conversations, profiles, message history, and read receipts."""
 
-# ruff: noqa: ARG001
-# Route parameters define the contract until the game service is connected.
-
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -17,11 +14,12 @@ from app.api.contracts import (
     GameDateTime,
     PageSize,
     RequestBody,
-    feature_pending,
     game_error_responses,
     game_router,
 )
 from app.api.errors import Error
+from app.db.connection import GameDB
+from app.domain import messenger
 
 router = game_router("/game/sessions/{session_id}/messenger/conversations", "메신저")
 
@@ -119,9 +117,12 @@ class ReadMessages(RequestBody):
     summary="대화 목록 조회",
     responses=game_error_responses(Error.SESSION_NOT_FOUND),
 )
-async def list_conversations(session_id: UUID) -> list[ConversationView]:
+async def list_conversations(session_id: UUID, db: GameDB) -> list[ConversationView]:
     """최근 활동 순으로 대화 목록을 조회합니다. 대화 구간 밖에서도 열람할 수 있습니다."""
-    return feature_pending()
+    return [
+        ConversationView.model_validate(row)
+        for row in await messenger.conversations(db, session_id)
+    ]
 
 
 @router.get(
@@ -130,14 +131,16 @@ async def list_conversations(session_id: UUID) -> list[ConversationView]:
     responses=game_error_responses(Error.SESSION_NOT_FOUND, Error.CONVERSATION_NOT_FOUND),
 )
 async def get_conversation_profile(
-    session_id: UUID, conversation_id: UUID
+    session_id: UUID, conversation_id: UUID, db: GameDB
 ) -> ConversationProfileView:
     """
     요청한 세션의 대화 상대가 공개한 이름, 프로필 사진, 배경과 음악을 조회합니다.
 
     대화 구간 밖에서도 조회할 수 있습니다. 메시지 읽음 처리는 별도 API로 요청합니다.
     """
-    return feature_pending()
+    return ConversationProfileView.model_validate(
+        await messenger.profile(db, session_id, conversation_id)
+    )
 
 
 @router.get(
@@ -150,14 +153,16 @@ async def get_conversation_profile(
     ),
 )
 async def list_messages(
-    session_id: UUID, conversation_id: UUID, before: Cursor = None, limit: PageSize = 30
+    session_id: UUID, conversation_id: UUID, db: GameDB, before: Cursor = None, limit: PageSize = 30
 ) -> HistoryView:
     """
     기본 요청은 최신 페이지를 반환합니다. 이전 내역은 next_cursor를 before로 보냅니다.
 
     각 페이지 내 항목은 오래된 순서이며, 조회만으로 읽음 처리하지 않습니다.
     """
-    return feature_pending()
+    return HistoryView.model_validate(
+        await messenger.history(db, session_id, conversation_id, before, limit)
+    )
 
 
 @router.post(
@@ -174,7 +179,7 @@ async def list_messages(
     ),
 )
 async def send_message(
-    session_id: UUID, conversation_id: UUID, request: SendMessage
+    session_id: UUID, conversation_id: UUID, request: SendMessage, db: GameDB
 ) -> TextMessageView:
     """
     마감 전에 서버에서 접수한 메시지를 저장합니다. 해당 대화의 미결 카드는 입력을 막습니다.
@@ -182,7 +187,10 @@ async def send_message(
     NPC 응답은 마감 뒤에도 내역에 추가될 수 있습니다. 같은 client_request_id로 재시도하면
     저장했던 메시지를 반환합니다.
     """
-    return feature_pending()
+    item = await messenger.send(
+        db, session_id, conversation_id, request.client_request_id, request.text
+    )
+    return TextMessageView.model_validate(item)
 
 
 @router.put(
@@ -196,7 +204,7 @@ async def send_message(
     ),
 )
 async def mark_messages_read(
-    session_id: UUID, conversation_id: UUID, request: ReadMessages
+    session_id: UUID, conversation_id: UUID, request: ReadMessages, db: GameDB
 ) -> None:
     """해당 항목까지 읽음 처리합니다. 기존 읽음 위치보다 뒤로 이동하지 않습니다."""
-    feature_pending()
+    await messenger.mark_read(db, session_id, conversation_id, request.last_read_message_id)

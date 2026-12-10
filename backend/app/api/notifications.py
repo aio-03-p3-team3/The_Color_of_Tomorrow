@@ -1,8 +1,5 @@
 """Contracts for in-game home notifications and their read state."""
 
-# ruff: noqa: ARG001
-# Route parameters define the contract until the game service is connected.
-
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -13,11 +10,12 @@ from app.api.contracts import (
     Cursor,
     GameDateTime,
     PageSize,
-    feature_pending,
     game_error_responses,
     game_router,
 )
 from app.api.errors import Error
+from app.db.connection import GameDB
+from app.domain import feeds
 
 router = game_router("/game/sessions/{session_id}/notifications", "홈 알림")
 
@@ -60,14 +58,14 @@ class NotificationList(BaseModel):
     responses=game_error_responses(Error.SESSION_NOT_FOUND, Error.INVALID_CURSOR),
 )
 async def list_notifications(
-    session_id: UUID, cursor: Cursor = None, limit: PageSize = 30
+    session_id: UUID, db: GameDB, cursor: Cursor = None, limit: PageSize = 30
 ) -> NotificationList:
     """
     새 메시지와 주요 사건의 알림을 최신순으로 조회합니다.
 
     목록 조회는 알림이나 메시지의 읽음 상태 또는 사건의 참여 상태에 영향을 주지 않습니다.
     """
-    return feature_pending()
+    return NotificationList.model_validate(await feeds.notifications(db, session_id, cursor, limit))
 
 
 @router.put(
@@ -76,6 +74,6 @@ async def list_notifications(
     status_code=status.HTTP_204_NO_CONTENT,
     responses=game_error_responses(Error.SESSION_NOT_FOUND, Error.NOTIFICATION_NOT_FOUND),
 )
-async def mark_notification_read(session_id: UUID, notification_id: UUID) -> None:
+async def mark_notification_read(session_id: UUID, notification_id: UUID, db: GameDB) -> None:
     """같은 알림을 반복 확인해도 읽음 상태를 유지합니다."""
-    feature_pending()
+    await feeds.mark_notification(db, session_id, notification_id)

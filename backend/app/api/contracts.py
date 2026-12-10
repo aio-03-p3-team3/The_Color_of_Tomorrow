@@ -1,13 +1,13 @@
 """Shared types and router setup for the game API contract."""
 
-from typing import Annotated, Any, Never
+from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, NaiveDatetime
 
 from app.api.auth import require_token
-from app.api.errors import ApiError, Error, error_responses
+from app.api.errors import Error, error_responses
 
 GameDateTime = Annotated[
     NaiveDatetime,
@@ -88,12 +88,7 @@ def game_error_responses(*errors: Error) -> dict[int | str, dict[str, Any]]:
         Error.TOKEN_EXPIRED,
         Error.VALIDATION_ERROR,
         Error.INTERNAL_ERROR,
-        Error.FEATURE_NOT_IMPLEMENTED,
+        Error.SERVICE_UNAVAILABLE,
         Error.AUTH_NOT_CONFIGURED,
         *errors,
     )
-
-
-def feature_pending() -> Never:
-    """Return the documented response for a route whose game logic is pending."""
-    raise ApiError(Error.FEATURE_NOT_IMPLEMENTED)

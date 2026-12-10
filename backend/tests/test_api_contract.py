@@ -81,7 +81,7 @@ async def test_fixed_key_issues_token_for_game_routes(
         await client.get(
             SESSION_PATH, headers={"Authorization": f"Bearer {token['access_token']}"}
         ),
-        Error.FEATURE_NOT_IMPLEMENTED,
+        Error.SERVICE_UNAVAILABLE,
     )
     assert_error(
         await client.get(
@@ -174,9 +174,7 @@ async def test_direct_proposals_require_hourly_slots(
     assert_error(await client.post(path, headers=headers, json=proposal), Error.VALIDATION_ERROR)
 
     proposal["proposal"]["starts_at"] = "2026-12-20T20:00:00"
-    assert_error(
-        await client.post(path, headers=headers, json=proposal), Error.FEATURE_NOT_IMPLEMENTED
-    )
+    assert_error(await client.post(path, headers=headers, json=proposal), Error.SERVICE_UNAVAILABLE)
 
 
 async def test_conversation_profile_contract(client: AsyncClient, settings: Settings) -> None:
@@ -189,7 +187,7 @@ async def test_conversation_profile_contract(client: AsyncClient, settings: Sett
     conversations = f"{SESSION_PATH}/messenger/conversations"
     profile = f"{conversations}/{uuid4()}/profile"
     assert_error(await client.get(profile), Error.AUTH_REQUIRED)
-    assert_error(await client.get(profile, headers=headers), Error.FEATURE_NOT_IMPLEMENTED)
+    assert_error(await client.get(profile, headers=headers), Error.SERVICE_UNAVAILABLE)
     assert_error(
         await client.get(f"{conversations}/invalid/profile", headers=headers),
         Error.VALIDATION_ERROR,
@@ -249,7 +247,7 @@ async def test_swagger_describes_security_models_and_expected_errors(client: Asy
         for operation in methods.values():
             tags.update(operation["tags"])
             assert operation["security"] == [{"BearerAuth": []}]
-            for response_code in ("401", "422", "500", "501", "503"):
+            for response_code in ("401", "422", "500", "503"):
                 error = operation["responses"][response_code]["content"]["application/json"]
                 assert error["schema"]["$ref"] == "#/components/schemas/ErrorBody"
     assert tags == {
