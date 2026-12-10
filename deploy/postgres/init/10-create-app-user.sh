@@ -8,5 +8,5 @@ psql --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" \
 CREATE EXTENSION IF NOT EXISTS vector;
 CREATE ROLE :"app_user" LOGIN PASSWORD :'app_password';
 GRANT CONNECT ON DATABASE :"db_name" TO :"app_user";
-GRANT USAGE, CREATE ON SCHEMA public TO :"app_user";
+GRANT USAGE ON SCHEMA public TO :"app_user";
 SQL

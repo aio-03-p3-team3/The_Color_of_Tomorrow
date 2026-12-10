@@ -136,7 +136,12 @@ make dev-ps
 
 `make dev-up`으로 개발 스택을 시작하면 기능별 API 계약을 확인할 수 있다. [Swagger UI](http://127.0.0.1:8000/docs) · [OpenAPI JSON](http://127.0.0.1:8000/openapi.json)
 
-게임 API와 연결할 PostgreSQL 테이블, 관계, 제약은 별도 설계 문서에서 관리한다. [DB 스키마 설계](05_Database_Schema.md)
+게임 콘텐츠와 플레이 데이터는 PostgreSQL `game`에, 외부 에이전트의 실행·재시도 데이터는 `integration`에 둔다. 새 DB는 Compose 초기화 시 두 스키마를 만든다. 기존 로컬 볼륨에는 아래 명령으로 스키마를 추가할 수 있다. [DB 스키마 설계](05_Database_Schema.md)
+
+```sh
+docker compose -p app-dev --env-file .env -f compose.yaml -f compose.dev.yaml exec -T db \
+  bash /docker-entrypoint-initdb.d/20-create-app-schemas.sh
+```
 
 API만 실행할 때는 아래 명령을 사용한다.
 
