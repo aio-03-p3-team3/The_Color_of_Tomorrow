@@ -8,6 +8,7 @@
 - **주요 인터페이스:** 메신저, 데이트 도우미, 캘린더, SNS 등을 담은 가상 스마트폰
 - **구성:** React · TypeScript 프런트엔드, Python · FastAPI 백엔드, PostgreSQL 데이터베이스
 - **개발 실행:** Docker Compose
+- **CI/CD** Github Actions, AWS EC2,ECR
 
 ## 주요 문서
 
