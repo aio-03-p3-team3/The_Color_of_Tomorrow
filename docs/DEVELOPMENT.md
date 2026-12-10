@@ -1,26 +1,35 @@
 # 개발 문서
 
-로컬 개발과 AWS EC2 팀 테스트 배포에 Docker Compose를 사용한다. 이 문서는 애플리케이션과 배포 설정을 추가할 때 따를 구조와 실행 기준을 정의한다.
+로컬 개발에는 Docker Compose를 사용한다. 이 문서는 저장소 구조와 로컬 개발·검사 기준을 설명한다. AWS EC2 초기 설정과 CI/CD 계획은 [배포 문서](deploy.md)를 참고한다.
 
-## 권장 기술 스택
+## 기술 스택과 적용 상태
 
-| 영역 | 권장 기술 | 적용 목적 |
+기술 선택을 현재 저장소에 설치·설정된 기반과 제품 기능을 구현하면서 적용할 계획으로 나눈다. `적용됨`은 저장소 설정이나 의존성에서 확인할 수 있고, `계획`은 아직 구현·설치가 끝나지 않았다.
+
+### 현재 저장소에 적용된 기반
+
+| 영역 | 기술 | 역할 |
 |---|---|---|
-| 클라이언트 | React + TypeScript + Vite | 모바일 웹 스마트폰 UI, 앱 및 대화 상태 |
-| UI 컴포넌트 | shadcn/ui | 버튼, 다이얼로그 등 공통 UI 컴포넌트 구성 |
-| 애니메이션 | Motion | 화면 전환 및 UI 애니메이션 |
-| API 서버 | Python + FastAPI | 세션, 메시지, 시간 진행, 사건·약속 API |
-| 스키마 | Pydantic | 구조화 출력, 도구 입력, 명령 검증 |
-| 에이전트 워크플로 | LangGraph | 상태 기반 분기, 작업 위임, 재시도, 승인 대기 및 재개 |
-| LLM | 구조화 출력과 도구 호출을 지원하는 모델 | 인물 판단, 성찰, 시간 계획, 사건 구성 |
+| 프런트엔드 | React, TypeScript, Vite | 모바일 웹 UI 및 개발·빌드 |
+| CSS | Tailwind CSS v4 | 유틸리티 기반 스타일링 |
+| API 서버 | Python, FastAPI, Pydantic Settings, PyJWT | HTTP API, 환경설정 로딩, JWT 인증 |
+| 데이터 저장소 | PostgreSQL, pgvector 이미지 | 관계형 데이터와 벡터 검색 기반 |
+| 개발 환경 | Docker Compose | 프런트엔드, API, DB 로컬 실행 |
+| 테스트 | Vitest, pytest | 프런트엔드와 백엔드 API 계약 테스트 |
+| 린트·포맷 | Biome, Ruff | 프런트엔드 및 백엔드 코드 검사 |
+
+### 기능 구현과 함께 적용할 계획
+
+| 영역 | 기술 후보 | 적용 목적 |
+|---|---|---|
+| UI 컴포넌트 | shadcn/ui | 접근성 있는 공통 컴포넌트 구성 |
+| 애니메이션 | Motion | 화면 전환과 UI 애니메이션 |
+| 에이전트 워크플로 | LangGraph | 상태 기반 분기, 재시도, 승인 대기 및 재개 |
+| 언어 모델 | 구조화 출력과 도구 호출을 지원하는 모델 | 인물 판단, 성찰, 시간 계획, 사건 구성 |
 | 임베딩 | 한국어 의미 검색을 지원하는 모델 | 관련 기억 검색 |
-| DB | PostgreSQL + pgvector | 세션·상태·사건·기억 영속화, 벡터 검색 |
-| ORM / 마이그레이션 | SQLAlchemy + Alembic | 트랜잭션 및 스키마 관리 |
-| 메시지 전달 | HTTP + SSE 또는 요청 기반 갱신 | 응답 및 상태 변화의 순차 표시 |
-| 테스트 | Vitest, pytest | 프런트엔드 컴포넌트와 백엔드 규칙·계약 테스트 |
-| 린팅 / 포매팅 | Ruff, Biome | 컨벤션 일관성 |
-| 로컬 개발 환경 | Docker Compose | API,DB,Frontend 이미지화 및 서버 제공 |
-| 지속적 통합 (CI) | GitHub Actions | 푸시 및 풀 리퀘스트 시 테스트와 린트 자동 실행 |
+| ORM·마이그레이션 | SQLAlchemy, Alembic | DB 트랜잭션과 스키마 변경 관리 |
+| 메시지 전달 | HTTP 및 SSE 또는 요청 기반 갱신 | 응답과 상태 변화 순차 표시 |
+| 배포 자동화 | GitHub Actions | 검사·빌드 및 EC2 배포 자동화 |
 
 ## 저장소 구조
 
@@ -34,12 +43,15 @@ The_Color_of_Tomorrow/
 ├── frontend/
 │   ├── Dockerfile            # Vite 개발 단계와 정적 빌드 단계
 │   ├── .dockerignore
-│   ├── package.json         # Biome 검사·포매팅 명령
-│   ├── biome.json           # JS·TS 소스와 테스트 범위 및 규칙
+│   ├── package.json          # 프런트엔드 의존성과 실행 명령
+│   ├── biome.json            # JS·TS 소스와 테스트 범위 및 규칙
 │   ├── package-lock.json
-│   ├── vite.config.ts
+│   ├── vite.config.ts        # Vite, React, Tailwind CSS 플러그인
 │   ├── tests/                # Vitest
 │   └── src/
+│       ├── main.tsx          # React 진입점, 전역 CSS 연결
+│       ├── App.tsx
+│       ├── index.css         # Tailwind CSS v4 진입점
 │       ├── features/         # 메신저, 데이트 도우미, 캘린더, SNS
 │       └── shared/           # 공통 UI와 API 클라이언트
 ├── backend/
@@ -65,6 +77,8 @@ The_Color_of_Tomorrow/
 
 Compose 공통 파일에서 서비스 이름과 네트워크를 정의하고, 실행할 환경의 파일을 두 번째 `-f` 옵션으로 적용한다. 서비스별 Docker 빌드 컨텍스트는 `frontend/`와 `backend/`로 제한한다. [Compose 파일 병합](https://docs.docker.com/compose/how-tos/multiple-compose-files/merge/)
 
+프런트엔드는 Tailwind CSS v4를 `@tailwindcss/vite` 플러그인으로 연결한다. 스타일 진입점인 `frontend/src/index.css`에서 `@import 'tailwindcss';`를 사용하며, v4의 CSS 기반 설정을 사용하므로 기본 유틸리티 사용을 위한 별도 `tailwind.config.js`는 두지 않는다. [Tailwind CSS Vite 설치](https://tailwindcss.com/docs/installation/using-vite)
+
 공통 `compose.yaml`은 `frontend`, `api`, `db` 서비스를 정의한다. `compose.dev.yaml`은 Vite 및 FastAPI 개발 서버, 소스 마운트와 로컬 포트를 추가한다. API와 DB는 각각 `/api/health`와 `pg_isready` 기반 헬스 체크를 제공한다. 프런트엔드 헬스 체크는 Vite 서버 응답을 검사한다. 개발 설정은 `127.0.0.1:5173`, `127.0.0.1:8000`만 호스트에 게시한다. PostgreSQL 데이터는 Compose 볼륨에 저장한다.
 
 ## 린팅과 포매팅
@@ -77,11 +91,11 @@ make lint-fix             # 적용 가능한 린트 수정 적용
 make format-check         # Biome + Ruff 포맷 검사
 make format               # Biome + Ruff 포맷 적용
 make typecheck            # TypeScript 검사
-make test                 # Vitest 실행
+make test                 # Vitest + pytest
 make check                # lint + format-check + typecheck + test
 ```
 
-프런트엔드와 백엔드 명령은 `make lint-frontend`, `make lint-backend`, `make format-frontend`, `make format-backend`, `make test-frontend`처럼 각각 실행할 수도 있다. 백엔드 테스트는 테스트 의존성과 테스트 코드가 마련된 뒤 `test`에 연결한다.
+프런트엔드와 백엔드 명령은 `make lint-frontend`, `make lint-backend`, `make format-frontend`, `make format-backend`, `make test-frontend`, `make test-backend`처럼 각각 실행할 수 있다.
 
 ## 로컬 개발
 
@@ -117,3 +131,22 @@ make dev-ps
 ## 환경변수
 
 로컬 개발은 루트 `.env` 하나로 관리한다. 환경변수와 비밀값 분리, CI/CD 구성, AWS EC2 초기 설정 및 배포 절차는 [배포 문서](deploy.md)를 참고한다.
+
+## API 계약과 Swagger
+
+`make dev-up`으로 개발 스택을 시작하면 기능별 API 계약을 확인할 수 있다. [Swagger UI](http://127.0.0.1:8000/docs) · [OpenAPI JSON](http://127.0.0.1:8000/openapi.json)
+
+API만 실행할 때는 아래 명령을 사용한다.
+
+```sh
+uv sync --project backend --locked
+uv run --project backend --env-file .env uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+루트 `.env`에 고정 키 `API_ACCESS_KEY`와 JWT 서명 키 `JWT_SECRET_KEY`를 서로 다른 값으로 설정한다. 각각 `openssl rand -hex 32`로 생성할 수 있다. 서명 키는 최소 32바이트이고, 토큰 유효 시간 `JWT_EXPIRE_SECONDS`의 기본값은 3,600초다. 이 인증은 고정 키를 공유하는 단일 플레이어용이다.
+
+1. Swagger의 **인증**에서 `POST /api/auth/token`의 **Try it out**을 누르고 요청 본문 `{"key":"<API_ACCESS_KEY 값>"}`을 실행한다.
+2. 응답에서 `access_token`을 복사한다. 화면 상단의 **Authorize**에 토큰 값만 입력하면 Swagger가 `Authorization: Bearer <토큰>`을 보낸다.
+3. 기능별 **Responses**에서 성공 스키마와 상태별 오류 예시를 확인한다. 인증과 상태 확인은 실제로 동작한다. 게임 API는 유효한 요청에 `501 FEATURE_NOT_IMPLEMENTED`를 반환하며, Swagger에는 게임 로직을 연결할 때 적용할 성공 응답과 기능별 오류가 표시된다.
+
+모든 오류 본문은 `{"code":"CHAT_WINDOW_CLOSED","message":"현재는 대화 가능 시간이 아닙니다."}` 형식이다. 클라이언트는 `code`로 분기하고 `message`를 표시한다. 토큰이 만료되면 같은 고정 키로 다시 발급받는다.
