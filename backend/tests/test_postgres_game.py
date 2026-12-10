@@ -6,7 +6,7 @@
 import asyncio
 import os
 from collections.abc import AsyncIterator
-from datetime import timedelta
+from datetime import datetime, timedelta
 from http import HTTPStatus
 from secrets import token_urlsafe
 from uuid import UUID, uuid4
@@ -14,13 +14,15 @@ from uuid import UUID, uuid4
 import pytest
 from httpx2 import ASGITransport, AsyncClient
 from pydantic import SecretStr
+from sqlalchemy.exc import DataError, IntegrityError
 
 from app.db.connection import database_url, engine_for, transaction
-from app.domain import appointments, gameplay, messenger
+from app.domain import appointments, gameplay, memories, messenger
 from app.main import app
 from app.settings import Settings, get_settings
-from app.workflows.provider import GameProvider
-from app.workflows.worker import process_one
+from app.workflows.backfill import backfill
+from app.workflows.provider import EMBEDDING_DIMENSIONS, GameProvider
+from app.workflows.worker import claim, process_one, reflect
 
 pytestmark = pytest.mark.anyio
 
@@ -192,6 +194,110 @@ async def test_saved_game_routes_through_ending(db_settings: Settings) -> None: 
         response = await client.post(f"{path}/ending/complete")
         assert response.status_code == HTTPStatus.OK, response.text
         assert response.json()["phase"] == "finished"
+
+
+def vector(first: int, second: int) -> list[float]:
+    """Build a deterministic 1,536-component fixture vector."""
+    return [float(first), float(second), *([0.0] * (EMBEDDING_DIMENSIONS - 2))]
+
+
+async def observation(settings: Settings, sid: UUID, npc: UUID, content: str) -> int:
+    """Commit a single owned observation and its pending embedding job."""
+    async with transaction(settings) as db:
+        return await memories.add_memory(
+            db,
+            sid,
+            npc,
+            str(uuid4()),
+            kind="observation",
+            statement_kind="fact",
+            content=content,
+            importance=5,
+            observed_at=datetime.combine(gameplay.STORY_START, datetime.min.time()),
+        )
+
+
+class VectorProvider(GameProvider):
+    """Generate known vectors without calling a network provider."""
+
+    @property
+    def embeddings_available(self) -> bool:
+        """Enable embedding work for this test."""
+        return True
+
+    async def embedding(self, text: str) -> list[float]:
+        """Separate tea memories from other observations."""
+        return vector(1, 0) if "차" in text else vector(0, 1)
+
+
+async def test_embeddings_isolation_backfill_and_reflection(
+    db_settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verify exact ranking, deduplication, and independence of chronological reflection."""
+    async with transaction(db_settings) as db:
+        created = await gameplay.create_game(db, uuid4())
+        actors = await db.all(
+            "SELECT npc_actor_id FROM game.npc_states WHERE session_id=:sid ORDER BY npc_actor_id",
+            sid=created["id"],
+        )
+        other_game = await gameplay.create_game(db, uuid4())
+        other = await db.one(
+            "SELECT npc_actor_id FROM game.npc_states WHERE session_id=:sid LIMIT 1",
+            sid=other_game["id"],
+        )
+    sid, npc = created["id"], actors[0]["npc_actor_id"]
+    other_npc = actors[1]["npc_actor_id"]
+    assert other is not None
+    first = await observation(db_settings, sid, npc, "차를 마셨다.")
+    second = await observation(db_settings, sid, npc, "차는 따뜻했다.")
+    recent = await observation(db_settings, sid, npc, "집에 돌아왔다.")
+    await observation(db_settings, sid, other_npc, "다른 인물이 차를 마셨다.")
+    await observation(db_settings, other_game["id"], other["npc_actor_id"], "다른 게임의 차")
+    async with transaction(db_settings) as db:
+        assert (await memories.relevant_memories(db, sid, npc, vector(1, 0)))[0]["seq"] == recent
+        await db.execute(
+            "DELETE FROM integration.game_jobs WHERE session_id=:sid AND kind='embed'",
+            sid=sid,
+        )
+        await memories.queue_reflection(db, sid, npc, force=True)
+        job = await claim(db, embeddings=False)
+        assert job is not None
+        assert job["kind"] == "reflect"
+    provider = GameProvider(db_settings)
+
+    async def new_observation(_instructions: str, _content: str, fallback: str) -> str:
+        await observation(db_settings, sid, npc, "성찰 도중 관찰")
+        return fallback
+
+    monkeypatch.setattr(provider, "text", new_observation)
+    await reflect(db_settings, provider, job)
+    async with transaction(db_settings) as db:
+        result = await memories.latest_reflection(db, sid, npc)
+        assert result is not None
+        assert result["from_seq"] == 0
+        assert result["through_seq"] == recent
+        pending = await memories.observations(db, sid, npc, result["through_seq"], result["seq"])
+        assert [row["content"] for row in pending] == ["성찰 도중 관찰"]
+    assert await backfill(db_settings) > 0
+    assert await backfill(db_settings) == 0
+    await drain(db_settings, VectorProvider(db_settings))
+    async with transaction(db_settings) as db:
+        ranked = await memories.relevant_memories(db, sid, npc, vector(1, 0))
+        assert [row["seq"] for row in ranked[:2]] == [second, first]
+        assert {row["content"] for row in ranked}.isdisjoint(
+            {"다른 인물이 차를 마셨다.", "다른 게임의 차"}
+        )
+        with pytest.raises(DataError):
+            async with db.session.begin_nested():
+                await db.execute("SELECT CAST('[1,2]' AS public.vector(1536))")
+        with pytest.raises(IntegrityError):
+            async with db.session.begin_nested():
+                await db.insert(
+                    "game.conversations",
+                    id=uuid4(),
+                    session_id=sid,
+                    npc_actor_id=other["npc_actor_id"],
+                )
 
 
 async def test_midnight_boundary_persists(db_settings: Settings) -> None:

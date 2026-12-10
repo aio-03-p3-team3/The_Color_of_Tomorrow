@@ -15,7 +15,7 @@ from app.db.store import Store
 from app.domain import appointments, gameplay, memories, messenger, scenes
 from app.settings import Settings
 from app.workflows import preparation
-from app.workflows.provider import GameProvider
+from app.workflows.provider import EMBEDDING_MODEL, GameProvider
 
 logger = logging.getLogger(__name__)
 MAX_ATTEMPTS = 5
@@ -23,7 +23,7 @@ PROACTIVE_PROPOSAL_DAY = date(2026, 12, 21)
 CHRISTMAS_EVE = date(2026, 12, 24)
 
 
-async def claim(db: Store) -> RowMapping | None:
+async def claim(db: Store, *, embeddings: bool) -> RowMapping | None:
     """Lease a due job, including work abandoned by another process."""
     return await db.one(
         """
@@ -31,7 +31,8 @@ async def claim(db: Store) -> RowMapping | None:
             SELECT id FROM integration.game_jobs
             WHERE ((status='queued' AND run_after <= :now) OR (status='running' AND
                 lease_until <= :now))
-            ORDER BY CASE kind WHEN 'reflect' THEN 0 ELSE 1 END,
+                AND (kind <> 'embed' OR :embeddings)
+            ORDER BY CASE kind WHEN 'reflect' THEN 0 WHEN 'embed' THEN 2 ELSE 1 END,
                 coalesce(run_after,lease_until),id
             LIMIT 1 FOR UPDATE SKIP LOCKED
         )
@@ -42,6 +43,7 @@ async def claim(db: Store) -> RowMapping | None:
         now=db.now,
         token=uuid4(),
         lease_until=db.now + timedelta(minutes=5),
+        embeddings=embeddings,
     )
 
 
@@ -164,6 +166,18 @@ async def contact_mode(db: Store, sid: UUID, npc: UUID, at: datetime) -> str:
     return slot["contact_mode"] if slot else "normal"
 
 
+async def recall_vector(provider: GameProvider, text: str) -> list[float] | None:
+    """Use recency-based recall if the query cannot be embedded."""
+    if provider.embeddings_available:
+        try:
+            vector = await provider.embedding(text)
+            memories.vector_parameter(vector)
+        except (APIError, ValueError):
+            return None
+        return vector
+    return None
+
+
 async def contact(settings: Settings, provider: GameProvider, job: RowMapping) -> None:
     """Send a response to a recorded message or one proactive contact."""
     sid, payload = job["session_id"], job["payload"]
@@ -193,8 +207,9 @@ async def contact(settings: Settings, provider: GameProvider, job: RowMapping) -
     if mode == "defer":
         await defer_contact(settings, job, item_id)
         return
+    vector = await recall_vector(provider, prompt)
     async with transaction(settings) as db:
-        recent = await memories.relevant_memories(db, sid, npc)
+        recent = await memories.relevant_memories(db, sid, npc, vector)
     context = "\n".join(memory["content"] for memory in recent)
     fallback = (
         "지금은 길게 이야기하기 어렵지만, 메시지는 잘 봤어."
@@ -442,10 +457,51 @@ async def reflect_relationship(
         break
 
 
+async def embed(settings: Settings, provider: GameProvider, job: RowMapping) -> None:
+    """Materialize the exact model vector for an owned memory."""
+    sid, payload = job["session_id"], job["payload"]
+    npc, seq = UUID(payload["npc"]), payload["seq"]
+    if payload["model"] != EMBEDDING_MODEL:
+        message = "Unexpected model"
+        raise ValueError(message)
+    async with transaction(settings) as db:
+        memory = await db.one(
+            "SELECT content FROM game.npc_memories WHERE "
+            "session_id=:sid AND npc_actor_id=:npc AND seq=:seq",
+            sid=sid,
+            npc=npc,
+            seq=seq,
+        )
+    vector = (
+        None
+        if memory is None
+        else memories.vector_parameter(await provider.embedding(memory["content"]))
+    )
+    async with transaction(settings) as db:
+        if not await owns_job(db, job):
+            return
+        if vector is not None:
+            await db.execute(
+                """
+                INSERT INTO game.npc_memory_embeddings
+                    (session_id,npc_actor_id,memory_seq,embedding,model)
+                SELECT session_id,npc_actor_id,seq,CAST(:vector AS public.vector(1536)),:model
+                FROM game.npc_memories WHERE session_id=:sid AND npc_actor_id=:npc AND seq=:seq
+                ON CONFLICT (session_id,npc_actor_id,memory_seq) DO NOTHING
+                """,
+                sid=sid,
+                npc=npc,
+                seq=seq,
+                vector=vector,
+                model=EMBEDDING_MODEL,
+            )
+        await finish(db, job)
+
+
 async def process_one(settings: Settings, provider: GameProvider) -> bool:
     """Process one due job and persist any recoverable failure."""
     async with transaction(settings) as db:
-        job = await claim(db)
+        job = await claim(db, embeddings=provider.embeddings_available)
     if job is None:
         return False
     try:
@@ -458,6 +514,8 @@ async def process_one(settings: Settings, provider: GameProvider) -> bool:
                 await decide_proposal(settings, job)
             case "reflect":
                 await reflect(settings, provider, job)
+            case "embed":
+                await embed(settings, provider, job)
             case _:
                 message = "Unknown job kind"
                 raise ValueError(message)  # noqa: TRY301
