@@ -16,6 +16,15 @@ class Settings(BaseSettings):
     api_access_key: SecretStr | None = None
     jwt_secret_key: SecretStr | None = None
     jwt_expire_seconds: Annotated[int, Field(gt=0)] = 3600
+    database_url: SecretStr | None = None
+    db_host: str | None = None
+    db_port: int = 5432
+    postgres_db: str = "the_color_of_tomorrow"
+    app_db_user: str = "app_user"
+    app_db_password: SecretStr = SecretStr("")
+    openai_api_key: SecretStr | None = None
+    openai_model: str | None = None
+    openai_embedding_model: str = "text-embedding-3-small"
 
 
 @lru_cache

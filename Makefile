@@ -6,7 +6,7 @@ COMPOSE_FILES := -f compose.yaml -f compose.dev.yaml
 COMPOSE := docker compose -p $(COMPOSE_PROJECT) --env-file $(ENV_FILE) $(COMPOSE_FILES)
 
 .PHONY: help install install-frontend install-backend \
-	dev-up dev-build dev-down dev-logs dev-ps dev-config \
+	dev-up dev-build dev-down dev-logs dev-ps dev-config db-upgrade \
 	lint lint-frontend lint-backend lint-fix lint-fix-frontend lint-fix-backend \
 	format format-frontend format-backend format-check format-check-frontend format-check-backend \
 	typecheck typecheck-frontend test test-frontend test-backend check
@@ -22,8 +22,12 @@ install-frontend: ## Install frontend dependencies from the lockfile
 install-backend: ## Install backend dependencies, including development tools
 	uv sync --project backend
 
-dev-up: ## Build and start the local Compose development stack
+dev-up: db-upgrade ## Build and start the local Compose development stack
 	$(COMPOSE) up --build --detach --wait
+
+db-upgrade: ## Apply database migrations once before starting the API
+	$(COMPOSE) up --detach --wait db
+	$(COMPOSE) run --build --rm --no-deps api uv run --no-sync alembic upgrade head
 
 dev-build: ## Build local Compose development images
 	$(COMPOSE) build
