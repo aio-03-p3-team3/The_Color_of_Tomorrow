@@ -233,6 +233,10 @@ async def test_swagger_describes_security_models_and_expected_errors(client: Asy
     assert set(error_schema["required"]) == {"code", "message"}
     assert error_schema["additionalProperties"] is False
 
+    home_notifications = paths["/api/game/sessions/{session_id}/notifications"]["get"]
+    assert home_notifications["tags"] == ["홈 알림"]
+    assert home_notifications["summary"] == "홈 알림 조회"
+
     tags = set()
     for path, methods in paths.items():
         if not path.startswith("/api/game/"):
@@ -250,7 +254,7 @@ async def test_swagger_describes_security_models_and_expected_errors(client: Asy
         "데이트 도우미",
         "캘린더",
         "SNS",
-        "잠금 화면·알림",
+        "홈 알림",
         "취침·날짜 진행",
         "사건 참여",
         "최종 에피소드·엔딩",

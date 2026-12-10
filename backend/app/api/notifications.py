@@ -1,4 +1,4 @@
-"""Contracts for lock-screen notifications and their read state."""
+"""Contracts for in-game home notifications and their read state."""
 
 # ruff: noqa: ARG001
 # Route parameters define the contract until the game service is connected.
@@ -19,7 +19,7 @@ from app.api.contracts import (
 )
 from app.api.errors import Error
 
-router = game_router("/game/sessions/{session_id}/notifications", "잠금 화면·알림")
+router = game_router("/game/sessions/{session_id}/notifications", "홈 알림")
 
 
 class ConversationTarget(BaseModel):
@@ -56,7 +56,7 @@ class NotificationList(BaseModel):
 
 @router.get(
     "",
-    summary="잠금 화면 알림 조회",
+    summary="홈 알림 조회",
     responses=game_error_responses(Error.SESSION_NOT_FOUND, Error.INVALID_CURSOR),
 )
 async def list_notifications(
