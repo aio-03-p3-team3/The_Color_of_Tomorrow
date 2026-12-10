@@ -1,5 +1,5 @@
 ---
-status: NEEDS_UPDATE
+status: OUT_OF_DATE
 reason: "별도 제작 중인 화면 소스와 다름"
 ---
 
