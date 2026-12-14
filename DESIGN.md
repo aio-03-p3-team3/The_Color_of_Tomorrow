@@ -195,7 +195,7 @@ shadcn/ui는 접근 가능한 입력·버튼·모달의 기반으로 사용한�
 
 | 파일명 | 형식 / 원본 크기 | 제작 및 사용 |
 | --- | --- | --- |
-| `textures/hanji.webp` | WebP 또는 PNG, 2048² | 밝은 한지, 반복 가능하도록 가공. 타일 이음새 없음 |
+| `textures/hanji.png` | PNG, 2048² | 닥나무 한지 베이스 컬러. CC0, 심리스 반복 가능 |
 | `textures/ink-reveal.png` | PNG, 1024² | 회색조 먹 번짐 마스크, 알파 또는 명도 기준 명시 |
 | `brushes/nameplate.png` | 투명 PNG, 1024×256 | 검은 가로 붓터치, 글자 없음 |
 | `brushes/choice-active.png` | 투명 PNG, 1024×192 | 연지색 붓터치, 글자 없음 |
@@ -406,7 +406,7 @@ export function DialogueBox({
       aria-label="대화"
     >
       <div
-        className="pointer-events-none absolute inset-0 z-0 select-none rounded-panel bg-[url('/assets/ui/textures/hanji.webp')] bg-repeat bg-size-(--spacing-dialogue-paper-tile) opacity-[var(--opacity-paper-texture)] mix-blend-multiply"
+        className="pointer-events-none absolute inset-0 z-0 select-none rounded-panel bg-[url('/assets/ui/textures/hanji.png')] bg-repeat bg-size-(--spacing-dialogue-paper-tile) opacity-[var(--opacity-paper-texture)] mix-blend-multiply"
         aria-hidden="true"
       />
       <img
