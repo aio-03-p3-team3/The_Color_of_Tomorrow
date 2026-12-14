@@ -15,6 +15,7 @@ from pydantic import SecretStr
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
+from app.affection import COUPLE_THRESHOLD, STANDARD_CHANGE
 from app.main import app
 from app.scenario_content import Narration
 from app.scenarios import InvalidScenarioError, prologue_v1, register_and_publish, validate_draft
@@ -25,6 +26,7 @@ from app.schema import (
     game_events,
     game_sessions,
     save_snapshots,
+    scenario_metadata,
     scene_runs,
 )
 from app.settings import Settings
@@ -50,9 +52,14 @@ def settings(tmp_path: Path, request: pytest.FixtureRequest) -> Settings:
     )
 
 
-async def start_game(client: AsyncClient, headers: dict[str, str]) -> Response:
+async def start_game(
+    client: AsyncClient, headers: dict[str, str], *, scenario_id: UUID | None = None
+) -> Response:
     """Start a published game with a fresh request key."""
-    created = await client.post(ROOT, json={"client_request_id": str(uuid4())}, headers=headers)
+    payload = {"client_request_id": str(uuid4())}
+    if scenario_id is not None:
+        payload["scenario_id"] = str(scenario_id)
+    created = await client.post(ROOT, json=payload, headers=headers)
     assert created.status_code == HTTPStatus.CREATED, created.text
     UUID(created.json()["scenario_id"])
     return created
@@ -116,6 +123,68 @@ async def test_prologue_fixed_branches(client: AsyncClient, letter: str) -> None
     assert final.json()["ending"] == {"outcome": "couple", "target_id": f"heroine_{letter}"}
 
 
+def _affection_for(session_id: UUID) -> dict[str, float]:
+    with app.state.session_store.engine.connect() as connection:
+        scores = connection.execute(
+            select(character_states.c.name, character_states.c.hidden_affection).where(
+                character_states.c.session_id == session_id
+            )
+        )
+        return {row.name: float(row.hidden_affection or 0) for row in scores}
+
+
+@pytest.mark.parametrize(
+    ("score", "outcome"), [(COUPLE_THRESHOLD - 1, "rejected"), (COUPLE_THRESHOLD, "couple")]
+)
+async def test_christmas_confession_reads_the_selected_characters_committed_score(
+    client: AsyncClient, score: int, outcome: str
+) -> None:
+    """Use an inclusive threshold and leave points untouched by the final confession."""
+    headers = await account_headers(client, f"{uuid4().hex}@example.com")
+    started = await start_game(client, headers)
+    session_id = UUID(started.json()["id"])
+    invitation, _ = await play_to_stop(client, headers, started)
+    accepted = await choose(client, headers, invitation, "invite_heroine_b")
+    assert _affection_for(session_id) == {
+        "heroine_a": 0,
+        "heroine_b": STANDARD_CHANGE,
+        "heroine_c": 0,
+    }
+    confession, _ = await play_to_stop(client, headers, accepted)
+    assert _affection_for(session_id)["heroine_b"] == COUPLE_THRESHOLD
+    with app.state.session_store.engine.begin() as connection:
+        connection.execute(
+            update(character_states)
+            .where(
+                character_states.c.session_id == session_id, character_states.c.name == "heroine_b"
+            )
+            .values(hidden_affection=score)
+        )
+    final = await choose(client, headers, confession, "confess_heroine_b")
+    assert final.json()["ending"] == {"outcome": outcome, "target_id": "heroine_b"}
+    assert _affection_for(session_id)["heroine_b"] == score
+    resumed = await client.get(f"{ROOT}/{session_id}", headers=headers)
+    assert resumed.json() == final.json()
+
+
+async def test_pinned_prologue_v1_retains_its_authored_ending(client: AsyncClient) -> None:
+    """Continue a version-one game using its route outcome without backfilling points."""
+    with app.state.session_store.engine.connect() as connection:
+        original = connection.execute(
+            select(scenario_metadata.c.id).where(
+                scenario_metadata.c.name == "winter_confession", scenario_metadata.c.version == 1
+            )
+        ).scalar_one()
+    headers = await account_headers(client, f"{uuid4().hex}@example.com")
+    started = await start_game(client, headers, scenario_id=original)
+    invitation, _ = await play_to_stop(client, headers, started)
+    accepted = await choose(client, headers, invitation, "invite_heroine_a")
+    confession, _ = await play_to_stop(client, headers, accepted)
+    assert set(_affection_for(UUID(started.json()["id"])).values()) == {0}
+    final = await choose(client, headers, confession, "confess_heroine_a")
+    assert final.json()["ending"] == {"outcome": "couple", "target_id": "heroine_a"}
+
+
 @pytest.mark.parametrize("field", ["asset", "required", "jump"])
 def test_publication_validates_version_references(field: str) -> None:
     """Reject content whose media, choice prerequisite or destination is missing."""
@@ -154,6 +223,7 @@ def _memory_rows(session_id: UUID) -> dict[str, tuple]:
                 .join(game_events, event_observers.c.event_id == game_events.c.id)
             )
             .where(event_observers.c.session_id == session_id)
+            .order_by(game_events.c.sequence.desc())
         ).all()
         return {row.name: row for row in rows}
 
@@ -186,7 +256,7 @@ async def test_private_memory_and_concurrent_retry(client: AsyncClient) -> None:
     assert a.known_fact == b.known_fact
     assert a.interpretation != b.interpretation
     assert (a.observation_type, b.observation_type) == ("experienced", "witnessed")
-    assert a.hidden_affection is None
+    assert a.hidden_affection == STANDARD_CHANGE
 
     await play_to_stop(client, headers, next_step)
     after = _memory_rows(session_id)

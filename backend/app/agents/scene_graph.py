@@ -12,6 +12,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
 from langgraph.types import Command, GraphOutput, interrupt
 
+from app.affection import SMALL_CHANGE, STANDARD_CHANGE, apply_affection
 from app.agents.dialogue_block import DialogueBlock, DialogueBlockState, DialogueCharacter
 from app.agents.model import InvalidModelResponseError, ProposalModel, request_proposal
 from app.agents.runtime import SceneRuntime
@@ -25,6 +26,7 @@ from app.agents.scene_state import (
 from app.agents.schemas import (
     AnalysisInput,
     AnalysisProposal,
+    DecisionProposal,
     DialogueBlockInput,
     Emotion,
     KnownEvent,
@@ -48,7 +50,9 @@ WRITE_INSTRUCTIONS = (
 )
 ANALYSIS_INSTRUCTIONS = (
     "확정된 플레이어 선택과 반응 블록 전체를 분석한다. 근거 ID는 선택 또는 확정된 반응 사건에서 "
-    "고른다. 허용된 캐릭터의 관계 변화와 기억 중요도를 제안한다."
+    "고른다. 허용된 캐릭터의 관계 변화와 기억 중요도를 제안한다. "
+    f"관계 변화는 정수로 제안한다. 영향 없으면 0, 작은 변화는 ±{SMALL_CHANGE} 전후, "
+    f"분명한 영향은 ±{STANDARD_CHANGE} 이내다. 결정적 사건의 점수는 게시된 시나리오가 관리한다."
 )
 
 type RelationshipPolicy = Callable[[str, float, int], float | None]
@@ -256,9 +260,7 @@ class GeneratedSceneGraph:
                         catalog=scene.catalog,
                         character_ids=authored.character_ids,
                         decision_required=decision_required,
-                        published_decision=scene.fallback.decision
-                        if scene.use_published_choices
-                        else None,
+                        published_decision=_choice_template(scene),
                     ),
                     schema=SceneDraftProposal,
                     trace=services.track("screenwriter", "draft_scene", attempt=writer_attempt)
@@ -397,6 +399,9 @@ class GeneratedSceneGraph:
                 if observation.emotion is not None:
                     emotion = Emotion(kind=observation.emotion, intensity=observation.intensity)
                     character = character.model_copy(update={"emotion": emotion})
+                delta = fact.affection_delta.get(observation.character_id)
+                if delta is not None:
+                    character = _changed_character(character, delta)
                 characters[observation.character_id] = character
             facts.append(SceneFact(event_id=event_id, fact=fact, observer_ids=observers))
         return _patch(progress, facts=facts, characters=characters, phase="waiting")
@@ -450,6 +455,7 @@ class GeneratedSceneGraph:
             eligible_character_ids=sorted(eligible),
         )
         evidence = {choice.event_id, *(turn.event_id for turn in turns)}
+        authored = _authored_relationships(progress.characters, choice, eligible)
         instructions = ANALYSIS_INSTRUCTIONS
         services = runtime.context
         block_id = progress.reaction.block_id if progress.reaction is not None else None
@@ -480,10 +486,11 @@ class GeneratedSceneGraph:
                         progress,
                         analysis=proposal,
                         analysis_status="accepted",
-                        characters=characters,
+                        characters=authored if authored is not None else characters,
                     )
-            instructions = ANALYSIS_INSTRUCTIONS + " 근거 ID와 대상을 확인하세요."
-        return _patch(progress, analysis_status="deferred")
+            instructions = ANALYSIS_INSTRUCTIONS + " 근거 ID, 대상, 관계 변화 범위를 확인하세요."
+        characters = authored if authored is not None else progress.characters
+        return _patch(progress, analysis_status="deferred", characters=characters)
 
     def _apply_relationship_policy(
         self, current: dict[str, DialogueCharacter], proposal: AnalysisProposal
@@ -537,6 +544,41 @@ def _after_block(state: _State, phase: BlockPhase) -> Literal["continue", "done"
 
 def _with_observation(character: DialogueCharacter, event: KnownEvent) -> DialogueCharacter:
     return character.model_copy(update={"recent_events": [*character.recent_events, event]})
+
+
+def _choice_template(scene: GeneratedSceneInput) -> DecisionProposal | None:
+    decision = scene.fallback.decision
+    if not scene.use_published_choices or decision is None:
+        return None
+    return decision.model_copy(
+        update={
+            "choices": [
+                option.model_copy(update={"affection_delta": None}) for option in decision.choices
+            ]
+        }
+    )
+
+
+def _changed_character(character: DialogueCharacter, delta: int) -> DialogueCharacter:
+    return character.model_copy(
+        update={"hidden_affection": apply_affection(character.hidden_affection, delta)}
+    )
+
+
+def _authored_relationships(
+    current: dict[str, DialogueCharacter], choice: SceneChoice, eligible: set[str]
+) -> dict[str, DialogueCharacter] | None:
+    deltas = choice.option.affection_delta
+    if deltas is None:
+        return None
+    return {
+        **current,
+        **{
+            name: _changed_character(current[name], delta)
+            for name, delta in deltas.items()
+            if name in eligible
+        },
+    }
 
 
 def _turn_count(progress: GeneratedSceneProgress) -> int:

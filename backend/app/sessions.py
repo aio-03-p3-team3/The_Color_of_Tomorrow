@@ -11,6 +11,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.engine import Engine
 
+from app.affection import STARTING_AFFECTION
 from app.agent_monitor import AgentCallMonitor
 from app.agents.scene_graph import GeneratedSceneGraph
 from app.database import upgrade_sqlite
@@ -19,7 +20,7 @@ from app.history import HistoryWriter, ensure_history
 from app.memory import EmbeddingModel, MemorySearch
 from app.scenario_runtime import Cursor, InvalidMoveError, MoveError, Timeline, Transition
 from app.scenarios import DEFAULT_SCENARIO
-from app.schema import game_sessions, generated_scene_work, scenario_metadata
+from app.schema import character_states, game_sessions, generated_scene_work, scenario_metadata
 from app.story import NEXT_STEP, GameState, SessionView, Step, apply_choice, present
 
 
@@ -80,9 +81,24 @@ def session_view(connection: Connection, saved: SavedSession) -> SessionView:
     """Render a saved legacy or published session at its committed cursor."""
     if isinstance(saved.state, GameState):
         return present(saved.id, saved.revision, saved.state)
-    return Timeline.load(connection, saved.scenario_id).present(
-        saved.id, saved.scenario_id, saved.revision, saved.state
-    )
+    timeline = Timeline.load(connection, saved.scenario_id)
+    return _present_published(connection, saved, timeline, saved.state)
+
+
+def _present_published(
+    connection: Connection, saved: SavedSession, timeline: Timeline, cursor: Cursor
+) -> SessionView:
+    score = STARTING_AFFECTION
+    target = timeline.affection_target(cursor)
+    if target is not None:
+        stored = connection.execute(
+            select(character_states.c.hidden_affection).where(
+                character_states.c.session_id == saved.id, character_states.c.name == target
+            )
+        ).scalar_one_or_none()
+        if stored is not None:
+            score = float(stored)
+    return timeline.present(saved.id, saved.scenario_id, saved.revision, cursor, affection=score)
 
 
 def session_request(connection: Connection, request_id: UUID, owner: UUID | None) -> Row | None:
@@ -261,7 +277,7 @@ class SessionStore:
                 .where(game_sessions.c.id == saved.id)
                 .values(state=cursor.model_dump(mode="json"))
             )
-            return timeline.present(saved.id, pinned_id, saved.revision, cursor)
+            return _present_published(connection, saved, timeline, cursor)
 
     def latest(self, owner: UUID) -> SessionView:
         """Resume the account's most recently committed session."""
@@ -319,7 +335,7 @@ class SessionStore:
                     writer = HistoryWriter(connection, session_id)
                     previous = ensure_history(saved.state, timeline, writer)
                     state = prepared.record(writer, timeline, previous, choice)
-                    view = timeline.present(session_id, saved.scenario_id, saved.revision, state)
+                    view = _present_published(connection, saved, timeline, state)
                 connection.execute(
                     update(game_sessions)
                     .where(game_sessions.c.id == saved.id)

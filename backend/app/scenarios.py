@@ -8,6 +8,7 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import Connection, insert, update
 
+from app.affection import MAJOR_CHANGE, STANDARD_CHANGE
 from app.database import database_url, game_engine, upgrade_sqlite
 from app.scenario_content import (
     ORDINARY_CHOICE_COUNT,
@@ -19,6 +20,7 @@ from app.scenario_content import (
     EndingStep,
     Expression,
     GenerateDialogue,
+    Observation,
     ScenarioDraft,
     StoryEvent,
 )
@@ -110,9 +112,11 @@ def _check_ending(event: DraftEvent, step: EndingStep, events: dict[str, DraftEv
     if step is not event.content.steps[-1] or event.content.jump_to is not None:
         message = f"{event.name}: an ending must be the final step of a terminal scene"
         raise InvalidScenarioError(message)
-    if (step.when is None) != (step.matched is None):
+    if (step.when is not None or step.affection_target is not None) != (step.matched is not None):
         message = f"{event.name}: conditional endings require both a condition and result"
         raise InvalidScenarioError(message)
+    if step.affection_target is not None:
+        _check_affection_ending(event, step)
     if step.when is not None:
         _check_reference(event, step.when, events)
     if any(
@@ -125,7 +129,24 @@ def _check_ending(event: DraftEvent, step: EndingStep, events: dict[str, DraftEv
         raise InvalidScenarioError(message)
 
 
+def _check_affection_ending(event: DraftEvent, step: EndingStep) -> None:
+    target = step.affection_target
+    if (
+        step.when is not None
+        or target not in event.content.character_ids
+        or step.default.result.outcome != "rejected"
+        or step.default.result.target_id != target
+        or step.matched.result.outcome != "couple"
+        or step.matched.result.target_id != target
+    ):
+        message = f"{event.name}: score-based endings require both outcomes for the same target"
+        raise InvalidScenarioError(message)
+
+
 def _check_observations(event: DraftEvent, step: StoryEvent) -> None:
+    if not step.affection_delta.keys() <= {item.character_id for item in step.observations}:
+        message = f"{event.name}: fact affection changes must target its observers"
+        raise InvalidScenarioError(message)
     for item in step.observations:
         if item.character_id not in event.content.character_ids:
             message = f"{event.name}: observer is outside the scene cast"
@@ -189,12 +210,17 @@ def _check_generation(event: DraftEvent) -> None:
                 message = f"{event.name}: a generated report requires an earlier fact in its block"
                 raise InvalidScenarioError(message)
             earlier.add(fact.name)
-        if step.decision is not None and (
-            len(step.decision.choices) != ORDINARY_CHOICE_COUNT
-            or any(choice.jump_to for choice in step.decision.choices)
-        ):
-            message = f"{event.name}: a generated decision requires three options without jumps"
-            raise InvalidScenarioError(message)
+        if step.decision is not None:
+            _check_generated_decision(event, step.decision)
+
+
+def _check_generated_decision(event: DraftEvent, decision: ChoiceRequest) -> None:
+    if len(decision.choices) != ORDINARY_CHOICE_COUNT or any(
+        choice.jump_to for choice in decision.choices
+    ):
+        message = f"{event.name}: a generated decision requires three options without jumps"
+        raise InvalidScenarioError(message)
+    _check_choice_affection(event, decision)
 
 
 def _check_step_references(event: DraftEvent, events: dict[str, DraftEvent]) -> None:
@@ -202,9 +228,20 @@ def _check_step_references(event: DraftEvent, events: dict[str, DraftEvent]) -> 
         if isinstance(step, EndingStep):
             _check_ending(event, step, events)
         if isinstance(step, ChoiceRequest):
+            _check_choice_affection(event, step)
             for choice in step.choices:
                 if choice.jump_to is not None:
                     _check_jump(event, choice.jump_to, events, choice.name)
+
+
+def _check_choice_affection(event: DraftEvent, step: ChoiceRequest) -> None:
+    cast = set(event.content.character_ids)
+    if any(
+        choice.affection_delta and not choice.affection_delta.keys() <= cast
+        for choice in step.choices
+    ):
+        message = f"{event.name}: choice affection changes must target the scene cast"
+        raise InvalidScenarioError(message)
 
 
 def validate_draft(draft: ScenarioDraft) -> None:
@@ -278,6 +315,38 @@ def prologue_v1() -> ScenarioDraft:
     """Load the version-one manuscript bundled in the backend package."""
     manuscript = files("app").joinpath("content", "prologue_v1.json")
     return ScenarioDraft.model_validate_json(manuscript.read_bytes())
+
+
+def prologue_v2() -> ScenarioDraft:
+    """Apply the authored relationship balance while keeping version-one saves playable."""
+    draft = prologue_v1()
+    draft.version = 2
+    events = {event.name: event for event in draft.events}
+    invitation = next(
+        step for step in events["cafe_invitation"].content.steps if isinstance(step, ChoiceRequest)
+    )
+    options = {option.name: option for option in invitation.choices}
+    for letter in "abc":
+        heroine = f"heroine_{letter}"
+        options[f"invite_{heroine}"].affection_delta = {heroine: STANDARD_CHANGE}
+        date = events[f"date_{letter}"]
+        fulfilled = StoryEvent(
+            type="story_event",
+            name=f"kept_promise_{letter}",
+            affection_delta={heroine: MAJOR_CHANGE},
+            observations=[
+                Observation(
+                    character_id=heroine,
+                    observation_type="experienced",
+                    known_fact="황태자가 약속한 만남에 왔다.",
+                )
+            ],
+        )
+        date.content.steps.insert(2, fulfilled)
+        ending = events[f"christmas_ending_{letter}"].content.steps[-1]
+        ending.when = None
+        ending.affection_target = heroine
+    return draft
 
 
 def main() -> None:

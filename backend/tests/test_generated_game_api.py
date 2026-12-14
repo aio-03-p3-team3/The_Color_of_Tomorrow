@@ -14,8 +14,9 @@ from uuid import UUID, uuid4
 import pytest
 from httpx2 import AsyncClient, Response
 from pydantic import BaseModel, SecretStr
-from sqlalchemy import select
+from sqlalchemy import select, update
 
+from app.affection import MAX_AFFECTION, MIN_AFFECTION, SMALL_CHANGE, STANDARD_CHANGE
 from app.agent_monitor import AgentCallMonitor
 from app.agents.model import OpenAIProposalModel
 from app.agents.runtime import SceneRuntime
@@ -80,6 +81,7 @@ class SceneModel:
         self.monitor = AgentCallMonitor()
         self.embeddings = TestEmbeddings()
         self.importance = 0.8
+        self.affection_delta: dict[str, int] = {}
 
     def propose(
         self, _instructions: str, context: BaseModel, _schema: type[BaseModel], /
@@ -139,7 +141,7 @@ class SceneModel:
                     "event_id": context.reaction_events[0].event_id
                     if context.reaction_events
                     else context.choice_event_id,
-                    "affection_delta_proposal": {},
+                    "affection_delta_proposal": self.affection_delta,
                     "memory_importance": self.importance,
                     "reason": "약속이 성립했다.",
                 }
@@ -306,6 +308,46 @@ def _memories(session_id: str) -> dict[str, list]:
         for row in rows:
             grouped.setdefault(row.name, []).append(row)
     return grouped
+
+
+async def test_generated_relationship_policy_clamps_and_commits_score_changes_once(
+    client: AsyncClient,
+    install_graph: Callable[[SceneModel], None],
+) -> None:
+    """Use current committed scores and apply one validated reaction at both limits."""
+    model = SceneModel()
+    model.affection_delta = {"heroine_a": STANDARD_CHANGE, "heroine_b": -SMALL_CHANGE}
+    install_graph(model)
+    headers = await account_headers(client, f"{uuid4().hex}@example.com")
+    first = await _start(client, headers)
+    intro = await _move(client, headers, first)
+    session_id = UUID(intro["id"])
+    with app.state.session_store.engine.begin() as connection:
+        for name, initial in (("heroine_a", MAX_AFFECTION - 1), ("heroine_b", MIN_AFFECTION + 1)):
+            connection.execute(
+                update(character_states)
+                .where(character_states.c.session_id == session_id, character_states.c.name == name)
+                .values(hidden_affection=initial)
+            )
+    opening = await _move(client, headers, intro)
+    pending = await _move(client, headers, opening)
+    actor = next(call for call in model.calls if isinstance(call, ActorInput))
+    assert actor.hidden_affection == MAX_AFFECTION - 1
+    reacted = await _move(client, headers, pending, choice="invite")
+    second = await _move(client, headers, reacted)
+    finished = await _move(client, headers, second)
+    assert finished["status"] == "ended"
+    stale = await _move_request(client, headers, second)
+    assert stale.status_code == HTTPStatus.CONFLICT
+    with app.state.session_store.engine.connect() as connection:
+        scores = dict(
+            connection.execute(
+                select(character_states.c.name, character_states.c.hidden_affection).where(
+                    character_states.c.session_id == session_id
+                )
+            ).all()
+        )
+    assert scores == {"heroine_a": MAX_AFFECTION, "heroine_b": MIN_AFFECTION}
 
 
 async def test_restart_choice_and_snapshot_fork(

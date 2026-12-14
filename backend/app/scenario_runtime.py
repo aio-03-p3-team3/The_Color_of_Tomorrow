@@ -9,12 +9,14 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 from sqlalchemy import Connection, select
 
+from app.affection import STARTING_AFFECTION, qualifies_for_couple
 from app.agents.scene_state import GeneratedPosition
 from app.scenario_content import (
     ChoiceRequest,
     Condition,
     Dialogue,
     EndingStep,
+    EndingText,
     EventContent,
     Expression,
     GenerateDialogue,
@@ -82,6 +84,7 @@ class Transition:
 
     cursor: Cursor
     reached: tuple[Position, ...]
+    choice_affection: dict[str, int] | None = None
 
 
 class Timeline:
@@ -133,10 +136,16 @@ class Timeline:
         step = self.by_id[cursor.event_id].content.steps[cursor.step_index]
         return step if isinstance(step, GenerateDialogue) else None
 
+    def affection_target(self, cursor: Cursor) -> str | None:
+        """Read the character whose score an authored ending compares."""
+        step = self.by_id[cursor.event_id].content.steps[cursor.step_index]
+        return step.affection_target if isinstance(step, EndingStep) else None
+
     def move(self, cursor: Cursor, choice_name: str | None) -> Transition:
         """Advance one step or apply a choice before moving to the next step."""
         current = self.by_id[cursor.event_id]
         step = current.content.steps[cursor.step_index]
+        choice_affection = None
         if cursor.ended or not isinstance(step, ChoiceRequest):
             if choice_name is not None:
                 raise InvalidMoveError(MoveError.CHOICE_NOT_PENDING)
@@ -148,6 +157,7 @@ class Timeline:
             choice = next((option for option in step.choices if option.name == choice_name), None)
             if choice is None:
                 raise InvalidMoveError(MoveError.INVALID_CHOICE)
+            choice_affection = choice.affection_delta
             current_choices = cursor.decisions.get(current.name, [])
             cursor = cursor.model_copy(
                 update={
@@ -158,9 +168,18 @@ class Timeline:
                     "pending_jump": choice.jump_to or cursor.pending_jump,
                 }
             )
-        return self._seek(cursor, current.id, cursor.step_index + 1)
+        return self._seek(
+            cursor, current.id, cursor.step_index + 1, choice_affection=choice_affection
+        )
 
-    def _seek(self, cursor: Cursor, event_id: UUID, index: int) -> Transition:
+    def _seek(
+        self,
+        cursor: Cursor,
+        event_id: UUID,
+        index: int,
+        *,
+        choice_affection: dict[str, int] | None = None,
+    ) -> Transition:
         reached = []
         event = self.by_id[event_id]
         while True:
@@ -179,11 +198,14 @@ class Timeline:
                             }
                         ),
                         tuple(reached),
+                        choice_affection,
                     )
             destination = cursor.pending_jump or event.content.jump_to
             following = self._following(event, cursor.decisions, destination)
             if following is None:
-                return Transition(cursor.model_copy(update={"ended": True}), tuple(reached))
+                return Transition(
+                    cursor.model_copy(update={"ended": True}), tuple(reached), choice_affection
+                )
             event, index = following, 0
             cursor = cursor.model_copy(update={"pending_jump": None})
 
@@ -202,7 +224,13 @@ class Timeline:
         )
 
     def present(
-        self, session_id: UUID, scenario_id: UUID, revision: int, cursor: Cursor
+        self,
+        session_id: UUID,
+        scenario_id: UUID,
+        revision: int,
+        cursor: Cursor,
+        *,
+        affection: float = STARTING_AFFECTION,
     ) -> SessionView:
         """Read the current committed step while keeping story state private."""
         event = self.by_id[cursor.event_id]
@@ -230,13 +258,7 @@ class Timeline:
             if not cursor.ended:
                 choices = [Choice(id=option.name, label=option.label) for option in step.choices]
         elif isinstance(step, EndingStep):
-            result = step.default
-            if (
-                step.when is not None
-                and step.matched is not None
-                and step.when.matches(cursor.decisions)
-            ):
-                result = step.matched
+            result = _ending_text(step, cursor, affection)
             line = Line(text=result.text, speaker_id=result.result.target_id)
             ending = result.result
         else:
@@ -258,6 +280,16 @@ class Timeline:
             ),
             ending=ending,
         )
+
+
+def _ending_text(step: EndingStep, cursor: Cursor, affection: float) -> EndingText:
+    if step.matched is None:
+        return step.default
+    if step.affection_target is not None and qualifies_for_couple(affection):
+        return step.matched
+    if step.when is not None and step.when.matches(cursor.decisions):
+        return step.matched
+    return step.default
 
 
 def _authored_expressions(content: EventContent, end: int) -> dict[str, str]:

@@ -123,7 +123,7 @@ PostgreSQL에서는 애플리케이션 시작 시 `game` 스키마에서 LangGra
 
 `GeneratedSceneGraph.start`는 장면 계획과 초안의 검증을 거쳐 하나의 생성 장면을 시작한다. 장면별 `thread_id`로 선택을 대기하며, 같은 체크포인터와 ID에 `submit_choice`를 호출하면 반응 블록으로 재개한다. 잘못된 선택은 입력 오류를 붙인 선택지를 다시 반환한다. 기본 장면의 선택 여부가 생성 구간의 일반 결정 지점을 지정한다. 필수 사건은 서버가 제공한 초안의 순서대로 도입 블록 뒤에 확정한다.
 
-장면 생성은 R1에 따라 최대 두 번 수정한 뒤 작성자가 제공한 기본 장면을 사용한다. 선택 분석은 확정된 선택과 반응을 검증하며, R2 한도에 도달하면 관계 변경을 보류한다. 호감도 계산과 엔딩 판정은 호출자가 정책 함수로 주입한다. `uv run --project backend pytest backend/tests/test_scene_graph.py`는 메모리 체크포인터와 가짜 모델로 전체 흐름을 검증한다.
+장면 생성은 R1에 따라 최대 두 번 수정한 뒤 작성자가 제공한 기본 장면을 사용한다. 선택 분석은 확정된 선택과 반응을 검증하며, R2 한도에 도달하면 모델이 제안한 관계 변경을 보류한다. 게시된 선택지와 사건은 `affection_delta`에 캐릭터 ID별 정수 변화량을 지정할 수 있다. 점수 기반 `ending` 단계에는 `affection_target`을 쓰며, 해당 캐릭터의 점수가 50 이상이면 `matched` 엔딩을 표시한다. 프롤로그 v2는 마이그레이션 `20261222_affection_prologue`로 게시된다.
 
 `make test-backend`는 SQLite API 테스트를 실행한다. 마이그레이션을 적용한 별도 PostgreSQL 테스트 DB를 `TEST_DATABASE_URL`로 지정하면 시나리오와 스냅샷 통합 테스트를 PostgreSQL에서도 실행한다.
 

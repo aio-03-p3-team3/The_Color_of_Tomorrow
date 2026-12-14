@@ -4,6 +4,7 @@ from uuid import UUID, uuid4, uuid5
 
 from sqlalchemy import Connection, func, insert, select, update
 
+from app.affection import STARTING_AFFECTION, apply_affection
 from app.agents.scene_state import GeneratedPosition, SceneFact
 from app.memory import remember_choice, store_memories
 from app.scenario_content import ChoiceRequest, Expression, Observation, StoryEvent
@@ -43,12 +44,16 @@ class HistoryWriter:
         current_event = previous.current_event_id if previous is not None else None
         current_run = previous.scene_run_id if previous is not None else None
         if previous is not None and choice_name is not None:
+            payload = {"choice_name": choice_name}
+            if transition.choice_affection:
+                payload["affection_delta"] = transition.choice_affection
             self._append(
                 current_run,
                 "choice_confirmed",
-                {"choice_name": choice_name},
+                payload,
                 link=("decision_event_id", current_event),
             )
+            self._apply_affection(transition.choice_affection or {})
         if previous is not None and current_run is not None:
             self.scene_ids[previous.event_id] = current_run
         for position in transition.reached:
@@ -97,7 +102,12 @@ class HistoryWriter:
             self.connection.execute(
                 insert(character_states),
                 [
-                    {"id": uuid4(), "session_id": self.session_id, "name": name}
+                    {
+                        "id": uuid4(),
+                        "session_id": self.session_id,
+                        "name": name,
+                        "hidden_affection": STARTING_AFFECTION,
+                    }
                     for name in sorted(new_cast)
                 ],
             )
@@ -295,17 +305,53 @@ class HistoryWriter:
                     game_events.c.payload["name"].as_string() == step.reported_event,
                 )
             ).scalar_one()
+        deltas = (
+            step.affection_delta
+            if generated is None
+            else {
+                name: delta
+                for name, delta in step.affection_delta.items()
+                if name in generated.observer_ids
+            }
+        )
+        payload = {"name": step.name, "step_index": step_index}
+        if deltas:
+            payload["affection_delta"] = deltas
         event_id = self._append(
             run_id,
             step.type,
-            {"name": step.name, "step_index": step_index},
+            payload,
             link=("reported_event_id", reported),
             event_id=generated.event_id if generated is not None else None,
         )
         for observation in step.observations:
             if generated is None or observation.character_id in generated.observer_ids:
                 self._record_observation(event_id, observation)
+        self._apply_affection(deltas)
         return event_id
+
+    def _apply_affection(self, deltas: dict[str, int]) -> None:
+        if not deltas:
+            return
+        rows = self.connection.execute(
+            select(
+                character_states.c.id, character_states.c.name, character_states.c.hidden_affection
+            ).where(
+                character_states.c.session_id == self.session_id,
+                character_states.c.name.in_(deltas),
+            )
+        ).all()
+        for row in rows:
+            current = (
+                float(row.hidden_affection)
+                if row.hidden_affection is not None
+                else STARTING_AFFECTION
+            )
+            self.connection.execute(
+                update(character_states)
+                .where(character_states.c.id == row.id)
+                .values(hidden_affection=apply_affection(current, deltas[row.name]))
+            )
 
     def _record_observation(self, event_id: UUID, observation: Observation) -> None:
         character = self.connection.execute(

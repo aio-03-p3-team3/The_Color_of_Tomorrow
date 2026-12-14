@@ -11,6 +11,7 @@ import pytest
 from langgraph.checkpoint.memory import InMemorySaver
 from pydantic import BaseModel, ValidationError
 
+from app.affection import MAJOR_CHANGE
 from app.agents.dialogue_block import DialogueCharacter
 from app.agents.scene_graph import GeneratedSceneGraph, SceneThreadError
 from app.agents.scene_state import GeneratedSceneInput, SceneChoice
@@ -275,14 +276,17 @@ def test_r1_accepts_a_corrected_draft_and_rejects_unpublished_jumps(
     assert result.progress.draft == scene.fallback
 
 
-@pytest.mark.parametrize("policy_rejects", [True, False])
+@pytest.mark.parametrize(
+    ("policy_rejects", "authored_delta"), [(True, None), (False, None), (True, MAJOR_CHANGE)]
+)
 def test_r2_defers_an_invalid_analysis_without_any_partial_relationship_change(
     scene: GeneratedSceneInput,
     responses: dict[type[BaseModel], list[object]],
     *,
     policy_rejects: bool,
+    authored_delta: int | None,
 ) -> None:
-    """Retry rejected evidence or policy deltas, then keep all relationships unchanged."""
+    """Defer invalid model analysis while honoring a published choice's score."""
 
     def invalid(context: AnalysisInput) -> dict[str, object]:
         reply = _valid_analysis(context)
@@ -294,6 +298,11 @@ def test_r2_defers_an_invalid_analysis_without_any_partial_relationship_change(
         return value + delta if delta <= APPROVED_DELTA else None
 
     responses[AnalysisProposal] = [invalid] * THREE_ATTEMPTS
+    if authored_delta is not None:
+        decision = scene.fallback.decision.model_copy(deep=True)
+        decision.choices[0].affection_delta = {A: authored_delta}
+        scene.fallback = scene.fallback.model_copy(update={"decision": decision})
+        scene.use_published_choices = True
     model = ScriptedSceneModel(responses)
     graph = GeneratedSceneGraph(model, checkpointer=InMemorySaver(), relationship_policy=policy)
     graph.start(scene, thread_id=THREAD)
@@ -304,7 +313,13 @@ def test_r2_defers_an_invalid_analysis_without_any_partial_relationship_change(
     assert result.progress.completed
     assert result.progress.analysis is None
     assert result.progress.analysis_status == "deferred"
-    assert all(character.hidden_affection == 0 for character in result.progress.characters.values())
+    assert {
+        name: character.hidden_affection for name, character in result.progress.characters.items()
+    } == {
+        A: authored_delta or 0,
+        B: 0,
+        C: 0,
+    }
 
 
 def test_analyzes_the_choice_even_when_the_reaction_block_ends_before_a_line(

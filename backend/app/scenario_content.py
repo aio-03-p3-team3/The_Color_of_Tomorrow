@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
+from app.affection import AffectionDelta
 from app.story import Ending
 
 Name = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]*$")]
@@ -59,6 +60,7 @@ class Option(ContentModel):
     name: Name
     label: Text
     jump_to: Name | None = None
+    affection_delta: dict[Name, AffectionDelta] | None = None
 
 
 class ChoiceRequest(ContentModel):
@@ -88,6 +90,7 @@ class StoryEvent(ContentModel):
     name: Name
     observations: Annotated[list[Observation], Field(min_length=1)]
     reported_event: Name | None = None
+    affection_delta: dict[Name, AffectionDelta] = Field(default_factory=dict)
 
 
 class EndingText(ContentModel):
@@ -103,6 +106,7 @@ class EndingStep(ContentModel):
     type: Literal["ending"]
     default: EndingText
     when: Condition | None = None
+    affection_target: Name | None = None
     matched: EndingText | None = None
 
 

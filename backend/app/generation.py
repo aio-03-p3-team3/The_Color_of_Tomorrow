@@ -14,6 +14,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.engine import Engine
 
+from app.affection import STARTING_AFFECTION, generated_relationship
 from app.agent_monitor import AgentCallMonitor
 from app.agents.dialogue_block import DialogueCharacter
 from app.agents.model import OpenAIProposalModel
@@ -49,7 +50,9 @@ def configured_graph(settings: Settings, database: URL) -> Iterator[GeneratedSce
         return
     model = OpenAIProposalModel.from_settings(settings)
     if database.get_backend_name() != "postgresql":
-        yield GeneratedSceneGraph(model, checkpointer=InMemorySaver())
+        yield GeneratedSceneGraph(
+            model, checkpointer=InMemorySaver(), relationship_policy=generated_relationship
+        )
         return
     dsn = database.set(drivername="postgresql").render_as_string(hide_password=False)
     with psycopg.connect(
@@ -65,7 +68,9 @@ def configured_graph(settings: Settings, database: URL) -> Iterator[GeneratedSce
             saver.setup()
         finally:
             connection.execute("SELECT pg_advisory_unlock(581237442911)")
-        yield GeneratedSceneGraph(model, checkpointer=saver)
+        yield GeneratedSceneGraph(
+            model, checkpointer=saver, relationship_policy=generated_relationship
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -121,7 +126,11 @@ class GenerationService:
             return GeneratedWork(work_id, ready)
         if self.graph is None:
             raise InvalidMoveError(MoveError.GENERATED_DIALOGUE_UNAVAILABLE)
-        progress = previous.progress if previous else self._initial_progress(request, thread_id)
+        progress = (
+            self._resume_progress(request.session_id, previous.progress)
+            if previous is not None
+            else self._initial_progress(request, thread_id)
+        )
         # Each contender gets isolated native checkpoints. The receipt selects one result.
         attempt = f"{thread_id}/{work_id}/{uuid4()}"
         services = SceneRuntime(
@@ -160,6 +169,35 @@ class GenerationService:
                 select(generated_scene_work.c.payload).where(generated_scene_work.c.id == work_id)
             ).scalar_one_or_none()
         return GeneratedPosition.model_validate(payload) if payload is not None else None
+
+    def _resume_progress(
+        self, session_id: UUID, progress: GeneratedSceneProgress
+    ) -> GeneratedSceneProgress:
+        # Entering a generated scene prepares its intro before the previous authored step commits.
+        # Refresh the authoritative score before the generated scene can perform a turn.
+        if (
+            progress.opening is not None
+            or progress.reaction is not None
+            or progress.phase != "opening"
+        ):
+            return progress
+        with self.engine.connect() as connection:
+            rows = connection.execute(
+                select(character_states.c.name, character_states.c.hidden_affection).where(
+                    character_states.c.session_id == session_id,
+                )
+            )
+            scores = {row.name: float(row.hidden_affection or STARTING_AFFECTION) for row in rows}
+        return progress.model_copy(
+            update={
+                "characters": {
+                    name: character.model_copy(
+                        update={"hidden_affection": scores.get(name, STARTING_AFFECTION)}
+                    )
+                    for name, character in progress.characters.items()
+                }
+            }
+        )
 
     def _initial_progress(
         self, request: GenerationRequest, thread_id: UUID
@@ -210,7 +248,9 @@ class GenerationService:
                 emotion=Emotion(kind=prior.emotion_kind, intensity=prior.emotion_intensity)
                 if prior
                 else Emotion(kind="neutral", intensity=0),
-                hidden_affection=float(prior.hidden_affection or 0) if prior else 0,
+                hidden_affection=float(prior.hidden_affection or STARTING_AFFECTION)
+                if prior
+                else STARTING_AFFECTION,
                 expressions=catalog.characters[name],
                 recent_events=list(reversed(recent[:12])),
             )

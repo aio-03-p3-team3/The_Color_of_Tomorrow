@@ -18,7 +18,11 @@ from app.story import Ending
 
 
 def check_draft(
-    draft: SceneDraftProposal, catalog: AssetCatalog, *, decision_required: bool
+    draft: SceneDraftProposal,
+    catalog: AssetCatalog,
+    *,
+    decision_required: bool,
+    authored: bool = False,
 ) -> None:
     """Validate proposed media and the presence of the authored decision point."""
     if draft.background_id is not None and draft.background_id not in catalog.backgrounds:
@@ -32,6 +36,13 @@ def check_draft(
         raise ValueError(message)
     if draft.decision is not None and any(choice.jump_to for choice in draft.decision.choices):
         message = "장면 분기는 게시된 시나리오에서 지정합니다."
+        raise ValueError(message)
+    if (
+        not authored
+        and draft.decision is not None
+        and any(choice.affection_delta is not None for choice in draft.decision.choices)
+    ):
+        message = "선택지의 확정 호감도는 게시된 시나리오에서 지정합니다."
         raise ValueError(message)
 
 
@@ -62,7 +73,10 @@ class GeneratedSceneInput(ContentModel):
             raise ValueError(message)
         self._check_facts(cast)
         check_draft(
-            self.fallback, self.catalog, decision_required=self.fallback.decision is not None
+            self.fallback,
+            self.catalog,
+            decision_required=self.fallback.decision is not None,
+            authored=True,
         )
         if (
             self.background_id is not None and self.background_id not in self.catalog.backgrounds
@@ -81,6 +95,9 @@ class GeneratedSceneInput(ContentModel):
             observers = {item.character_id for item in fact.observations}
             if not observers <= cast or len(observers) != len(fact.observations):
                 message = "Required events need unique observers from the scene cast"
+                raise ValueError(message)
+            if not fact.affection_delta.keys() <= observers:
+                message = "Required events can change affection only for their observers"
                 raise ValueError(message)
             if fact.reported_event is not None and fact.reported_event not in earlier:
                 message = "Reports in a generated scene need an earlier authored source"
