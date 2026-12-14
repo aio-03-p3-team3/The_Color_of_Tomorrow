@@ -83,7 +83,7 @@ game_sessions = sa.Table(
     sa.Column("id", sa.Uuid, primary_key=True),
     sa.Column("client_request_id", sa.Uuid, nullable=False),
     sa.Column("revision", sa.Integer, nullable=False),
-    sa.Column("state", sa.JSON, nullable=False),
+    sa.Column("state", json_document, nullable=False),
     sa.Column("account_id", sa.Uuid, sa.ForeignKey("accounts.id", name="fk_sessions_account")),
     sa.Column(
         "scenario_id", sa.Uuid, sa.ForeignKey("scenario_metadata.id", name="fk_sessions_scenario")
@@ -96,4 +96,120 @@ sa.Index(
     unique=True,
     postgresql_where=game_sessions.c.account_id.is_(None),
     sqlite_where=game_sessions.c.account_id.is_(None),
+)
+
+scene_runs = sa.Table(
+    "scene_runs",
+    metadata,
+    sa.Column("id", sa.Uuid, primary_key=True),
+    sa.Column("session_id", sa.Uuid, sa.ForeignKey("visual_novel_sessions.id"), nullable=False),
+    sa.Column("scenario_event_id", sa.Uuid, sa.ForeignKey("scenario_events.id"), nullable=False),
+    sa.Column("background_name", sa.Text),
+    sa.Column("bgm_name", sa.Text),
+    sa.UniqueConstraint("session_id", "id", name="uq_scene_runs_session_id"),
+    sa.UniqueConstraint("session_id", "scenario_event_id", name="uq_scene_runs_event"),
+)
+
+game_events = sa.Table(
+    "game_events",
+    metadata,
+    sa.Column("id", sa.Uuid, primary_key=True),
+    sa.Column("session_id", sa.Uuid, sa.ForeignKey("visual_novel_sessions.id"), nullable=False),
+    sa.Column("scene_run_id", sa.Uuid, nullable=False),
+    sa.Column("sequence", sa.Integer, nullable=False),
+    sa.Column("type", sa.Text, nullable=False),
+    sa.Column("payload", json_document, nullable=False),
+    sa.Column("decision_event_id", sa.Uuid),
+    sa.Column("reported_event_id", sa.Uuid),
+    sa.UniqueConstraint("session_id", "id", name="uq_game_events_session_id"),
+    sa.UniqueConstraint("session_id", "sequence", name="uq_game_events_sequence"),
+    sa.UniqueConstraint("decision_event_id", name="uq_game_events_decision"),
+    sa.ForeignKeyConstraint(
+        ["session_id", "scene_run_id"],
+        ["scene_runs.session_id", "scene_runs.id"],
+        name="fk_game_events_scene_run",
+    ),
+    sa.ForeignKeyConstraint(
+        ["session_id", "decision_event_id"],
+        ["game_events.session_id", "game_events.id"],
+        name="fk_game_events_decision",
+    ),
+    sa.ForeignKeyConstraint(
+        ["session_id", "reported_event_id"],
+        ["game_events.session_id", "game_events.id"],
+        name="fk_game_events_report",
+    ),
+    sa.CheckConstraint("sequence > 0", name="ck_game_events_sequence"),
+    sa.CheckConstraint(
+        "(type = 'choice_confirmed') = (decision_event_id IS NOT NULL)",
+        name="ck_game_events_decision",
+    ),
+    sa.CheckConstraint(
+        "reported_event_id IS NULL OR type = 'story_event'", name="ck_game_events_report"
+    ),
+)
+
+character_states = sa.Table(
+    "character_states",
+    metadata,
+    sa.Column("id", sa.Uuid, primary_key=True),
+    sa.Column("session_id", sa.Uuid, sa.ForeignKey("visual_novel_sessions.id"), nullable=False),
+    sa.Column("name", sa.Text, nullable=False),
+    sa.Column("emotion_kind", sa.Text, nullable=False, server_default="neutral"),
+    sa.Column("emotion_intensity", sa.Integer, nullable=False, server_default=sa.text("0")),
+    sa.Column("trigger_event_id", sa.Uuid),
+    sa.Column("hidden_affection", sa.Numeric),
+    sa.UniqueConstraint("session_id", "id", name="uq_character_states_session_id"),
+    sa.UniqueConstraint("session_id", "name", name="uq_character_states_name"),
+    sa.ForeignKeyConstraint(
+        ["session_id", "trigger_event_id"],
+        ["game_events.session_id", "game_events.id"],
+        name="fk_character_states_trigger",
+    ),
+    sa.CheckConstraint(
+        "(emotion_kind = 'neutral' AND emotion_intensity = 0) OR "
+        "(emotion_kind <> 'neutral' AND emotion_intensity BETWEEN 1 AND 3)",
+        name="ck_character_states_emotion",
+    ),
+)
+
+event_observers = sa.Table(
+    "event_observers",
+    metadata,
+    sa.Column("id", sa.Uuid, primary_key=True),
+    sa.Column("session_id", sa.Uuid, sa.ForeignKey("visual_novel_sessions.id"), nullable=False),
+    sa.Column("event_id", sa.Uuid, nullable=False),
+    sa.Column("character_state_id", sa.Uuid, nullable=False),
+    sa.Column("observation_type", sa.Text, nullable=False),
+    sa.UniqueConstraint(
+        "session_id", "event_id", "character_state_id", name="uq_event_observers_observation"
+    ),
+    sa.ForeignKeyConstraint(
+        ["session_id", "event_id"],
+        ["game_events.session_id", "game_events.id"],
+        name="fk_event_observers_event",
+    ),
+    sa.ForeignKeyConstraint(
+        ["session_id", "character_state_id"],
+        ["character_states.session_id", "character_states.id"],
+        name="fk_event_observers_character",
+    ),
+    sa.CheckConstraint(
+        "observation_type IN ('experienced', 'witnessed', 'told')",
+        name="ck_event_observers_type",
+    ),
+)
+
+character_memories = sa.Table(
+    "character_memories",
+    metadata,
+    sa.Column("id", sa.Uuid, primary_key=True),
+    sa.Column(
+        "observer_id", sa.Uuid, sa.ForeignKey("event_observers.id"), nullable=False, unique=True
+    ),
+    sa.Column("known_fact", sa.Text, nullable=False),
+    sa.Column("interpretation", sa.Text),
+    sa.Column("emotion_at_event", json_document),
+    sa.Column("importance", sa.Numeric),
+    sa.CheckConstraint("importance BETWEEN 0 AND 1", name="ck_character_memories_importance"),
 )

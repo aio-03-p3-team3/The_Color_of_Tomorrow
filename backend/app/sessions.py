@@ -11,6 +11,7 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.engine import Engine
 
 from app.database import upgrade_sqlite
+from app.history import HistoryWriter, ensure_history
 from app.scenario_runtime import Cursor, InvalidMoveError, MoveError, Timeline
 from app.scenarios import DEFAULT_SCENARIO
 from app.schema import game_sessions, scenario_metadata
@@ -128,7 +129,13 @@ class SessionStore:
             if row is None:
                 existing = connection.execute(select(game_sessions).where(request_scope)).one()
                 return _session_view(connection, SavedSession.from_row(existing))
-            return timeline.present(row.id, pinned_id, row.revision, opening.cursor)
+            cursor = HistoryWriter(connection, row.id).record(opening)
+            connection.execute(
+                update(game_sessions)
+                .where(game_sessions.c.id == row.id)
+                .values(state=cursor.model_dump(mode="json"))
+            )
+            return timeline.present(row.id, pinned_id, row.revision, cursor)
 
     def read(self, session_id: UUID, owner: UUID | None) -> SessionView:
         """Resume a session at its current committed point."""
@@ -174,7 +181,9 @@ class SessionStore:
                     view = present(session_id, saved.revision, state)
                 else:
                     timeline = Timeline.load(connection, saved.scenario_id)
-                    state = timeline.move(saved.state, choice).cursor
+                    writer = HistoryWriter(connection, session_id)
+                    previous = ensure_history(saved.state, timeline, writer)
+                    state = writer.record(timeline.move(previous, choice), previous, choice)
                     view = timeline.present(session_id, saved.scenario_id, saved.revision, state)
                 connection.execute(
                     update(game_sessions).where(scope).values(state=state.model_dump(mode="json"))

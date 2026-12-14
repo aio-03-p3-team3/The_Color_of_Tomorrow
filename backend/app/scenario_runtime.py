@@ -48,6 +48,8 @@ class Cursor(BaseModel):
     decisions: dict[str, list[str]] = Field(default_factory=dict)
     pending_jump: str | None = None
     ended: bool = False
+    scene_run_id: UUID | None = None
+    current_event_id: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)

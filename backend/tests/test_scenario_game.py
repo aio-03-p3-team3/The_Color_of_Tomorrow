@@ -2,6 +2,7 @@
 
 # ruff: noqa: S101
 
+import asyncio
 import os
 from http import HTTPStatus
 from pathlib import Path
@@ -11,8 +12,18 @@ from uuid import UUID, uuid4
 import pytest
 from httpx2 import AsyncClient, Response
 from pydantic import SecretStr
+from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
 
+from app.main import app
 from app.scenarios import InvalidScenarioError, prologue_v1, validate_draft
+from app.schema import (
+    character_memories,
+    character_states,
+    event_observers,
+    game_events,
+    scene_runs,
+)
 from app.settings import Settings
 from tests.test_api_contract import account_headers
 
@@ -118,3 +129,104 @@ def test_publication_validates_version_references(field: str) -> None:
     assert invitation.name == "cafe_invitation"
     with pytest.raises(InvalidScenarioError):
         validate_draft(draft)
+
+
+def _memory_rows(session_id: UUID) -> dict[str, tuple]:
+    with app.state.session_store.engine.connect() as connection:
+        rows = connection.execute(
+            select(
+                character_states.c.name,
+                event_observers.c.observation_type,
+                event_observers.c.event_id,
+                character_memories.c.known_fact,
+                character_memories.c.interpretation,
+                game_events.c.reported_event_id,
+                character_states.c.hidden_affection,
+            )
+            .select_from(
+                character_memories.join(event_observers)
+                .join(
+                    character_states, event_observers.c.character_state_id == character_states.c.id
+                )
+                .join(game_events, event_observers.c.event_id == game_events.c.id)
+            )
+            .where(event_observers.c.session_id == session_id)
+        ).all()
+        return {row.name: row for row in rows}
+
+
+async def test_private_memory_and_concurrent_retry(client: AsyncClient) -> None:
+    """Record the promise once for A and B and give C a later source event."""
+    headers = await account_headers(client, f"{uuid4().hex}@example.com")
+    started = await start_game(client, headers)
+    session_id = UUID(started.json()["id"])
+    invitation, _ = await play_to_stop(client, headers, started)
+    left, right = await asyncio.gather(
+        choose(client, headers, invitation, "invite_heroine_a"),
+        choose(client, headers, invitation, "invite_heroine_a"),
+    )
+    assert {left.status_code, right.status_code} == {HTTPStatus.OK, HTTPStatus.CONFLICT}
+    next_step = left if left.status_code == HTTPStatus.OK else right
+    for _ in range(MAX_STEPS):
+        view = next_step.json()
+        if view["scene"]["id"] == "date_a":
+            break
+        next_step = await client.post(
+            f"{ROOT}/{session_id}/advance", headers=headers, json={"revision": view["revision"]}
+        )
+        assert next_step.status_code == HTTPStatus.OK, next_step.text
+    assert next_step.json()["scene"]["id"] == "date_a"
+    before = _memory_rows(session_id)
+    assert set(before) == {"heroine_a", "heroine_b"}
+    a, b = before["heroine_a"], before["heroine_b"]
+    assert a.event_id == b.event_id
+    assert a.known_fact == b.known_fact
+    assert a.interpretation != b.interpretation
+    assert (a.observation_type, b.observation_type) == ("experienced", "witnessed")
+    assert a.hidden_affection is None
+
+    await play_to_stop(client, headers, next_step)
+    after = _memory_rows(session_id)
+    assert set(after) == {"heroine_a", "heroine_b", "heroine_c"}
+    c = after["heroine_c"]
+    assert c.observation_type == "told"
+    assert c.event_id != a.event_id
+    assert c.reported_event_id == a.event_id
+    assert c.known_fact != a.known_fact
+    engine = app.state.session_store.engine
+    with engine.connect() as connection:
+        confirmed = (
+            connection.execute(
+                select(game_events.c.id).where(
+                    game_events.c.session_id == session_id, game_events.c.type == "choice_confirmed"
+                )
+            )
+            .scalars()
+            .all()
+        )
+        a_state = connection.execute(
+            select(character_states).where(
+                character_states.c.session_id == session_id, character_states.c.name == "heroine_a"
+            )
+        ).one()
+    assert len(confirmed) == 1
+    assert a_state.trigger_event_id == a.event_id
+    assert (a_state.emotion_kind, a_state.emotion_intensity) == ("joy", 1)
+
+
+async def test_history_rejects_cross_session_references(client: AsyncClient) -> None:
+    """Reject an event referencing a scene run owned by another session."""
+    headers = await account_headers(client, f"{uuid4().hex}@example.com")
+    first = UUID((await start_game(client, headers)).json()["id"])
+    second = UUID((await start_game(client, headers)).json()["id"])
+    engine = app.state.session_store.engine
+    with engine.connect() as connection:
+        foreign_run = connection.execute(
+            select(scene_runs.c.id).where(scene_runs.c.session_id == second)
+        ).scalar_one()
+    with pytest.raises(IntegrityError), engine.begin() as connection:
+        connection.execute(
+            update(game_events)
+            .where(game_events.c.session_id == first)
+            .values(scene_run_id=foreign_run)
+        )

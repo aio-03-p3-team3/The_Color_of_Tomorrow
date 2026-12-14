@@ -119,6 +119,21 @@ def _check_ending(event: DraftEvent, step: EndingStep, events: dict[str, DraftEv
         raise InvalidScenarioError(message)
 
 
+def _check_observations(event: DraftEvent, step: StoryEvent) -> None:
+    for item in step.observations:
+        if item.character_id not in event.content.character_ids:
+            message = f"{event.name}: observer is outside the scene cast"
+            raise InvalidScenarioError(message)
+        if (item.observation_type == "told") != (step.reported_event is not None):
+            message = f"{event.name}: observations of a report require its source"
+            raise InvalidScenarioError(message)
+        if (item.emotion is None) != (item.intensity is None) or (
+            item.emotion is not None and (item.emotion == "neutral") != (item.intensity == 0)
+        ):
+            message = f"{event.name}: invalid observer emotion"
+            raise InvalidScenarioError(message)
+
+
 def _check_story_events(draft: ScenarioDraft) -> None:
     facts: dict[str, DraftEvent] = {}
     for event in sorted(draft.events, key=lambda entry: entry.slot):
@@ -130,22 +145,14 @@ def _check_story_events(draft: ScenarioDraft) -> None:
             ):
                 message = f"{event.name}: duplicate fact name or observer"
                 raise InvalidScenarioError(message)
-            if step.reported_event is not None and step.reported_event not in facts:
-                message = f"{event.name}: a report must reference an earlier fact"
-                raise InvalidScenarioError(message)
-            for item in step.observations:
-                if item.character_id not in event.content.character_ids:
-                    message = f"{event.name}: observer is outside the scene cast"
-                    raise InvalidScenarioError(message)
-                if (item.observation_type == "told") != (step.reported_event is not None):
-                    message = f"{event.name}: observations of a report require its source"
-                    raise InvalidScenarioError(message)
-                if (item.emotion is None) != (item.intensity is None) or (
-                    item.emotion is not None
-                    and (item.emotion == "neutral") != (item.intensity == 0)
+            if step.reported_event is not None:
+                source = facts.get(step.reported_event)
+                if source is None or (
+                    source.required is not None and source.required != event.required
                 ):
-                    message = f"{event.name}: invalid observer emotion"
+                    message = f"{event.name}: a report must reference an earlier fact on its route"
                     raise InvalidScenarioError(message)
+            _check_observations(event, step)
             facts[step.name] = event
 
 
