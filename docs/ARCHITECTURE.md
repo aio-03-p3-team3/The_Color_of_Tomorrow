@@ -155,6 +155,10 @@ SQLite 연결마다 외래 키 검사를 활성화한다. 로컬 호환 형식�
 
 | 테이블 | 컬럼 | PostgreSQL 타입 | NULL | 기본값 | 키·의미 |
 | --- | --- | --- | --- | --- | --- |
+| `accounts` | `id` | UUID | 불가 | UUID 발급 | PK, 플레이어 계정 |
+| | `email` | TEXT | 불가 | 없음 | 앞뒤 공백을 제거하고 소문자로 정규화한 이메일. UNIQUE |
+| | `password_hash` | TEXT | 불가 | 없음 | Argon2id로 해시한 비밀번호 |
+| | `created_at` | TIMESTAMPTZ | 불가 | 현재 UTC | 가입 시각 |
 | `scenario_metadata` | `id` | UUID | 불가 | UUID 발급 | PK, 게시 버전 한 건 |
 | | `name`, `title` | TEXT | 불가 | 없음 | 제작자용 이름, 표시 제목 |
 | | `version` | INTEGER | 불가 | 없음 | 양수, `UNIQUE(name, version)` |
@@ -172,7 +176,8 @@ SQLite 연결마다 외래 키 검사를 활성화한다. 로컬 호환 형식�
 | 테이블 | 컬럼 | PostgreSQL 타입 | NULL | 기본값 | 키·의미 |
 | --- | --- | --- | --- | --- | --- |
 | `visual_novel_sessions` | `id` | UUID | 불가 | UUID 발급 | 기존 PK |
-| | `client_request_id` | UUID | 불가 | 없음 | 기존 UNIQUE, 생성 요청 중복 방지 |
+| | `account_id` | UUID | 신규 세션 불가 | 없음 | FK → `accounts.id`. 기존 데모 세션은 전환 기간에만 NULL 허용 |
+| | `client_request_id` | UUID | 불가 | 없음 | 계정 도입 시 `UNIQUE(account_id, client_request_id)`로 전환 |
 | | `revision` | INTEGER | 불가 | `0` | 기존 초기값을 앱에서 적용 |
 | | `scenario_id` | UUID | 허용 | 없음 | FK → `scenario_metadata.id`. 기존 데모 세이브만 비어 있을 수 있다. |
 | | `state` | JSON → JSONB | 불가 | 없음 | 대사·선택지 커서, 레거시 진행 값 |
@@ -207,6 +212,14 @@ SQLite 연결마다 외래 키 검사를 활성화한다. 로컬 호환 형식�
 | | `payload` | JSONB | 불가 | 없음 | 확정된 진행 위치, 사건, 관찰자, 캐릭터 상태, 기억 및 미처리 작업 |
 
 같은 세션을 강제하는 참조에는 대상 테이블의 `UNIQUE(session_id, id)`와 복합 FK `(session_id, 대상_id)`를 사용한다. 복합 FK도 구성 컬럼은 모두 UUID이고 대상 테이블의 PK는 `id` 하나다. 같은 시나리오 버전인지, 실행 조건이 앞선 이벤트인지, 트리거 사건을 캐릭터가 관찰했는지는 게시 또는 상태 반영 시 서버가 확인한다.
+
+### 회원가입과 계정별 플레이
+
+가입은 이메일과 비밀번호를 받는다. 서버는 이메일 형식을 검증한 뒤 정규화된 이메일의 중복을 검사한다. [OWASP 비밀번호 저장 지침](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html#argon2id)에 따라 비밀번호는 사용자별 솔트가 포함된 Argon2id 해시로 저장한다. 이메일 인증이나 메일 발송은 지원 범위에서 제외한다.
+
+로그인 성공 시 JWT `sub`에 계정 UUID를 넣는다. 서버는 검증된 토큰에서 `account_id`를 읽고, 새 게임 세션의 소유자로 저장한다. 이어하기·장면 진행·선택 제출·스냅샷 작업은 본인 소유 세션으로 제한한다. 스냅샷의 소유자는 원본 세션을 통해 확인하고, 복원한 새 세션도 같은 계정에 연결한다.
+
+계정 전환 마이그레이션에서는 기존 데모 데이터를 보존하고 소유자가 없는 세션을 계정 조회 범위에서 제외한다. 데모용 고정 키로 발급한 토큰은 계정 세션에 접근할 수 없다.
 
 ### 참조 예시와 적용 순서
 
