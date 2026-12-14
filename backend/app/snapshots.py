@@ -3,12 +3,13 @@
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from http import HTTPStatus
-from uuid import UUID, uuid4
+from uuid import UUID, uuid4, uuid5
 
 from pydantic import BaseModel
 from sqlalchemy import Connection, Numeric, Row, Table, Uuid, insert, select, update
 from sqlalchemy.engine import Engine
 
+from app.agents.scene_state import GeneratedPosition
 from app.history import HistoryWriter, ensure_history
 from app.scenario_runtime import Cursor, Timeline
 from app.schema import (
@@ -80,6 +81,8 @@ def _restore_rows(
     copies = []
     for source in rows:
         row = {**source, "id": ids[source["id"]]}
+        if table is game_events and row["type"] == "choice_analysis":
+            row["payload"] = _rewrite_event_refs(row["payload"], ids)
         if "session_id" in row:
             row["session_id"] = session_id
         for ref in refs:
@@ -98,6 +101,39 @@ def _restore_rows(
 snapshot_source = save_snapshots.join(
     game_sessions, save_snapshots.c.session_id == game_sessions.c.id
 )
+
+
+def _restore_generation(
+    cursor: Cursor, session_id: UUID, ids: dict[str, UUID]
+) -> GeneratedPosition | None:
+    generated = cursor.generated
+    if generated is None:
+        return None
+    thread_id = uuid5(session_id, f"{cursor.event_id}:{cursor.step_index}")
+    mapping = {**ids, str(generated.progress.run_id): thread_id}
+    for phase, block in (
+        ("opening", generated.progress.opening),
+        ("reaction", generated.progress.reaction),
+    ):
+        if block is not None:
+            mapping[str(block.block_id)] = uuid5(thread_id, phase)
+    data = generated.model_dump(mode="json")
+    data["thread_id"] = str(thread_id)
+    return GeneratedPosition.model_validate(_rewrite_event_refs(data, mapping))
+
+
+def _rewrite_event_refs(value: object, ids: dict[str, UUID]) -> object:
+    if isinstance(value, list):
+        return [_rewrite_event_refs(item, ids) for item in value]
+    if isinstance(value, dict):
+        references = {"event_id", "trigger_event_id", "choice_event_id", "run_id", "block_id"}
+        return {
+            key: str(ids[item])
+            if key in references and isinstance(item, str) and item in ids
+            else _rewrite_event_refs(item, ids)
+            for key, item in value.items()
+        }
+    return value
 
 
 class SnapshotStore:
@@ -186,6 +222,7 @@ class SnapshotStore:
         original = Cursor.model_validate(source.payload["cursor"])
         history = source.payload["history"]
         ids = {row["id"]: uuid4() for table, _ in HISTORY_TABLES for row in history[table.name]}
+        session_id = uuid4()
         state = original.model_copy(
             update={
                 "scene_run_id": ids[str(original.scene_run_id)] if original.scene_run_id else None,
@@ -193,9 +230,10 @@ class SnapshotStore:
                 if original.current_event_id
                 else None,
                 "restored_from_snapshot_id": source.id,
+                "generated": _restore_generation(original, session_id, ids),
             }
         )
-        saved = SavedSession(uuid4(), source.source_revision, source.scenario_id, state)
+        saved = SavedSession(session_id, source.source_revision, source.scenario_id, state)
         with self.engine.begin() as connection:
             if not insert_session(connection, saved, request_id, owner):
                 previous = SavedSession.from_row(session_request(connection, request_id, owner))

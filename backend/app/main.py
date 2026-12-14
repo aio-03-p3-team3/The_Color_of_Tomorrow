@@ -15,6 +15,7 @@ from app.api.dependencies import Store
 from app.api.errors import Error, error_responses, register_error_handlers
 from app.api.snapshots import router as snapshots_router
 from app.database import database_url, game_engine
+from app.generation import configured_graph
 from app.sessions import SessionStore
 from app.settings import get_settings
 from app.story import SessionView
@@ -23,10 +24,12 @@ from app.story import SessionView
 @asynccontextmanager
 async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     """Own the database engine for the server lifetime."""
-    engine = game_engine(database_url(get_settings()))
+    settings = get_settings()
+    engine = game_engine(database_url(settings))
     try:
-        application.state.session_store = SessionStore(engine)
-        yield
+        with configured_graph(settings, engine.url) as graph:
+            application.state.session_store = SessionStore(engine, graph)
+            yield
     finally:
         engine.dispose()
 

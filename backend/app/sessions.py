@@ -3,19 +3,21 @@
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from http import HTTPStatus
-from uuid import UUID, uuid4
+from uuid import UUID, uuid5
 
 from fastapi import HTTPException
-from sqlalchemy import Connection, Row, select, update
+from sqlalchemy import Connection, Row, delete, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.engine import Engine
 
+from app.agents.scene_graph import GeneratedSceneGraph
 from app.database import upgrade_sqlite
+from app.generation import GeneratedWork, GenerationRequest, GenerationService
 from app.history import HistoryWriter, ensure_history
-from app.scenario_runtime import Cursor, InvalidMoveError, MoveError, Timeline
+from app.scenario_runtime import Cursor, InvalidMoveError, MoveError, Timeline, Transition
 from app.scenarios import DEFAULT_SCENARIO
-from app.schema import game_sessions, scenario_metadata
+from app.schema import game_sessions, generated_scene_work, scenario_metadata
 from app.story import NEXT_STEP, GameState, SessionView, Step, apply_choice, present
 
 
@@ -42,6 +44,12 @@ def session_error(status: HTTPStatus, code: str, message: str) -> HTTPException:
 
 def _not_found() -> HTTPException:
     return session_error(HTTPStatus.NOT_FOUND, "SESSION_NOT_FOUND", "게임 세션을 찾을 수 없습니다.")
+
+
+def _stale_revision() -> HTTPException:
+    return session_error(
+        HTTPStatus.CONFLICT, "STALE_REVISION", "게임 상태가 바뀌었습니다. 다시 조회해 주세요."
+    )
 
 
 def _move_error(error: MoveError) -> HTTPException:
@@ -126,20 +134,69 @@ def lock_session(
         return SavedSession.from_row(row)
     if connection.execute(select(game_sessions.c.id).where(scope)).scalar_one_or_none() is None:
         raise _not_found()
-    raise session_error(
-        HTTPStatus.CONFLICT, "STALE_REVISION", "게임 상태가 바뀌었습니다. 다시 조회해 주세요."
+    raise _stale_revision()
+
+
+@dataclass(frozen=True, slots=True)
+class PreparedMove:
+    """Prepared work before and after following the authored timeline."""
+
+    transition: Transition | None
+    before: GeneratedWork | None = None
+    after: GeneratedWork | None = None
+
+    def record(
+        self,
+        writer: HistoryWriter,
+        timeline: Timeline,
+        previous: Cursor | None,
+        choice: str | None = None,
+    ) -> Cursor:
+        """Apply prepared effects under the session revision lock."""
+        if self.before is not None:
+            previous = writer.record_generated(
+                previous, timeline.by_id[previous.event_id], self.before.position
+            )
+            previous = _record_decision(previous, timeline)
+        if self.transition is not None:
+            previous = writer.record(
+                self.transition, previous, choice if self.before is None else None
+            )
+        if self.after is not None:
+            previous = writer.record_generated(
+                previous, timeline.by_id[previous.event_id], self.after.position
+            )
+        ids = [work.id for work in (self.before, self.after) if work is not None]
+        if ids:
+            writer.connection.execute(
+                delete(generated_scene_work).where(generated_scene_work.c.id.in_(ids))
+            )
+        return previous
+
+
+def _record_decision(cursor: Cursor, timeline: Timeline) -> Cursor:
+    selected = cursor.generated.progress.choice
+    if selected is None:
+        return cursor
+    scene = timeline.by_id[cursor.event_id].name
+    choices = cursor.decisions.get(scene, [])
+    if selected.option.name in choices:
+        return cursor
+    return cursor.model_copy(
+        update={"decisions": {**cursor.decisions, scene: [*choices, selected.option.name]}}
     )
 
 
 class SessionStore:
     """Persist sessions with scoped creation keys and compare-and-swap updates."""
 
-    def __init__(self, engine: Engine) -> None:
+    def __init__(self, engine: Engine, graph: GeneratedSceneGraph | None = None) -> None:
         """Migrate local SQLite or use the remotely migrated PostgreSQL schema."""
         self.engine = engine
         if engine.dialect.name == "sqlite":
             self.engine = engine.execution_options(schema_translate_map={"game": None})
             upgrade_sqlite(self.engine)
+        self.generation = GenerationService(self.engine, graph)
 
     def create(self, request_id: UUID, owner: UUID | None, scenario_id: UUID | None) -> SessionView:
         """Create a game pinned to a published version or recover an existing request."""
@@ -172,16 +229,18 @@ class SessionStore:
                     "게시된 시나리오를 찾을 수 없습니다.",
                 )
             timeline = Timeline.load(connection, pinned_id)
-            try:
-                opening = timeline.start()
-            except InvalidMoveError as exc:
-                raise _move_error(exc.error) from exc
-        saved = SavedSession(uuid4(), 0, pinned_id, opening.cursor)
+        opening = timeline.start()
+        session_id = uuid5(owner, f"session:{request_id}")
+        saved = SavedSession(session_id, 0, pinned_id, opening.cursor)
+        try:
+            prepared = self._prepare_entry(saved, timeline, opening)
+        except InvalidMoveError as exc:
+            raise _move_error(exc.error) from exc
         with self.engine.begin() as connection:
             if not insert_session(connection, saved, request_id, owner):
                 existing = session_request(connection, request_id, owner)
                 return session_view(connection, SavedSession.from_row(existing))
-            cursor = HistoryWriter(connection, saved.id).record(opening)
+            cursor = prepared.record(HistoryWriter(connection, saved.id), timeline, None)
             connection.execute(
                 update(game_sessions)
                 .where(game_sessions.c.id == saved.id)
@@ -219,16 +278,32 @@ class SessionStore:
     ) -> SessionView:
         """Advance or submit a choice once, with an atomic revision check."""
         try:
+            with self.engine.connect() as connection:
+                row = connection.execute(
+                    select(game_sessions).where(
+                        game_sessions.c.id == session_id, game_sessions.c.account_id == owner
+                    )
+                ).one_or_none()
+                if row is None:
+                    raise _not_found()
+                current = SavedSession.from_row(row)
+                if revision != current.revision:
+                    raise _stale_revision()
+                timeline = (
+                    Timeline.load(connection, current.scenario_id) if current.scenario_id else None
+                )
+            prepared = (
+                self._prepare_move(current, timeline, choice) if timeline is not None else None
+            )
             with self.engine.begin() as connection:
                 saved = lock_session(connection, session_id, owner, revision, advance_revision=True)
                 if isinstance(saved.state, GameState):
                     state = _move_legacy(saved.state, choice)
                     view = present(session_id, saved.revision, state)
                 else:
-                    timeline = Timeline.load(connection, saved.scenario_id)
                     writer = HistoryWriter(connection, session_id)
                     previous = ensure_history(saved.state, timeline, writer)
-                    state = writer.record(timeline.move(previous, choice), previous, choice)
+                    state = prepared.record(writer, timeline, previous, choice)
                     view = timeline.present(session_id, saved.scenario_id, saved.revision, state)
                 connection.execute(
                     update(game_sessions)
@@ -238,3 +313,42 @@ class SessionStore:
                 return view
         except InvalidMoveError as exc:
             raise _move_error(exc.error) from exc
+
+    def _prepare_entry(
+        self,
+        saved: SavedSession,
+        timeline: Timeline,
+        transition: Transition,
+        before: GeneratedWork | None = None,
+    ) -> PreparedMove:
+        after = None
+        if not transition.cursor.ended and timeline.marker(transition.cursor) is not None:
+            after = self.generation.prepare(
+                GenerationRequest(
+                    saved.id, saved.scenario_id, saved.revision, timeline, transition.cursor
+                )
+            )
+        return PreparedMove(transition, before, after)
+
+    def _prepare_move(
+        self, saved: SavedSession, timeline: Timeline, choice: str | None
+    ) -> PreparedMove:
+        cursor = saved.state
+        if cursor.generated is None:
+            return self._prepare_entry(saved, timeline, timeline.move(cursor, choice))
+        before = self.generation.prepare(
+            GenerationRequest(
+                saved.id,
+                saved.scenario_id,
+                saved.revision,
+                timeline,
+                cursor,
+                choice,
+            )
+        )
+        if not before.position.progress.completed:
+            return PreparedMove(None, before)
+        completed = _record_decision(
+            cursor.model_copy(update={"generated": before.position}), timeline
+        )
+        return self._prepare_entry(saved, timeline, timeline.move(completed, None), before)

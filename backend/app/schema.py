@@ -58,6 +58,12 @@ scenario_metadata = sa.Table(
     sa.CheckConstraint("start_date <= end_date", name="ck_scenario_metadata_dates"),
     sa.CheckConstraint("status IN ('draft', 'published')", name="ck_scenario_metadata_status"),
 )
+scenario_asset_catalogs = sa.Table(
+    "scenario_asset_catalogs",
+    metadata,
+    sa.Column("scenario_id", sa.Uuid, sa.ForeignKey("scenario_metadata.id"), primary_key=True),
+    sa.Column("catalog", json_document, nullable=False),
+)
 scenario_events = sa.Table(
     "scenario_events",
     metadata,
@@ -91,6 +97,12 @@ game_sessions = sa.Table(
     sa.Column("updated_at", UTCDateTime()),
     sa.Index("ix_sessions_account_updated", "account_id", "updated_at"),
     sa.UniqueConstraint("account_id", "client_request_id", name="uq_sessions_account_request"),
+)
+generated_scene_work = sa.Table(
+    "generated_scene_work",
+    metadata,
+    sa.Column("id", sa.Uuid, primary_key=True),
+    sa.Column("payload", json_document, nullable=False),
 )
 sa.Index(
     "uq_sessions_demo_request",

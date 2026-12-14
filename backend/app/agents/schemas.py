@@ -13,7 +13,7 @@ from pydantic import (
     model_validator,
 )
 
-from app.scenario_content import AssetCatalog, ContentModel, Name, Option
+from app.scenario_content import ORDINARY_CHOICE_COUNT, AssetCatalog, ContentModel, Name, Option
 
 AgentText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 PositiveTurns = Annotated[int, Field(strict=True, gt=0)]
@@ -86,6 +86,7 @@ class SceneDraftInput(ContentModel):
     catalog: AssetCatalog
     character_ids: list[Name] = Field(default_factory=list)
     decision_required: bool = False
+    published_decision: "DecisionProposal | None" = None
 
 
 class DecisionProposal(ContentModel):
@@ -93,7 +94,9 @@ class DecisionProposal(ContentModel):
 
     name: Name
     prompt: AgentText
-    choices: Annotated[list[Option], Field(min_length=3, max_length=3)]
+    choices: Annotated[
+        list[Option], Field(min_length=ORDINARY_CHOICE_COUNT, max_length=ORDINARY_CHOICE_COUNT)
+    ]
 
     @model_validator(mode="after")
     def check_choice_names(self) -> Self:

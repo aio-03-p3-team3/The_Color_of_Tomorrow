@@ -1,9 +1,10 @@
 """Persist the steps and private observations confirmed by a story transition."""
 
-from uuid import UUID, uuid4
+from uuid import UUID, uuid4, uuid5
 
 from sqlalchemy import Connection, func, insert, select, update
 
+from app.agents.scene_state import GeneratedPosition
 from app.scenario_content import ChoiceRequest, Expression, Observation, StoryEvent
 from app.scenario_runtime import Cursor, Position, ScenarioEvent, Timeline, Transition
 from app.schema import (
@@ -46,7 +47,7 @@ class HistoryWriter:
                 current_run,
                 "choice_confirmed",
                 {"choice_name": choice_name},
-                decision_id=current_event,
+                link=("decision_event_id", current_event),
             )
         if previous is not None and current_run is not None:
             self.scene_ids[previous.event_id] = current_run
@@ -63,6 +64,15 @@ class HistoryWriter:
     def _scene(self, event: ScenarioEvent) -> UUID:
         run_id = self.scene_ids.get(event.id)
         if run_id is not None:
+            return run_id
+        run_id = self.connection.execute(
+            select(scene_runs.c.id).where(
+                scene_runs.c.session_id == self.session_id,
+                scene_runs.c.scenario_event_id == event.id,
+            )
+        ).scalar_one_or_none()
+        if run_id is not None:
+            self.scene_ids[event.id] = run_id
             return run_id
         run_id = uuid4()
         self.connection.execute(
@@ -99,10 +109,10 @@ class HistoryWriter:
         event_type: str,
         payload: dict,
         *,
-        decision_id: UUID | None = None,
-        reported_id: UUID | None = None,
+        link: tuple[str, UUID | None] | None = None,
+        event_id: UUID | None = None,
     ) -> UUID:
-        event_id = uuid4()
+        event_id = event_id or uuid4()
         self.sequence += 1
         self.connection.execute(
             insert(game_events).values(
@@ -112,11 +122,153 @@ class HistoryWriter:
                 sequence=self.sequence,
                 type=event_type,
                 payload=payload,
-                decision_event_id=decision_id,
-                reported_event_id=reported_id,
+                **(dict([link]) if link is not None else {}),
             )
         )
         return event_id
+
+    def record_generated(
+        self, cursor: Cursor, event: ScenarioEvent, position: GeneratedPosition
+    ) -> Cursor:
+        """Append only the generated effects introduced at this committed position."""
+        run_id = self._scene(event)
+        progress = position.progress
+        old = cursor.generated.progress if cursor.generated is not None else None
+        current_event = cursor.current_event_id
+        if old is None:
+            draft = progress.draft
+            self.connection.execute(
+                update(scene_runs)
+                .where(scene_runs.c.id == run_id)
+                .values(
+                    background_name=draft.background_id,
+                    bgm_name=draft.bgm_id,
+                )
+            )
+            current_event = self._append(
+                run_id,
+                "narration",
+                {"text": draft.narration, "step_index": cursor.step_index},
+                event_id=uuid5(progress.run_id, "intro"),
+            )
+        if position.beat == "choice" and (
+            cursor.generated is None or cursor.generated.beat != "choice"
+        ):
+            decision = progress.draft.decision
+            current_event = self._append(
+                run_id,
+                "choice_request",
+                decision.model_dump(mode="json"),
+                event_id=uuid5(progress.run_id, "decision"),
+            )
+        choice = progress.choice
+        if choice is not None and (old is None or old.choice is None):
+            self._append(
+                run_id,
+                "choice_confirmed",
+                {"choice_name": choice.option.name, "label": choice.option.label},
+                link=("decision_event_id", cursor.current_event_id),
+                event_id=choice.event_id,
+            )
+            self._observe_generated(choice.event_id, choice.observer_ids)
+        current_event = (
+            self._record_generated_turns(run_id, position, cursor.generated) or current_event
+        )
+        if (
+            old is not None
+            and progress.analysis_status in ("accepted", "deferred")
+            and old.analysis_status != progress.analysis_status
+        ):
+            proposal = progress.analysis
+            self._append(
+                run_id,
+                "choice_analysis",
+                {
+                    "choice_event_id": str(progress.choice.event_id),
+                    "status": progress.analysis_status,
+                    "proposal": proposal.model_dump(mode="json") if proposal is not None else None,
+                },
+            )
+            for name, character in progress.characters.items():
+                if character.hidden_affection != old.characters[name].hidden_affection:
+                    self.connection.execute(
+                        update(character_states)
+                        .where(
+                            character_states.c.session_id == self.session_id,
+                            character_states.c.name == name,
+                        )
+                        .values(hidden_affection=character.hidden_affection)
+                    )
+        return cursor.model_copy(
+            update={
+                "scene_run_id": run_id,
+                "current_event_id": current_event,
+                "generated": position,
+            }
+        )
+
+    def _record_generated_turns(
+        self, run_id: UUID, position: GeneratedPosition, previous_position: GeneratedPosition | None
+    ) -> UUID | None:
+        progress = position.progress
+        old = previous_position.progress if previous_position is not None else None
+        current_event = None
+        for previous, block in (
+            (old.opening if old is not None else None, progress.opening),
+            (old.reaction if old is not None else None, progress.reaction),
+        ):
+            if block is None:
+                continue
+            for turn in block.turns[len(previous.turns) if previous is not None else 0 :]:
+                current_event = self._append(
+                    run_id,
+                    "dialogue",
+                    {**turn.line.model_dump(mode="json"), "action": turn.action},
+                    event_id=turn.event_id,
+                )
+                self._observe_generated(
+                    turn.event_id, turn.observer_ids, speaker=turn.line.speaker_id
+                )
+                change = turn.emotion_change
+                if change is not None:
+                    self.connection.execute(
+                        update(character_states)
+                        .where(
+                            character_states.c.session_id == self.session_id,
+                            character_states.c.name == turn.line.speaker_id,
+                        )
+                        .values(
+                            emotion_kind=change.kind,
+                            emotion_intensity=change.intensity,
+                            trigger_event_id=change.trigger_event_id,
+                        )
+                    )
+        return current_event
+
+    def _observe_generated(
+        self, event_id: UUID, observers: list[str], *, speaker: str | None = None
+    ) -> None:
+        if not observers:
+            return
+        rows = self.connection.execute(
+            select(character_states.c.id, character_states.c.name).where(
+                character_states.c.session_id == self.session_id,
+                character_states.c.name.in_(observers),
+            )
+        )
+        self.connection.execute(
+            insert(event_observers),
+            [
+                {
+                    "id": uuid4(),
+                    "session_id": self.session_id,
+                    "event_id": event_id,
+                    "character_state_id": row.id,
+                    "observation_type": "experienced" if row.name == speaker else "witnessed",
+                }
+                for row in rows
+            ],
+        )
 
     def _record_step(self, run_id: UUID, position: Position) -> UUID | None:
         step = position.event.content.steps[position.index]
@@ -139,7 +291,7 @@ class HistoryWriter:
             run_id,
             step.type,
             {"name": step.name, "step_index": position.index},
-            reported_id=reported,
+            link=("reported_event_id", reported),
         )
         for observation in step.observations:
             self._record_observation(event_id, observation)

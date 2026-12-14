@@ -9,6 +9,7 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 from sqlalchemy import Connection, select
 
+from app.agents.scene_state import GeneratedPosition
 from app.scenario_content import (
     ChoiceRequest,
     Condition,
@@ -53,6 +54,7 @@ class Cursor(BaseModel):
     scene_run_id: UUID | None = None
     current_event_id: UUID | None = None
     restored_from_snapshot_id: UUID | None = None
+    generated: GeneratedPosition | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -126,6 +128,11 @@ class Timeline:
         initial = Cursor(event_id=self.events[0].id)
         return self._seek(initial, initial.event_id, 0)
 
+    def marker(self, cursor: Cursor) -> GenerateDialogue | None:
+        """Read the generation marker at this authored position, if any."""
+        step = self.by_id[cursor.event_id].content.steps[cursor.step_index]
+        return step if isinstance(step, GenerateDialogue) else None
+
     def move(self, cursor: Cursor, choice_name: str | None) -> Transition:
         """Advance one step or apply a choice before moving to the next step."""
         current = self.by_id[cursor.event_id]
@@ -159,9 +166,8 @@ class Timeline:
         while True:
             for offset in range(index, len(event.content.steps)):
                 step = event.content.steps[offset]
-                if isinstance(step, GenerateDialogue):
-                    raise InvalidMoveError(MoveError.GENERATED_DIALOGUE_UNAVAILABLE)
-                reached.append(Position(event, offset))
+                if not isinstance(step, GenerateDialogue):
+                    reached.append(Position(event, offset))
                 if not isinstance(step, (Expression, StoryEvent)):
                     return Transition(
                         cursor.model_copy(
@@ -169,6 +175,7 @@ class Timeline:
                                 "event_id": event.id,
                                 "step_index": offset,
                                 "ended": isinstance(step, EndingStep),
+                                "generated": None,
                             }
                         ),
                         tuple(reached),
@@ -201,15 +208,16 @@ class Timeline:
         event = self.by_id[cursor.event_id]
         content = event.content
         step = content.steps[cursor.step_index]
-        expressions = {}
-        for cue in content.steps[: cursor.step_index]:
-            if isinstance(cue, Expression):
-                expressions[cue.character_id] = cue.expression
-            elif isinstance(cue, Dialogue) and cue.expression is not None:
-                expressions[cue.speaker_id] = cue.expression
+        expressions = _authored_expressions(content, cursor.step_index)
         choices = []
         ending = None
-        if isinstance(step, Dialogue):
+        background, bgm = content.background_id, content.bgm_id
+        if cursor.generated is not None:
+            line, choices = _generated_line(cursor.generated, expressions, ended=cursor.ended)
+            draft = cursor.generated.progress.draft
+            background, bgm = draft.background_id, draft.bgm_id
+            ending = cursor.generated.progress.ending if cursor.ended else None
+        elif isinstance(step, Dialogue):
             if step.expression is not None:
                 expressions[step.speaker_id] = step.expression
             line = Line(
@@ -244,9 +252,44 @@ class Timeline:
                 title=content.title,
                 lines=[line] if line is not None else [],
                 choices=choices,
-                background_id=content.background_id,
-                bgm_id=content.bgm_id,
+                background_id=background,
+                bgm_id=bgm,
                 character_expressions=expressions,
             ),
             ending=ending,
         )
+
+
+def _authored_expressions(content: EventContent, end: int) -> dict[str, str]:
+    expressions = {}
+    for cue in content.steps[:end]:
+        if isinstance(cue, Expression):
+            expressions[cue.character_id] = cue.expression
+        elif isinstance(cue, Dialogue) and cue.expression is not None:
+            expressions[cue.speaker_id] = cue.expression
+    return expressions
+
+
+def _generated_line(
+    generated: GeneratedPosition, expressions: dict[str, str], *, ended: bool
+) -> tuple[Line, list[Choice]]:
+    progress = generated.progress
+    draft = progress.draft
+    last = None
+    for block in (progress.opening, progress.reaction):
+        if block is not None:
+            for turn in block.turns:
+                last = turn.line
+                if last.expression is not None:
+                    expressions[last.speaker_id] = last.expression
+    if generated.beat == "choice":
+        decision = draft.decision
+        choices = (
+            [] if ended else [Choice(id=item.name, label=item.label) for item in decision.choices]
+        )
+        return Line(text=decision.prompt), choices
+    if generated.beat == "turn" and last is not None:
+        return Line(
+            text=last.text, speaker_id=last.speaker_id, expression=expressions.get(last.speaker_id)
+        ), []
+    return Line(text=draft.narration), []

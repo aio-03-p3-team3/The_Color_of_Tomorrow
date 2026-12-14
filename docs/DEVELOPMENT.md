@@ -36,17 +36,17 @@ Biome 검사 범위와 예외는 [frontend/biome.json](../frontend/biome.json)�
 | 영역 | 기술 | 적용 범위 |
 | --- | --- | --- |
 | 프런트엔드 | React 19, TypeScript, Vite, Tailwind CSS v4, Lucide React, Node.js 24, npm | 데스크톱 웹 화면과 로컬 개발·빌드 |
-| 백엔드 | Python 3.12 이상, uv, FastAPI, Uvicorn, Pydantic Settings | 고정 시나리오의 세션 생성·조회, 장면 진행, 선택 제출 API |
+| 백엔드 | Python 3.12 이상, uv, FastAPI, Uvicorn, Pydantic Settings | 고정·생성 시나리오의 세션 생성·조회, 장면 진행, 선택 제출 API |
 | 인증 | Argon2id, PyJWT, HS256 | 이메일·비밀번호 로그인과 게임 API의 Bearer 인증 |
 | DB | PostgreSQL 17, psycopg 3, SQLAlchemy 2, Alembic, SQLite | Compose는 PostgreSQL, 단독 로컬 실행은 기본적으로 SQLite에 세션 저장 |
 | 모델 연동 | LangChain, `langchain-openai` | 생성 장면의 구조화된 에이전트 제안과 모델 응답 검증 |
+| 에이전트 실행 | LangGraph `StateGraph`, PostgreSQL 체크포인터 | 생성 장면 진행, 플레이어 선택 대기, 저장 위치에서 재개 |
 | 개발 도구 | Docker Compose, Make, Biome, Ruff, Vitest, pytest | 로컬 실행, 린트·포맷, 테스트 도구. 일부 기존 백엔드 테스트는 삭제된 기능을 참조함 |
 
 ### 채택 및 구현 예정
 
 | 영역 | 기술 | 적용 범위 |
 | --- | --- | --- |
-| 에이전트 실행 | LangGraph `StateGraph` | Director·Screenwriter·Actor·Analysis 실행, 플레이어 선택 대기와 진행 재개 |
 | 캐릭터 기억 검색 | PostgreSQL + pgvector | 세션과 캐릭터로 조회 범위를 제한하고, 관련 장기 기억을 찾아 다음 발화에 제공 |
 | 시나리오와 저장 | PostgreSQL, JSONB, Alembic | 시나리오 버전과 이벤트, 대사·선택지 단계, 캐릭터 상태와 기억, 수동 스냅샷 저장 |
 | 개발용 호출 모니터 | SSE(Server-Sent Events), FastAPI, React | 선택한 세션의 에이전트 호출 시작·완료·실패를 개발용 패널에 실시간 전달 |
@@ -108,7 +108,11 @@ uv run --project backend --env-file .env uvicorn app.main:app --reload
 uv run --project backend --env-file .env python -m app.scenarios path/to/scenario.json
 ```
 
-생성 장면은 이벤트 본문에 `mode: "generated"`와 등록된 `character_ids`를 지정하고, `steps`의 생성 위치에 `{"type": "generate_dialogue", "objective": "다음 만남을 정한다."}`를 넣는다. 고정 장면은 `mode`를 생략할 수 있다. 실행 그래프가 연결되기 전에는 생성 지점에서 API가 `503 GENERATED_DIALOGUE_UNAVAILABLE`을 반환하며 직전 커밋 위치에서 다시 조회할 수 있다.
+생성 장면은 이벤트 본문에 `mode: "generated"`와 등록된 `character_ids`를 지정하고, `steps`의 생성 위치에 `{"type": "generate_dialogue", "objective": "다음 만남을 정한다."}`를 넣는다. 선택 지점과 선택 ID는 `decision`에 게시한다. 예제 [생성 장면 시나리오](../backend/tests/fixtures/generated_scene.json)를 게시한 뒤, 출력된 UUID를 새 세션의 `scenario_id`로 전달하면 고정 장면에서 생성 장면으로 넘어간다.
+
+`advance`와 `choices`는 생성 장면에서도 공개 진행 한 건을 반환한다. 새 선택 지점에서는 `awaiting_choice`와 선택지를 반환한다. 모델 설정 없이 생성 지점에 도달하면 `503 GENERATED_DIALOGUE_UNAVAILABLE`을 반환하고 직전 위치를 유지한다.
+
+PostgreSQL에서는 애플리케이션 시작 시 `game` 스키마에서 LangGraph 체크포인터를 초기화한다. 준비한 결과는 리비전별 작업 키로 저장하고, 세션 리비전을 확정하는 트랜잭션에서만 게임 이력에 반영한다. 스냅샷 복원은 새 세션과 새 그래프 스레드에서 저장된 선택 대기 위치를 재구성한다. `TEST_DATABASE_URL`을 마이그레이션한 PostgreSQL 테스트 DB로 지정하면 `uv run --project backend pytest backend/tests/test_generated_game_api.py`로 두 DB에서 검증할 수 있다.
 
 `DialogueBlock.advance(state)`는 확정 발화 한 건과 다음 호출에 사용할 `DialogueBlockState`를 반환한다. 블록 종료 시 `state.end_reason`을 확인하고, 장면의 결정 지점이나 긴급 상황은 `stop`으로 전달한다. `remaining_turns`에는 블록 시작 시점의 장면 잔여 턴을 넣고, `scene_turn_limit`을 제공하면 장면 턴의 80%에 도달한 시점에 마무리 판단을 위해 상위 그래프로 돌아간다. 기본 정책은 연속 발화 1회, 잘못된 발화 재시도 1회이며, 다음 화자 제안이 유효하지 않으면 Director가 지정한 참여자 순서에서 첫 유효 후보를 선택한다.
 

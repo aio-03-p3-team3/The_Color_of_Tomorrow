@@ -45,6 +45,7 @@ class GeneratedSceneInput(ContentModel):
     required_facts: list[StoryEvent] = Field(default_factory=list)
     background_id: Name | None = None
     bgm_id: Name | None = None
+    use_published_choices: bool = False
 
     @model_validator(mode="after")
     def check_authored_input(self) -> Self:
@@ -128,3 +129,12 @@ class GeneratedSceneProgress(ContentModel):
     analysis_status: Literal["not_requested", "pending", "accepted", "deferred"] = "not_requested"
     ending: Ending | None = None
     completed: bool = False
+    phase: Literal["new", "opening", "waiting", "reaction", "done"] = "new"
+
+
+class GeneratedPosition(ContentModel):
+    """A session's committed player-facing position and resumable graph progress."""
+
+    thread_id: UUID
+    beat: Literal["intro", "turn", "choice"]
+    progress: GeneratedSceneProgress

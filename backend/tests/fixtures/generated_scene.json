@@ -1,0 +1,96 @@
+{
+  "name": "generated_integration",
+  "version": 1,
+  "title": "겨울 산책",
+  "start_date": "2026-12-10",
+  "end_date": "2026-12-10",
+  "catalog": {
+    "backgrounds": [
+      "cafe"
+    ],
+    "music": [],
+    "characters": {
+      "heroine_a": [],
+      "heroine_b": []
+    }
+  },
+  "events": [
+    {
+      "name": "intro",
+      "game_date": "2026-12-10",
+      "event_order": 1,
+      "content": {
+        "title": "골목",
+        "steps": [
+          {
+            "type": "narration",
+            "text": "눈길을 걸었다."
+          }
+        ]
+      }
+    },
+    {
+      "name": "cafe",
+      "game_date": "2026-12-10",
+      "event_order": 2,
+      "content": {
+        "mode": "generated",
+        "title": "카페",
+        "background_id": "cafe",
+        "character_ids": [
+          "heroine_a",
+          "heroine_b"
+        ],
+        "steps": [
+          {
+            "type": "generate_dialogue",
+            "objective": "다음 약속을 잡는다.",
+            "fallback_narration": "카페에서 기다린다.",
+            "decision": {
+              "type": "choice_request",
+              "name": "pick",
+              "prompt": "무엇을 할까?",
+              "choices": [
+                {
+                  "name": "invite",
+                  "label": "초대한다."
+                },
+                {
+                  "name": "wait",
+                  "label": "기다린다."
+                },
+                {
+                  "name": "leave",
+                  "label": "돌아간다."
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "walk",
+      "game_date": "2026-12-10",
+      "event_order": 3,
+      "required": {
+        "event_name": "cafe",
+        "choice_name": "invite"
+      },
+      "content": {
+        "title": "산책",
+        "steps": [
+          {
+            "type": "ending",
+            "default": {
+              "text": "함께 길을 걸었다.",
+              "result": {
+                "outcome": "single"
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

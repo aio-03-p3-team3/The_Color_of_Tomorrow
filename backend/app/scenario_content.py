@@ -9,6 +9,7 @@ from app.story import Ending
 
 Name = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]*$")]
 Text = Annotated[str, Field(min_length=1)]
+ORDINARY_CHOICE_COUNT = 3
 
 
 class ContentModel(BaseModel):
@@ -110,6 +111,10 @@ class GenerateDialogue(ContentModel):
 
     type: Literal["generate_dialogue"]
     objective: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+    turn_limit: Annotated[int, Field(strict=True, ge=1, le=12)] = 6
+    personas: dict[Name, Text] = Field(default_factory=dict)
+    fallback_narration: Text | None = None
+    decision: ChoiceRequest | None = None
 
 
 ContentStep = Annotated[

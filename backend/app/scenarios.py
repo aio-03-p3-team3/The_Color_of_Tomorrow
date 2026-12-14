@@ -10,6 +10,7 @@ from sqlalchemy import Connection, insert, update
 
 from app.database import database_url, game_engine, upgrade_sqlite
 from app.scenario_content import (
+    ORDINARY_CHOICE_COUNT,
     AssetCatalog,
     ChoiceRequest,
     Condition,
@@ -21,7 +22,7 @@ from app.scenario_content import (
     ScenarioDraft,
     StoryEvent,
 )
-from app.schema import scenario_events, scenario_metadata
+from app.schema import scenario_asset_catalogs, scenario_events, scenario_metadata
 from app.settings import get_settings
 
 DEFAULT_SCENARIO = "winter_confession"
@@ -41,7 +42,11 @@ def _unique(values: Iterable[str], message: str) -> set[str]:
 
 
 def _choice_names(event: DraftEvent) -> set[str]:
-    requests = [step for step in event.content.steps if isinstance(step, ChoiceRequest)]
+    requests = [
+        step.decision if isinstance(step, GenerateDialogue) else step
+        for step in event.content.steps
+        if isinstance(step, ChoiceRequest) or (isinstance(step, GenerateDialogue) and step.decision)
+    ]
     _unique((step.name for step in requests), f"{event.name}: duplicate choice request")
     return _unique(
         (choice.name for step in requests for choice in step.choices),
@@ -157,7 +162,7 @@ def _check_story_events(draft: ScenarioDraft) -> None:
             facts[step.name] = event
 
 
-def _check_step_references(event: DraftEvent, events: dict[str, DraftEvent]) -> None:
+def _check_generation(event: DraftEvent) -> None:
     content = event.content
     has_generated_dialogue = any(isinstance(step, GenerateDialogue) for step in content.steps)
     if (content.mode == "generated") != has_generated_dialogue:
@@ -169,6 +174,21 @@ def _check_step_references(event: DraftEvent, events: dict[str, DraftEvent]) -> 
             raise InvalidScenarioError(message)
         _unique(content.character_ids, f"{event.name}: duplicate character in generated scene cast")
     for step in content.steps:
+        if not isinstance(step, GenerateDialogue):
+            continue
+        if not step.personas.keys() <= set(content.character_ids):
+            message = f"{event.name}: generation personas must reference the scene cast"
+            raise InvalidScenarioError(message)
+        if step.decision is not None and (
+            len(step.decision.choices) != ORDINARY_CHOICE_COUNT
+            or any(choice.jump_to for choice in step.decision.choices)
+        ):
+            message = f"{event.name}: a generated decision requires three options without jumps"
+            raise InvalidScenarioError(message)
+
+
+def _check_step_references(event: DraftEvent, events: dict[str, DraftEvent]) -> None:
+    for step in event.content.steps:
         if isinstance(step, EndingStep):
             _check_ending(event, step, events)
         if isinstance(step, ChoiceRequest):
@@ -190,6 +210,7 @@ def validate_draft(draft: ScenarioDraft) -> None:
             message = f"{event.name}: date is outside the version"
             raise InvalidScenarioError(message)
         _check_assets(event, draft.catalog)
+        _check_generation(event)
         _choice_names(event)
         if event.required is not None:
             _check_reference(event, event.required, events)
@@ -212,6 +233,12 @@ def register_and_publish(connection: Connection, draft: ScenarioDraft) -> UUID:
             id=scenario_id, **draft.model_dump(exclude={"events", "catalog"})
         )
     )
+    if any(event.content.mode == "generated" for event in draft.events):
+        connection.execute(
+            insert(scenario_asset_catalogs).values(
+                scenario_id=scenario_id, catalog=draft.catalog.model_dump(mode="json")
+            )
+        )
     event_ids = {event.name: uuid4() for event in draft.events}
     for event in sorted(draft.events, key=lambda entry: entry.slot):
         condition = event.required

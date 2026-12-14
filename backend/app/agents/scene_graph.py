@@ -115,7 +115,17 @@ class GeneratedSceneGraph:
         graph.add_node("reaction_dialogue", self._reaction_dialogue)
         graph.add_node("analyze_choice", self._analyze_choice)
         graph.add_node("finish_scene", self._finish_scene)
-        graph.add_edge(START, "prepare_scene")
+        graph.add_conditional_edges(
+            START,
+            self._entry,
+            {
+                "new": "prepare_scene",
+                "opening": "opening_dialogue",
+                "waiting": "wait_for_choice",
+                "reaction": "reaction_dialogue",
+                "done": END,
+            },
+        )
         graph.add_edge("prepare_scene", "opening_dialogue")
         graph.add_conditional_edges(
             "opening_dialogue",
@@ -163,6 +173,35 @@ class GeneratedSceneGraph:
         )
         return self._step(result)
 
+    def advance_visible(
+        self, progress: GeneratedSceneProgress, *, thread_id: str, choice: str | None = None
+    ) -> SceneStep:
+        """Rehydrate the committed position and produce at most one public story beat."""
+        config = _thread_config(thread_id)
+        options = {
+            "version": "v2",
+            "durability": "sync",
+            "interrupt_after": [
+                "prepare_scene",
+                "opening_dialogue",
+                "reaction_dialogue",
+            ],
+        }
+        result = self.graph.invoke(_patch(progress), config, **options)
+        if choice is not None:
+            result = self.graph.invoke(Command(resume=choice), config, **options)
+        while True:
+            step = self._step(result)
+            updated = step.progress
+            if (
+                step.pending_choice is not None
+                or updated.completed
+                or progress.draft is None
+                or _turn_count(updated) > _turn_count(progress)
+            ):
+                return step
+            result = self.graph.invoke(None, config, **options)
+
     @staticmethod
     def _step(result: GraphOutput[_State]) -> SceneStep:
         prompt = (
@@ -203,6 +242,9 @@ class GeneratedSceneGraph:
                         catalog=scene.catalog,
                         character_ids=authored.character_ids,
                         decision_required=decision_required,
+                        published_decision=scene.fallback.decision
+                        if scene.use_published_choices
+                        else None,
                     ),
                     schema=SceneDraftProposal,
                 )
@@ -211,10 +253,13 @@ class GeneratedSceneGraph:
                 continue
             try:
                 check_draft(draft, scene.catalog, decision_required=decision_required)
+                draft = self._published_choices(scene, draft)
             except ValueError as error:
                 feedback = f" 직전 검증 결과를 반영하세요. {error}"
                 continue
-            return _patch(progress, plan=plan, draft=self._authored_media(scene, draft))
+            return _patch(
+                progress, plan=plan, draft=self._authored_media(scene, draft), phase="opening"
+            )
 
         plan = ScenePlanProposal(
             objective=authored.objective,
@@ -227,6 +272,24 @@ class GeneratedSceneGraph:
             plan=plan,
             draft=self._authored_media(scene, scene.fallback),
             used_fallback=True,
+            phase="opening",
+        )
+
+    @staticmethod
+    def _published_choices(
+        scene: GeneratedSceneInput, draft: SceneDraftProposal
+    ) -> SceneDraftProposal:
+        decision = draft.decision
+        published = scene.fallback.decision
+        if not scene.use_published_choices or decision is None or published is None:
+            return draft
+        if decision.name != published.name or [item.name for item in decision.choices] != [
+            item.name for item in published.choices
+        ]:
+            message = "게시된 선택 지점과 선택 ID의 순서를 지켜야 합니다."
+            raise ValueError(message)
+        return draft.model_copy(
+            update={"decision": decision.model_copy(update={"choices": published.choices})}
         )
 
     @staticmethod
@@ -251,7 +314,7 @@ class GeneratedSceneGraph:
         block = progress.opening if phase == "opening" else progress.reaction
         if block is None:
             block = self._new_block(progress, phase)
-        if block is None:
+        if block is None or block.end_reason is not None:
             return state
         advanced = self._dialogue.advance(block).state
         characters = advanced.characters.copy()
@@ -317,7 +380,7 @@ class GeneratedSceneGraph:
                     character = character.model_copy(update={"emotion": emotion})
                 characters[observation.character_id] = character
             facts.append(SceneFact(event_id=event_id, fact=fact, observer_ids=observers))
-        return _patch(progress, facts=facts, characters=characters)
+        return _patch(progress, facts=facts, characters=characters, phase="waiting")
 
     @staticmethod
     def _wait_for_choice(state: _State) -> _State:
@@ -350,6 +413,7 @@ class GeneratedSceneGraph:
             choice_error=None,
             characters=characters,
             analysis_status="pending",
+            phase="reaction",
         )
 
     def _analyze_choice(self, state: _State) -> _State:
@@ -417,7 +481,11 @@ class GeneratedSceneGraph:
                 name: character.hidden_affection for name, character in progress.characters.items()
             }
             ending = self._ending_policy(progress.choice, affection)
-        return _patch(progress, ending=ending, completed=True)
+        return _patch(progress, ending=ending, completed=True, phase="done")
+
+    @staticmethod
+    def _entry(state: _State) -> str:
+        return state["progress"]["phase"]
 
     @staticmethod
     def _after_opening(state: _State) -> Literal["continue", "done"]:
@@ -443,3 +511,9 @@ def _after_block(state: _State, phase: BlockPhase) -> Literal["continue", "done"
 
 def _with_observation(character: DialogueCharacter, event: KnownEvent) -> DialogueCharacter:
     return character.model_copy(update={"recent_events": [*character.recent_events, event]})
+
+
+def _turn_count(progress: GeneratedSceneProgress) -> int:
+    return sum(
+        len(block.turns) for block in (progress.opening, progress.reaction) if block is not None
+    )
