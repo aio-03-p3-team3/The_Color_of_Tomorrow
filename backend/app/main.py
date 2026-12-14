@@ -6,10 +6,13 @@ from http import HTTPStatus
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import create_engine
 
+from app.api.auth import require_token
+from app.api.auth import router as auth_router
+from app.api.errors import Error, error_responses, register_error_handlers
 from app.database import database_url
 from app.sessions import SavedSession, SessionStore
 from app.settings import get_settings
@@ -28,8 +31,16 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(title=get_settings().app_name, lifespan=lifespan)
-SESSIONS = "/api/game/sessions"
-SESSION = SESSIONS + "/{session_id}"
+register_error_handlers(app)
+app.include_router(auth_router, prefix="/api")
+game_router = APIRouter(
+    prefix="/api/game/sessions",
+    tags=["게임"],
+    dependencies=[Depends(require_token)],
+    responses=error_responses(
+        Error.AUTH_REQUIRED, Error.INVALID_TOKEN, Error.TOKEN_EXPIRED, Error.AUTH_NOT_CONFIGURED
+    ),
+)
 
 
 class CreateSession(BaseModel):
@@ -100,21 +111,21 @@ def health() -> dict[str, Literal["ok"]]:
     return {"status": "ok"}
 
 
-@app.post(SESSIONS, status_code=HTTPStatus.CREATED)
+@game_router.post("", status_code=HTTPStatus.CREATED)
 def create_session(command: CreateSession, store: Store) -> SessionView:
     """Start or recover a game using a stable creation request ID."""
     saved = store.create(command.client_request_id)
     return present(saved.id, saved.revision, saved.state)
 
 
-@app.get(SESSION)
+@game_router.get("/{session_id}")
 def read_session(session_id: UUID, store: Store) -> SessionView:
     """Resume at the current scene, choice, or ending."""
     saved = _load(store, session_id)
     return present(saved.id, saved.revision, saved.state)
 
 
-@app.post(SESSION + "/advance")
+@game_router.post("/{session_id}/advance")
 def advance_session(session_id: UUID, command: AdvanceSession, store: Store) -> SessionView:
     """Advance after reading the current scene."""
     saved = _load(store, session_id)
@@ -131,7 +142,7 @@ def advance_session(session_id: UUID, command: AdvanceSession, store: Store) -> 
     return _save(store, saved, saved.state.model_copy(update={"step": next_step}))
 
 
-@app.post(SESSION + "/choices")
+@game_router.post("/{session_id}/choices")
 def submit_choice(session_id: UUID, command: SubmitChoice, store: Store) -> SessionView:
     """Apply a choice from the current decision and return its result."""
     saved = _load(store, session_id)
@@ -151,3 +162,6 @@ def submit_choice(session_id: UUID, command: SubmitChoice, store: Store) -> Sess
             detail={"code": "INVALID_CHOICE", "message": "현재 장면의 선택지가 아닙니다."},
         )
     return _save(store, saved, next_state)
+
+
+app.include_router(game_router)
