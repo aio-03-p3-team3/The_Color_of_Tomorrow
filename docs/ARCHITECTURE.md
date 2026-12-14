@@ -13,54 +13,85 @@
 
 ### 시나리오 설정과 이벤트 테이블
 
-시나리오 설정 한 버전에 여러 이벤트를 등록한다. 각 이벤트는 지정된 게임 내 날짜와 순서에 실행할 장면 한 개를 정의한다.
+시나리오 설정 한 버전에 여러 이벤트를 등록한다. 기존 문자열 식별자(`winter_confession`, `cafe_invitation` 등)는 `name`으로 저장하고, 각 행은 단일 UUID 기본 키(`id`)를 사용한다.
 
 | 테이블 | 필드 | 저장 기준 |
 | --- | --- | --- |
-| `game.scenario_metadata` | `id`, `version`, `title`, `start_date`, `end_date`, `status` | 기본 키는 `(id, version)`이다. 문자열 `id`는 같은 시나리오의 여러 버전에서 유지한다. `version`은 양의 정수다. 시작일과 종료일은 게임 내 날짜(`DATE`)이며 `start_date ≤ end_date`여야 한다. 상태는 `draft` 또는 `published`다. |
-| `game.scenario_events` | `scenario_id`, `scenario_version`, `event_id`, `game_date`, `event_order`, `mode`, `background_id`, `bgm_id`, `required_event_id`, `required_choice_id`, `content` | 기본 키는 `(scenario_id, scenario_version, event_id)`다. `(scenario_id, scenario_version)`은 메타데이터의 `(id, version)`을 참조한다. `content`는 등장인물과 선택지, 고정 대사·내레이션 또는 생성 지시를 담는 `JSONB`다. |
+| `game.scenario_metadata` | `id`, `name`, `version`, `title`, `start_date`, `end_date`, `status` | `id`가 기본 키다. 같은 시나리오의 버전은 `name`을 공유하고 `(name, version)`은 고유하다. `version`은 양의 정수다. 시작일과 종료일은 게임 내 `DATE`이고 `start_date ≤ end_date`여야 한다. 상태는 `draft` 또는 `published`다. |
+| `game.scenario_events` | `id`, `scenario_id`, `name`, `game_date`, `event_order`, `required_event_id`, `required_choice_id`, `content` | `id`가 기본 키다. `scenario_id`는 `scenario_metadata.id`를 참조하며, `(scenario_id, name)`은 고유하다. `content`는 이벤트의 연출과 순서 있는 진행 단계를 담는 `JSONB`다. |
 
-- **날짜와 순서.** `game_date`는 필수인 `DATE`, `event_order`는 같은 날짜 안에서의 필수 양의 정수다. `(scenario_id, scenario_version, game_date, event_order)`는 고유하다. 게시할 때 `start_date ≤ game_date ≤ end_date`인지 검증한다.
-- **실행 조건.** `required_event_id`와 `required_choice_id`가 모두 비어 있으면 공통 이벤트다. 둘 다 지정하면 같은 시나리오 버전의 앞선 이벤트에서 해당 선택이 확정된 경우에만 실행한다. 게시할 때 둘 중 하나만 지정된 경우, 존재하지 않는 선택지를 참조한 경우, 같은 순서나 이후 이벤트를 참조한 경우를 거부한다.
-- **장면 구성.** `mode`는 `fixed` 또는 `generated`다. `content`에는 `character_ids`, `choices`를 두고, 고정 장면에는 재생 순서대로 `lines`를, 생성 장면에는 생성 지시를 기록한다. 지정된 `background_id`와 `bgm_id`는 기존 에셋 카탈로그를 참조한다.
+- **날짜와 순서.** `game_date`는 필수인 `DATE`, `event_order`는 같은 날짜 안에서의 필수 양의 정수다. `(scenario_id, game_date, event_order)`는 고유하다. 게시할 때 `start_date ≤ game_date ≤ end_date`인지 검증한다.
+- **실행 조건.** `required_event_id`는 앞선 `scenario_events.id`를 참조한다. `required_event_id`와 `required_choice_id`는 둘 다 비우거나 둘 다 지정한다. 비어 있으면 공통 이벤트이고, 지정하면 같은 시나리오 버전의 앞선 이벤트에서 해당 선택이 확정된 경우에만 실행한다. 게시할 때 대상 이벤트의 버전과 순서, 선택 ID를 검증한다.
+
+### 이벤트 본문 형식
+
+`content`에는 `mode`, 등장인물 ID, 배경 ID, BGM ID와 `steps` 배열을 둔다. 날짜·발생 순서·외래 키는 컬럼에서 관리하고, 장면마다 개수와 구성이 달라지는 대사와 선택지 요청은 JSONB에서 관리한다. 서버는 게시하기 전에 단계 형식과 에셋 참조를 검증한다.
+
+| `steps[].type` | 처리 |
+| --- | --- |
+| `dialogue` | 화자, 표정, 대사를 표시한다. |
+| `narration` | 내레이션을 표시한다. |
+| `choice_request` | 선택지를 표시하고 플레이어 입력을 기다린다. 선택이 확정되면 배열의 다음 단계로 진행한다. |
+| `generate_dialogue` | `generated` 모드에서 생성 지시로 대화 블록을 실행하고 확정한 결과를 기록한다. |
+
+`steps`는 배열에 적힌 순서대로 실행한다. 각 `choice_request`에 이벤트 안에서 고유한 `name`을 두고, 선택지의 `id`는 해당 이벤트의 모든 선택지 요청에서 고유하게 사용한다. 서버는 현재 장면 실행 ID와 단계 위치를 저장해 재개 시 같은 대사나 선택지로 돌아갈 수 있게 한다. 선택 결과는 실행 기록에 남긴다.
 
 ### 등록 및 진행 예시
 
 시나리오 설정 예시다. 날짜에 포함된 연도는 저장 형식을 보여주기 위한 예시다.
 
-| `id` | `version` | `title` | `start_date` | `end_date` | `status` |
-| --- | --- | --- | --- | --- | --- |
-| `winter_confession` | 1 | 크리스마스의 고백 | `2026-12-10` | `2026-12-25` | `published` |
+| `id` | `name` | `version` | `title` | `start_date` | `end_date` | `status` |
+| --- | --- | --- | --- | --- | --- | --- |
+| `01984000-0000-7000-8000-000000000001` | `winter_confession` | 1 | 크리스마스의 고백 | `2026-12-10` | `2026-12-25` | `published` |
 
-이 설정에 속한 첫 이벤트의 등록 예시다.
+이 설정에 속한 데이트 상대 선택 이벤트다. 두 대사 뒤에 선택지를 보여주고, 응답을 받은 뒤 내레이션을 이어서 표시한다.
 
 ```json
 {
-  "scenario_id": "winter_confession",
-  "scenario_version": 1,
-  "event_id": "cafe_opening",
+  "id": "01984000-0000-7000-8000-000000000002",
+  "scenario_id": "01984000-0000-7000-8000-000000000001",
+  "name": "cafe_invitation",
   "game_date": "2026-12-10",
-  "event_order": 10,
-  "mode": "fixed",
-  "background_id": "cafe_023",
-  "bgm_id": "romantic_piano",
+  "event_order": 20,
   "required_event_id": null,
   "required_choice_id": null,
   "content": {
-    "character_ids": ["heroine_a"],
-    "choices": [],
-    "lines": [
+    "mode": "fixed",
+    "character_ids": ["heroine_a", "heroine_b", "heroine_c"],
+    "background_id": "cafe_023",
+    "bgm_id": "romantic_piano",
+    "steps": [
       {
+        "type": "dialogue",
         "speaker_id": "heroine_a",
         "expression": "smile",
         "text": "전하, 창밖에 눈이 내려요."
+      },
+      {
+        "type": "dialogue",
+        "speaker_id": "heroine_b",
+        "text": "다음에도 이렇게 모이면 좋겠어요."
+      },
+      {
+        "type": "choice_request",
+        "name": "pick_date",
+        "prompt": "누구에게 다음 만남을 제안할까요?",
+        "choices": [
+          {"id": "invite_heroine_a", "label": "A에게 제안한다"},
+          {"id": "invite_heroine_b", "label": "B에게 제안한다"},
+          {"id": "invite_heroine_c", "label": "C에게 제안한다"}
+        ]
+      },
+      {
+        "type": "narration",
+        "text": "황태자는 조심스럽게 다음 만남을 제안했다."
       }
     ]
   }
 }
 ```
 
-| 게임 내 날짜 | 순서 | 이벤트 ID | 장면 | 실행 조건 |
+| 게임 내 날짜 | 순서 | 이벤트 이름(`name`) | 장면 | 실행 조건 |
 | --- | --- | --- | --- | --- |
 | 12월 10일 | 10 | `cafe_opening` | 카페 오프닝 | 공통 |
 | 12월 10일 | 20 | `cafe_invitation` | 데이트 상대 선택 | 공통 |
@@ -71,7 +102,7 @@
 
 서버는 선택한 버전의 이벤트를 `(game_date, event_order)` 순으로 읽는다. 현재 장면에서 플레이어의 선택을 기다리는 동안 다음 이벤트로 이동하지 않는다. A를 선택하면 12월 12일의 A 데이트만 진행하고, 나머지 데이트를 건너뛰어 12월 25일 공통 고백 장면으로 이어간다.
 
-게시된 버전의 콘텐츠는 고정한다. 수정할 때는 새 버전의 초안을 만들어 게시한다. 새 게임은 게시된 `(scenario_id, scenario_version)`에 연결하고, 이어하기와 스냅샷 복원 시에는 해당 저장에 기록된 버전을 사용한다. 실행 중 확정된 대사와 선택지도 그대로 복구한다.
+게시된 버전의 콘텐츠는 고정한다. 수정할 때는 새 `id`와 다음 `version`으로 초안을 만든다. 새 게임은 선택한 게시 버전의 `scenario_metadata.id`를 `scenario_id`로 저장한다. 이어하기와 스냅샷 복원은 저장 당시의 `scenario_id`와 단계 위치를 사용하고, 확정된 대사와 선택 결과를 복구한다.
 
 ## 2. 캐릭터 상태와 기억
 
@@ -104,13 +135,13 @@
 
 | 저장 대상 | 키와 주요 필드 | 저장 기준 |
 | --- | --- | --- |
-| `visual_novel_sessions` | `id`, `client_request_id`, `revision`, `state` | 기존 테이블을 유지한다. 시나리오 ID와 버전, 현재 장면 실행 ID, 대사 위치, 게임 내 날짜를 진행 상태에 포함한다. |
-| `scene_runs` | `(session_id, scene_run_id)`, `scenario_event_id`, `source`, `background_id`, `bgm_id` | 세션에 연결된 시나리오 버전에서 원본 이벤트를 찾는다. 실제로 실행된 장면과 확정된 연출을 기록한다. |
+| `visual_novel_sessions` | `id`, `client_request_id`, `revision`, `scenario_id`, `state` | 기존 테이블을 확장한다. `scenario_id`는 선택한 게시 버전의 `scenario_metadata.id`를 참조한다. 현재 장면 실행 ID, `steps` 내 위치, 게임 내 날짜는 진행 상태에 둔다. |
+| `scene_runs` | `(session_id, scene_run_id)`, `scenario_event_id`, `source`, `background_id`, `bgm_id` | `scenario_event_id`는 원본 `scenario_events.id`를 참조한다. 실제로 실행된 장면과 확정된 연출을 기록한다. |
 | `game_events` | `(session_id, event_id)`, `sequence`, `scene_run_id`, `type`, `payload` | 확정 대사, 제시한 선택지, 플레이어 선택과 사건 결과를 순서대로 저장한다. 결정 지점은 콘텐츠 ID와 실행 인스턴스를 구분해 같은 결정에 선택이 두 번 적용되는 것을 막는다. |
 | `event_observers` | `(session_id, event_id, character_id)`, `observation_type` | 확정 사건을 캐릭터가 경험했는지, 목격했는지, 전달받았는지 기록한다. |
 | `character_states` | `(session_id, character_id)`, `profile_id`, `emotion_kind`, `emotion_intensity`, `trigger_event_id`, `hidden_affection` | 현재 감정과 관계 값을 읽는 기준이다. 호감도 정책이 정해질 때까지 기본값과 범위를 고정하지 않는다. |
 | `character_memories` | `(session_id, character_id, event_id)`, `known_fact`, `interpretation`, `importance`, `emotion_at_event` | 캐릭터가 관찰한 사건만 참조한다. 사건의 관찰자 기록을 외래 키로 참조해 다른 캐릭터나 세션의 사건을 잘못 연결하지 않게 한다. |
-| `save_snapshots` | `snapshot_id`, `session_id`, `source_revision`, `scenario_id`, `scenario_version`, `saved_at`, `payload` | 저장 시점의 시나리오 버전, 진행 위치, 확정 대사와 선택지, 사건·관찰자, 캐릭터 상태, 기억 및 미처리 후속 작업을 함께 보존한다. |
+| `save_snapshots` | `snapshot_id`, `session_id`, `source_revision`, `scenario_id`, `saved_at`, `payload` | `scenario_id`로 저장 시점의 시나리오 버전을 고정한다. 진행 위치, 확정 대사와 선택지, 사건·관찰자, 캐릭터 상태, 기억 및 미처리 후속 작업을 함께 보존한다. |
 
 `scenario_events`에는 제작자가 등록한 이벤트 정의를 저장한다. `scene_runs`와 `game_events`에는 세션에서 실제로 실행된 장면과 발생한 사건을 저장한다. 캐릭터 관찰과 기억은 실제로 발생한 사건을 참조한다.
 
