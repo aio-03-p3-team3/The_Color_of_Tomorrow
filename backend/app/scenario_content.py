@@ -1,0 +1,159 @@
+"""Data format for authored fixed scenarios and their publication catalog."""
+
+from datetime import date
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.story import Ending
+
+Name = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]*$")]
+Text = Annotated[str, Field(min_length=1)]
+
+
+class ContentModel(BaseModel):
+    """Reject misspelled and undeclared authoring fields."""
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class Narration(ContentModel):
+    """One line of narration."""
+
+    type: Literal["narration"]
+    text: Text
+
+
+class Dialogue(ContentModel):
+    """One spoken line and the optional expression to show with it."""
+
+    type: Literal["dialogue"]
+    text: Text
+    speaker_id: Name
+    expression: Name | None = None
+
+
+class Expression(ContentModel):
+    """Show a character or change their visible expression."""
+
+    type: Literal["expression"]
+    character_id: Name
+    expression: Name
+
+
+class Condition(ContentModel):
+    """A previously confirmed choice in a named scene."""
+
+    event_name: Name
+    choice_name: Name
+
+    def matches(self, decisions: dict[str, list[str]]) -> bool:
+        """Check the applicable scene's confirmed decisions."""
+        return self.choice_name in decisions.get(self.event_name, ())
+
+
+class Option(ContentModel):
+    """A player option and its optional forward destination."""
+
+    name: Name
+    label: Text
+    jump_to: Name | None = None
+
+
+class ChoiceRequest(ContentModel):
+    """Stop at this step and await a choice."""
+
+    type: Literal["choice_request"]
+    name: Name
+    prompt: Text
+    choices: Annotated[list[Option], Field(min_length=1)]
+
+
+class Observation(ContentModel):
+    """One character's observations and optional private memory and emotion."""
+
+    character_id: Name
+    observation_type: Literal["experienced", "witnessed", "told"]
+    known_fact: Text
+    interpretation: Text | None = None
+    emotion: Name | None = None
+    intensity: Annotated[int, Field(ge=0, le=3)] | None = None
+
+
+class StoryEvent(ContentModel):
+    """A fact that becomes confirmed when the script reaches this step."""
+
+    type: Literal["story_event"]
+    name: Name
+    observations: Annotated[list[Observation], Field(min_length=1)]
+    reported_event: Name | None = None
+
+
+class EndingText(ContentModel):
+    """A final publicly visible line and outcome."""
+
+    result: Ending
+    text: Text
+
+
+class EndingStep(ContentModel):
+    """Close the story with an authored result selected by a prior decision."""
+
+    type: Literal["ending"]
+    default: EndingText
+    when: Condition | None = None
+    matched: EndingText | None = None
+
+
+ContentStep = Annotated[
+    Narration | Dialogue | Expression | ChoiceRequest | StoryEvent | EndingStep,
+    Field(discriminator="type"),
+]
+VisibleStep = Narration | Dialogue | ChoiceRequest | EndingStep
+
+
+class EventContent(ContentModel):
+    """A scene's media, cast, and ordered steps."""
+
+    mode: Literal["fixed"] = "fixed"
+    title: Text
+    character_ids: list[Name] = Field(default_factory=list)
+    background_id: Name | None = None
+    bgm_id: Name | None = None
+    jump_to: Name | None = None
+    steps: Annotated[list[ContentStep], Field(min_length=1)]
+
+
+class DraftEvent(ContentModel):
+    """A scene in a draft with a fixed calendar slot."""
+
+    name: Name
+    game_date: date
+    event_order: Annotated[int, Field(gt=0)]
+    required: Condition | None = None
+    content: EventContent
+
+    @property
+    def slot(self) -> tuple[date, int]:
+        """Return the scene's chronological sort key."""
+        return self.game_date, self.event_order
+
+
+class AssetCatalog(ContentModel):
+    """The media keys and character expressions available to this version."""
+
+    backgrounds: set[Name]
+    music: set[Name]
+    characters: dict[Name, set[Name]]
+
+
+class ScenarioDraft(ContentModel):
+    """One immutable scenario version and the data required to publish it."""
+
+    name: Name
+    version: Annotated[int, Field(gt=0)]
+    title: Text
+    start_date: date
+    end_date: date
+    catalog: AssetCatalog
+    events: Annotated[list[DraftEvent], Field(min_length=1)]

@@ -1,0 +1,244 @@
+"""Evaluate fixed scenario steps against a saved cursor and confirmed choices."""
+
+from dataclasses import dataclass
+from datetime import date
+from enum import Enum
+from typing import Self
+from uuid import UUID
+
+from pydantic import BaseModel, Field
+from sqlalchemy import Connection, select
+
+from app.scenario_content import (
+    ChoiceRequest,
+    Condition,
+    Dialogue,
+    EndingStep,
+    EventContent,
+    Expression,
+    Narration,
+    StoryEvent,
+)
+from app.schema import scenario_events
+from app.story import Choice, Line, Scene, SessionView
+
+
+class MoveError(Enum):
+    """A command refused by the story cursor."""
+
+    CANNOT_ADVANCE = "현재 장면은 다음 장면으로 넘길 수 없습니다."
+    CHOICE_NOT_PENDING = "현재 선택을 기다리는 장면이 아닙니다."
+    INVALID_CHOICE = "현재 장면의 선택지가 아닙니다."
+
+
+class InvalidMoveError(Exception):
+    """The current cursor cannot apply the requested command."""
+
+    def __init__(self, error: MoveError) -> None:
+        """Record the public error for the rejected move."""
+        super().__init__(error.value)
+        self.error = error
+
+
+class Cursor(BaseModel):
+    """The current visible step and the facts needed to evaluate later branches."""
+
+    event_id: UUID
+    step_index: int = 0
+    decisions: dict[str, list[str]] = Field(default_factory=dict)
+    pending_jump: str | None = None
+    ended: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class ScenarioEvent:
+    """An event read from a single published version."""
+
+    id: UUID
+    name: str
+    date: date
+    required: Condition | None
+    content: EventContent
+
+
+@dataclass(frozen=True, slots=True)
+class Position:
+    """An authored step traversed during one transition."""
+
+    event: ScenarioEvent
+    index: int
+
+
+@dataclass(frozen=True, slots=True)
+class Transition:
+    """The new cursor and the steps reached to arrive there."""
+
+    cursor: Cursor
+    reached: tuple[Position, ...]
+
+
+class Timeline:
+    """Walk forward through the fixed event schedule of one pinned version."""
+
+    def __init__(self, events: tuple[ScenarioEvent, ...]) -> None:
+        """Index events for playback and forward jumps."""
+        self.events = events
+        self.by_id = {event.id: event for event in events}
+        self.by_name = {event.name: event for event in events}
+        self.indices = {event.id: index for index, event in enumerate(events)}
+
+    @classmethod
+    def load(cls, connection: Connection, scenario_id: UUID) -> Self:
+        """Load the version's events in the approved calendar order."""
+        rows = connection.execute(
+            select(scenario_events)
+            .where(scenario_events.c.scenario_id == scenario_id)
+            .order_by(scenario_events.c.game_date, scenario_events.c.event_order)
+        ).all()
+        names = {row.id: row.name for row in rows}
+        return cls(
+            tuple(
+                ScenarioEvent(
+                    id=row.id,
+                    name=row.name,
+                    date=row.game_date,
+                    required=(
+                        Condition(
+                            event_name=names[row.required_event_id],
+                            choice_name=row.required_choice_name,
+                        )
+                        if row.required_event_id is not None
+                        else None
+                    ),
+                    content=EventContent.model_validate(row.content),
+                )
+                for row in rows
+            )
+        )
+
+    def start(self) -> Transition:
+        """Enter the first scene and locate its first visible step."""
+        initial = Cursor(event_id=self.events[0].id)
+        return self._seek(initial, initial.event_id, 0)
+
+    def move(self, cursor: Cursor, choice_name: str | None) -> Transition:
+        """Advance one step or apply a choice before moving to the next step."""
+        current = self.by_id[cursor.event_id]
+        step = current.content.steps[cursor.step_index]
+        if cursor.ended or not isinstance(step, ChoiceRequest):
+            if choice_name is not None:
+                raise InvalidMoveError(MoveError.CHOICE_NOT_PENDING)
+            if cursor.ended:
+                raise InvalidMoveError(MoveError.CANNOT_ADVANCE)
+        else:
+            if choice_name is None:
+                raise InvalidMoveError(MoveError.CANNOT_ADVANCE)
+            choice = next((option for option in step.choices if option.name == choice_name), None)
+            if choice is None:
+                raise InvalidMoveError(MoveError.INVALID_CHOICE)
+            current_choices = cursor.decisions.get(current.name, [])
+            cursor = cursor.model_copy(
+                update={
+                    "decisions": {
+                        **cursor.decisions,
+                        current.name: [*current_choices, choice.name],
+                    },
+                    "pending_jump": choice.jump_to or cursor.pending_jump,
+                }
+            )
+        return self._seek(cursor, current.id, cursor.step_index + 1)
+
+    def _seek(self, cursor: Cursor, event_id: UUID, index: int) -> Transition:
+        reached = []
+        event = self.by_id[event_id]
+        while True:
+            for offset in range(index, len(event.content.steps)):
+                step = event.content.steps[offset]
+                reached.append(Position(event, offset))
+                if not isinstance(step, (Expression, StoryEvent)):
+                    return Transition(
+                        cursor.model_copy(
+                            update={
+                                "event_id": event.id,
+                                "step_index": offset,
+                                "ended": isinstance(step, EndingStep),
+                            }
+                        ),
+                        tuple(reached),
+                    )
+            destination = cursor.pending_jump or event.content.jump_to
+            following = self._following(event, cursor.decisions, destination)
+            if following is None:
+                return Transition(cursor.model_copy(update={"ended": True}), tuple(reached))
+            event, index = following, 0
+            cursor = cursor.model_copy(update={"pending_jump": None})
+
+    def _following(
+        self, event: ScenarioEvent, decisions: dict[str, list[str]], destination: str | None
+    ) -> ScenarioEvent | None:
+        if destination is not None:
+            return self.by_name[destination]
+        return next(
+            (
+                candidate
+                for candidate in self.events[self.indices[event.id] + 1 :]
+                if candidate.required is None or candidate.required.matches(decisions)
+            ),
+            None,
+        )
+
+    def present(
+        self, session_id: UUID, scenario_id: UUID, revision: int, cursor: Cursor
+    ) -> SessionView:
+        """Read the current committed step while keeping story state private."""
+        event = self.by_id[cursor.event_id]
+        content = event.content
+        step = content.steps[cursor.step_index]
+        expressions = {
+            cue.character_id: cue.expression
+            for cue in content.steps[: cursor.step_index]
+            if isinstance(cue, Expression)
+        }
+        choices = []
+        ending = None
+        if isinstance(step, Dialogue):
+            if step.expression is not None:
+                expressions[step.speaker_id] = step.expression
+            line = Line(
+                text=step.text,
+                speaker_id=step.speaker_id,
+                expression=expressions.get(step.speaker_id),
+            )
+        elif isinstance(step, ChoiceRequest):
+            line = Line(text=step.prompt)
+            if not cursor.ended:
+                choices = [Choice(id=option.name, label=option.label) for option in step.choices]
+        elif isinstance(step, EndingStep):
+            result = step.default
+            if (
+                step.when is not None
+                and step.matched is not None
+                and step.when.matches(cursor.decisions)
+            ):
+                result = step.matched
+            line = Line(text=result.text, speaker_id=result.result.target_id)
+            ending = result.result
+        else:
+            line = Line(text=step.text) if isinstance(step, Narration) else None
+        return SessionView(
+            id=session_id,
+            scenario_id=scenario_id,
+            revision=revision,
+            status="ended" if cursor.ended else "awaiting_choice" if choices else "reading",
+            scene=Scene(
+                id=event.name,
+                date=event.date.strftime("%m-%d"),
+                title=content.title,
+                lines=[line] if line is not None else [],
+                choices=choices,
+                background_id=content.background_id,
+                bgm_id=content.bgm_id,
+                character_expressions=expressions,
+            ),
+            ending=ending,
+        )

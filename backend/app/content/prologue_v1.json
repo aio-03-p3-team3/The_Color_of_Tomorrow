@@ -1,0 +1,1010 @@
+{
+  "name": "winter_confession",
+  "version": 1,
+  "title": "크리스마스의 고백",
+  "start_date": "2026-12-10",
+  "end_date": "2026-12-25",
+  "catalog": {
+    "backgrounds": [
+      "cafe_023"
+    ],
+    "music": [
+      "romantic_piano"
+    ],
+    "characters": {
+      "heroine_a": [
+        "neutral",
+        "smile"
+      ],
+      "heroine_b": [
+        "neutral",
+        "smile"
+      ],
+      "heroine_c": [
+        "neutral",
+        "smile"
+      ]
+    }
+  },
+  "events": [
+    {
+      "name": "cafe_opening",
+      "event_order": 10,
+      "content": {
+        "title": "겨울 저녁의 카페",
+        "character_ids": [
+          "heroine_a",
+          "heroine_b",
+          "heroine_c"
+        ],
+        "steps": [
+          {
+            "type": "narration",
+            "text": "궁 담장을 따라 크리스마스 등불을 거는 사람들 위로 첫눈이 내렸다."
+          },
+          {
+            "type": "narration",
+            "text": "처마 밑에서 손에 입김을 불다가, 아직 불이 켜진 카페의 문을 밀었다."
+          },
+          {
+            "type": "narration",
+            "text": "문 위의 방울이 울렸다. 창가에 앉은 세 사람이 거의 동시에 돌아보았다."
+          },
+          {
+            "type": "expression",
+            "character_id": "heroine_a",
+            "expression": "neutral"
+          },
+          {
+            "type": "expression",
+            "character_id": "heroine_b",
+            "expression": "smile"
+          },
+          {
+            "type": "expression",
+            "character_id": "heroine_c",
+            "expression": "neutral"
+          },
+          {
+            "type": "dialogue",
+            "text": "어서 오세요, 손님. 빈자리는 여기 하나뿐인데요.",
+            "speaker_id": "heroine_b"
+          },
+          {
+            "type": "dialogue",
+            "text": "손님이라고 불러 준 건 네가 처음이네.",
+            "speaker_id": "player"
+          },
+          {
+            "type": "dialogue",
+            "text": "따뜻한 차를 한 잔 사시면 두 번째도 불러 드릴게요.",
+            "speaker_id": "heroine_b"
+          },
+          {
+            "type": "dialogue",
+            "text": "전하, 앉으세요. 코트를 들고 계시면 눈 녹은 물이 소매 안으로 들어가요.",
+            "speaker_id": "heroine_a"
+          },
+          {
+            "type": "narration",
+            "text": "A가 제 옆 의자를 당겼다. 의자 등받이에는 마른 수건이 접혀 있었다."
+          },
+          {
+            "type": "dialogue",
+            "text": "모자에도 있어요.",
+            "speaker_id": "heroine_c"
+          },
+          {
+            "type": "dialogue",
+            "text": "어디?",
+            "speaker_id": "player"
+          },
+          {
+            "type": "dialogue",
+            "text": "왼쪽이요. 조금만 가만히 계세요.",
+            "speaker_id": "heroine_c"
+          },
+          {
+            "type": "narration",
+            "text": "C가 내 모자 끝에 걸린 눈을 털었다. 눈송이 하나가 식탁에 떨어져 곧장 물방울이 됐다."
+          },
+          {
+            "type": "dialogue",
+            "text": "평소 드시는 차로 시켜도 될까요?",
+            "speaker_id": "heroine_a"
+          },
+          {
+            "type": "dialogue",
+            "text": "평소 내가 뭘 마시는데?",
+            "speaker_id": "player"
+          },
+          {
+            "type": "dialogue",
+            "text": "유자차요. 궁에서는 손님 앞에 놓인 잔을 먼저 비우시고, 돌아가실 때 유자차를 따로 가져가세요.",
+            "speaker_id": "heroine_a"
+          },
+          {
+            "type": "dialogue",
+            "text": "그걸 지켜본 사람이 있었구나.",
+            "speaker_id": "player"
+          },
+          {
+            "type": "expression",
+            "character_id": "heroine_a",
+            "expression": "smile"
+          },
+          {
+            "type": "dialogue",
+            "text": "매번 제가 가져다드렸으니까요.",
+            "speaker_id": "heroine_a"
+          },
+          {
+            "type": "narration",
+            "text": "B가 찻잔 받침처럼 둥근 종이 세 장을 테이블 한가운데 펼쳤다. 붉은 종이 뒤에는 꼬리가 유난히 큰 물고기가 그려져 있었다."
+          },
+          {
+            "type": "dialogue",
+            "text": "길 건너에서 받아 왔어요. 크리스마스에 등불 밑에 소원을 매달 거래요.",
+            "speaker_id": "heroine_b"
+          },
+          {
+            "type": "dialogue",
+            "text": "너는 뭐라고 쓸 건데?",
+            "speaker_id": "player"
+          },
+          {
+            "type": "dialogue",
+            "text": "그날 저녁까지 비워 둘래요. 더 좋은 소원이 생길 수도 있잖아요.",
+            "speaker_id": "heroine_b"
+          },
+          {
+            "type": "dialogue",
+            "text": "그럼 이건 제가 받아도 돼요?",
+            "speaker_id": "heroine_c"
+          },
+          {
+            "type": "narration",
+            "text": "C가 남색 종이를 뒤집었다. 뒷면에는 눈이 쌓인 강변 난간이 연필로 그려져 있었다."
+          },
+          {
+            "type": "dialogue",
+            "text": "언제 그렸어요?",
+            "speaker_id": "heroine_b"
+          },
+          {
+            "type": "dialogue",
+            "text": "전하 오시기 전에요. 여기서 그린 건 난간까지예요. 그 너머는 나중에 가 보려고요.",
+            "speaker_id": "heroine_c"
+          },
+          {
+            "type": "narration",
+            "text": "따뜻해진 손을 코트 주머니에 넣자 종이가 바스락거렸다. 궁에서 받은 이번 달 일정표였다."
+          },
+          {
+            "type": "dialogue",
+            "text": "크리스마스 줄에 별이 세 개나 있네요. 무슨 날인가요?",
+            "speaker_id": "heroine_b"
+          },
+          {
+            "type": "dialogue",
+            "text": "점심은 연회, 오후는 인사, 저녁 일곱 시는 점등식.",
+            "speaker_id": "player"
+          },
+          {
+            "type": "dialogue",
+            "text": "별 하나마다 한 번씩 웃으셔야겠네요.",
+            "speaker_id": "heroine_b"
+          },
+          {
+            "type": "dialogue",
+            "text": "점등식 인사말은 웃는 자리까지 표시해 뒀어.",
+            "speaker_id": "player"
+          },
+          {
+            "type": "dialogue",
+            "text": "여기엔 아무것도 없어요.",
+            "speaker_id": "heroine_c"
+          },
+          {
+            "type": "narration",
+            "text": "C가 12일 칸을 짚었다. 지운 글씨가 종이에 옅게 눌려 있었다."
+          },
+          {
+            "type": "dialogue",
+            "text": "지방에서 오기로 한 손님이 일정을 미뤘거든. 비는 날이 생기면 어디부터 가 보고 싶었는지 생각도 안 나네.",
+            "speaker_id": "player"
+          },
+          {
+            "type": "dialogue",
+            "text": "전하, 그날 일정표는 제가 다시 가져가지 않을게요.",
+            "speaker_id": "heroine_a"
+          },
+          {
+            "type": "narration",
+            "text": "A가 유자차를 내 쪽으로 밀었다. 다른 두 사람도 조용히 찻잔을 들었다."
+          }
+        ],
+        "background_id": "cafe_023",
+        "bgm_id": "romantic_piano",
+        "jump_to": "cafe_invitation"
+      },
+      "game_date": "2026-12-10"
+    },
+    {
+      "name": "cafe_invitation",
+      "event_order": 20,
+      "content": {
+        "title": "다음 만남",
+        "character_ids": [
+          "heroine_a",
+          "heroine_b",
+          "heroine_c"
+        ],
+        "steps": [
+          {
+            "type": "expression",
+            "character_id": "heroine_a",
+            "expression": "neutral"
+          },
+          {
+            "type": "expression",
+            "character_id": "heroine_b",
+            "expression": "smile"
+          },
+          {
+            "type": "expression",
+            "character_id": "heroine_c",
+            "expression": "neutral"
+          },
+          {
+            "type": "narration",
+            "text": "차를 다 마실 즈음 창밖에 사다리가 세워졌다. 가게 주인이 처마에 작은 등을 시험 삼아 켰다."
+          },
+          {
+            "type": "narration",
+            "text": "유리창에 비친 네 사람의 얼굴도 잠깐 밝아졌다."
+          },
+          {
+            "type": "dialogue",
+            "text": "이 집은 열 시에 문을 열어요. 그때 오면 주인아주머니가 유자청을 새 단지에서 떠 주시거든요.",
+            "speaker_id": "heroine_a"
+          },
+          {
+            "type": "dialogue",
+            "text": "어쩐지 아까 첫 모금에서 향이 좋더라.",
+            "speaker_id": "player"
+          },
+          {
+            "type": "dialogue",
+            "text": "오늘은 마지막 한 숟갈이었어요. 다음엔 첫 잔을 드셔 보세요.",
+            "speaker_id": "heroine_a"
+          },
+          {
+            "type": "dialogue",
+            "text": "저는 모레 세 시쯤 장터에 갈 거예요. 가게마다 등불을 내려놓고 직접 골라 볼 수 있대요.",
+            "speaker_id": "heroine_b"
+          },
+          {
+            "type": "dialogue",
+            "text": "네가 소원지 뒷면에 그린 저 금붕어도 있겠네.",
+            "speaker_id": "player"
+          },
+          {
+            "type": "dialogue",
+            "text": "금붕어로 알아봐 주셨네요. 장인 아저씨는 제가 주전자를 그린 줄 알던데.",
+            "speaker_id": "heroine_b"
+          },
+          {
+            "type": "dialogue",
+            "text": "저는 네 시에 강으로 갈래요. 그쯤이면 다리 밑에 물빛이 남아 있어요.",
+            "speaker_id": "heroine_c"
+          },
+          {
+            "type": "dialogue",
+            "text": "아까 그 종이 가져갈 거야?",
+            "speaker_id": "player"
+          },
+          {
+            "type": "expression",
+            "character_id": "heroine_c",
+            "expression": "smile"
+          },
+          {
+            "type": "dialogue",
+            "text": "네. 다리 가운데가 어떻게 생겼는지 기억에 있는 모양이랑 맞춰 보고 싶어서요.",
+            "speaker_id": "heroine_c"
+          },
+          {
+            "type": "narration",
+            "text": "카운터에서 찻잔을 걷는 소리가 났다. B가 목도리를 집어 들고, C는 종이를 반으로 접었다."
+          },
+          {
+            "type": "narration",
+            "text": "나도 일어나려다 12일의 빈칸을 한 번 더 내려다봤다."
+          },
+          {
+            "type": "dialogue",
+            "text": "잠깐. 가기 전에 하나만 물어봐도 돼?",
+            "speaker_id": "player"
+          },
+          {
+            "type": "narration",
+            "text": "세 사람의 시선이 내게 돌아왔다. 코트 주머니 속에서 일정표 모서리가 손끝에 닿았다."
+          },
+          {
+            "type": "choice_request",
+            "name": "pick_date",
+            "prompt": "누구에게 다음 만남을 제안할까요?",
+            "choices": [
+              {
+                "label": "A에게 모레 아침에 이곳에서 다시 차를 마시자고 한다.",
+                "name": "invite_heroine_a",
+                "jump_to": "cafe_reaction_a"
+              },
+              {
+                "label": "B에게 모레 장터에서 함께 등불을 고르자고 한다.",
+                "name": "invite_heroine_b",
+                "jump_to": "cafe_reaction_b"
+              },
+              {
+                "label": "C에게 모레 함께 강가를 걸어도 되겠냐고 묻는다.",
+                "name": "invite_heroine_c",
+                "jump_to": "cafe_reaction_c"
+              }
+            ]
+          }
+        ],
+        "background_id": "cafe_023",
+        "bgm_id": "romantic_piano"
+      },
+      "game_date": "2026-12-10"
+    },
+    {
+      "name": "cafe_reaction_a",
+      "event_order": 30,
+      "content": {
+        "title": "데이트 약속",
+        "character_ids": [
+          "heroine_a",
+          "heroine_b",
+          "heroine_c"
+        ],
+        "steps": [
+          {
+            "type": "expression",
+            "character_id": "heroine_a",
+            "expression": "neutral"
+          },
+          {
+            "type": "expression",
+            "character_id": "heroine_b",
+            "expression": "smile"
+          },
+          {
+            "type": "expression",
+            "character_id": "heroine_c",
+            "expression": "smile"
+          },
+          {
+            "type": "dialogue",
+            "text": "A, 모레 열 시에 여기서 같이 첫 잔을 마실래?",
+            "speaker_id": "player"
+          },
+          {
+            "type": "dialogue",
+            "text": "저한테 하신 말씀이에요?",
+            "speaker_id": "heroine_a"
+          },
+          {
+            "type": "dialogue",
+            "text": "응. 첫 잔은 네가 얘기해 준 거니까 너랑 같이 마셔 보고 싶어.",
+            "speaker_id": "player"
+          },
+          {
+            "type": "expression",
+            "character_id": "heroine_a",
+            "expression": "smile"
+          },
+          {
+            "type": "dialogue",
+            "text": "그날은 아주머니께 잔을 두 개 데워 달라고 말씀드릴게요.",
+            "speaker_id": "heroine_a"
+          },
+          {
+            "type": "story_event",
+            "name": "promise_a",
+            "observations": [
+              {
+                "character_id": "heroine_a",
+                "observation_type": "experienced",
+                "known_fact": "A와 황태자는 12일 열 시에 카페에서 다시 차를 마시기로 했다.",
+                "interpretation": "전하와 평소와 다른 시간을 함께 보내고 싶다.",
+                "emotion": "joy",
+                "intensity": 1
+              },
+              {
+                "character_id": "heroine_b",
+                "observation_type": "witnessed",
+                "known_fact": "A와 황태자는 12일 열 시에 카페에서 다시 차를 마시기로 했다.",
+                "interpretation": "두 사람이 서로 편하게 이야기하는 듯했다."
+              }
+            ]
+          },
+          {
+            "type": "dialogue",
+            "text": "두 분은 천천히 나오세요. 저는 C한테 금붕어 그리는 법부터 배워야겠어요.",
+            "speaker_id": "heroine_b"
+          },
+          {
+            "type": "dialogue",
+            "text": "지느러미를 먼저 그려 보세요. 주전자에는 그게 없잖아요.",
+            "speaker_id": "heroine_c"
+          },
+          {
+            "type": "narration",
+            "text": "웃음소리와 함께 방울이 울렸다. 문이 닫히자 A가 내 코트의 젖은 소맷단을 접어 주었다."
+          },
+          {
+            "type": "dialogue",
+            "text": "너도 평소에 유자차 마셔?",
+            "speaker_id": "player"
+          },
+          {
+            "type": "dialogue",
+            "text": "전 생강차요. 유자차는 전하가 좋아하시는 걸 기억해 둔 거예요.",
+            "speaker_id": "heroine_a"
+          },
+          {
+            "type": "dialogue",
+            "text": "그러면 모레 한 잔은 생강차로 할게.",
+            "speaker_id": "player"
+          },
+          {
+            "type": "narration",
+            "text": "A가 접은 소맷단을 한 번 더 꾹 눌렀다."
+          },
+          {
+            "type": "dialogue",
+            "text": "네. 모레 열 시에 봬요, 전하.",
+            "speaker_id": "heroine_a"
+          },
+          {
+            "type": "narration",
+            "text": "12일 칸에 ‘열 시, 유자차와 생강차’라고 적었다. 덧붙일 직함도 의전도 없어서 글씨가 한 줄에 다 들어갔다."
+          }
+        ],
+        "background_id": "cafe_023",
+        "bgm_id": "romantic_piano",
+        "jump_to": "date_a"
+      },
+      "required": {
+        "event_name": "cafe_invitation",
+        "choice_name": "invite_heroine_a"
+      },
+      "game_date": "2026-12-10"
+    },
+    {
+      "name": "cafe_reaction_b",
+      "event_order": 40,
+      "content": {
+        "title": "데이트 약속",
+        "character_ids": [
+          "heroine_a",
+          "heroine_b",
+          "heroine_c"
+        ],
+        "steps": [
+          {
+            "type": "expression",
+            "character_id": "heroine_a",
+            "expression": "neutral"
+          },
+          {
+            "type": "expression",
+            "character_id": "heroine_b",
+            "expression": "neutral"
+          },
+          {
+            "type": "expression",
+            "character_id": "heroine_c",
+            "expression": "smile"
+          },
+          {
+            "type": "dialogue",
+            "text": "B, 장터에 나도 같이 가면 어때? 금붕어는 네가 골라 주고.",
+            "speaker_id": "player"
+          },
+          {
+            "type": "dialogue",
+            "text": "세 시면 장터가 꽉 차요. 전하를 알아보는 분도 계실 텐데요.",
+            "speaker_id": "heroine_b"
+          },
+          {
+            "type": "dialogue",
+            "text": "코트 깃을 올리면 오늘 들어올 때처럼 손님으로 봐주지 않을까?",
+            "speaker_id": "player"
+          },
+          {
+            "type": "expression",
+            "character_id": "heroine_b",
+            "expression": "smile"
+          },
+          {
+            "type": "dialogue",
+            "text": "좋아요, 손님. 세 시에 장터 입구 군밤 솥 앞에서 만나요. 늦으시면 제 몫까지 사 오시고요.",
+            "speaker_id": "heroine_b"
+          },
+          {
+            "type": "story_event",
+            "name": "promise_b",
+            "observations": [
+              {
+                "character_id": "heroine_b",
+                "observation_type": "experienced",
+                "known_fact": "B와 황태자는 12일 세 시에 장터 입구에서 만나기로 했다."
+              }
+            ]
+          },
+          {
+            "type": "dialogue",
+            "text": "두 분 다 장갑 가져가세요. 등불 손잡이를 오래 들고 있으면 손이 시려요.",
+            "speaker_id": "heroine_a"
+          },
+          {
+            "type": "dialogue",
+            "text": "금붕어 고르면 꼬리부터 보여 주세요. 저도 어떻게 생겼는지 궁금해요.",
+            "speaker_id": "heroine_c"
+          },
+          {
+            "type": "narration",
+            "text": "A와 C가 밖으로 나섰다. B는 주머니를 뒤져 붉은 소원지를 꺼냈다."
+          },
+          {
+            "type": "dialogue",
+            "text": "혹시 거기서 맘에 드는 걸 발견하시면, 크리스마스까지 기다리실 건가요?",
+            "speaker_id": "heroine_b"
+          },
+          {
+            "type": "dialogue",
+            "text": "마음에 들면 그 자리에서 말할게.",
+            "speaker_id": "player"
+          },
+          {
+            "type": "narration",
+            "text": "B가 소원지를 내게 내밀다 말고 귀퉁이에 작게 ‘세 시’라고 적었다."
+          },
+          {
+            "type": "dialogue",
+            "text": "시간은 여기 적어 둘게요. 방금 하신 말씀은 제가 기억해 둘 거예요.",
+            "speaker_id": "heroine_b"
+          },
+          {
+            "type": "narration",
+            "text": "종이를 받자 B는 그제야 목도리를 둘렀다. 문 밖에서도 붉은 귀가 잠깐 보였다."
+          }
+        ],
+        "background_id": "cafe_023",
+        "bgm_id": "romantic_piano",
+        "jump_to": "date_b"
+      },
+      "required": {
+        "event_name": "cafe_invitation",
+        "choice_name": "invite_heroine_b"
+      },
+      "game_date": "2026-12-10"
+    },
+    {
+      "name": "cafe_reaction_c",
+      "event_order": 50,
+      "content": {
+        "title": "데이트 약속",
+        "character_ids": [
+          "heroine_a",
+          "heroine_b",
+          "heroine_c"
+        ],
+        "steps": [
+          {
+            "type": "expression",
+            "character_id": "heroine_a",
+            "expression": "neutral"
+          },
+          {
+            "type": "expression",
+            "character_id": "heroine_b",
+            "expression": "smile"
+          },
+          {
+            "type": "expression",
+            "character_id": "heroine_c",
+            "expression": "neutral"
+          },
+          {
+            "type": "dialogue",
+            "text": "C, 모레 강에 갈 때 나도 같이 걸어도 돼?",
+            "speaker_id": "player"
+          },
+          {
+            "type": "dialogue",
+            "text": "걷다가 제가 오래 멈춰 서도 괜찮으세요?",
+            "speaker_id": "heroine_c"
+          },
+          {
+            "type": "dialogue",
+            "text": "어디서 멈추는지 보고 싶어. 아까 그림은 난간 앞에서 끝났잖아.",
+            "speaker_id": "player"
+          },
+          {
+            "type": "narration",
+            "text": "C가 접었던 종이를 다시 폈다. 난간 너머에 연필로 찍어 둔 작은 점이 하나 있었다."
+          },
+          {
+            "type": "expression",
+            "character_id": "heroine_c",
+            "expression": "smile"
+          },
+          {
+            "type": "dialogue",
+            "text": "저 점에 등불이 켜져요. 네 시에 강변 계단 아래로 내려오시면 보여 드릴게요.",
+            "speaker_id": "heroine_c"
+          },
+          {
+            "type": "story_event",
+            "name": "promise_c",
+            "observations": [
+              {
+                "character_id": "heroine_c",
+                "observation_type": "experienced",
+                "known_fact": "C와 황태자는 12일 네 시에 강변 계단 아래에서 만나기로 했다."
+              }
+            ]
+          },
+          {
+            "type": "dialogue",
+            "text": "해 질 무렵이면 길이 얼어요. 계단 끝에 모래 뿌린 쪽으로 내려가세요.",
+            "speaker_id": "heroine_a"
+          },
+          {
+            "type": "dialogue",
+            "text": "두 분 몫 군밤도 사 둘게요. 돌아오는 길엔 장터에 들러요.",
+            "speaker_id": "heroine_b"
+          },
+          {
+            "type": "narration",
+            "text": "두 사람이 나간 뒤, C가 카페 유리에 손가락을 대 봤다. 김이 서린 곳에 손끝만 한 동그라미가 남았다."
+          },
+          {
+            "type": "dialogue",
+            "text": "전하, 아까 일정표에서 크리스마스 저녁은 일곱 시까지만 적혀 있었어요.",
+            "speaker_id": "heroine_c"
+          },
+          {
+            "type": "dialogue",
+            "text": "응. 등불 켜진 뒤에 뭘 할지는 내가 정하는 거래.",
+            "speaker_id": "player"
+          },
+          {
+            "type": "dialogue",
+            "text": "그러면 그때 걷고 싶은 데가 있는지도 모레 봐 둬요.",
+            "speaker_id": "heroine_c"
+          },
+          {
+            "type": "narration",
+            "text": "C가 남색 종이를 내게 건넸다. 연필로 그린 난간 옆에는 두 사람이 걸어갈 만큼의 여백이 있었다."
+          },
+          {
+            "type": "dialogue",
+            "text": "네 시, 계단 아래. 그림은 내가 가져갈게.",
+            "speaker_id": "player"
+          },
+          {
+            "type": "narration",
+            "text": "C가 창문에 남긴 동그라미 너머로 등불이 하나 보였다. 밖으로 나올 때까지 그 불빛을 한참 바라봤다."
+          }
+        ],
+        "background_id": "cafe_023",
+        "bgm_id": "romantic_piano",
+        "jump_to": "date_c"
+      },
+      "required": {
+        "event_name": "cafe_invitation",
+        "choice_name": "invite_heroine_c"
+      },
+      "game_date": "2026-12-10"
+    },
+    {
+      "name": "date_a",
+      "game_date": "2026-12-12",
+      "event_order": 10,
+      "required": {
+        "event_name": "cafe_invitation",
+        "choice_name": "invite_heroine_a"
+      },
+      "content": {
+        "title": "약속한 날",
+        "character_ids": [
+          "heroine_a",
+          "heroine_b",
+          "heroine_c"
+        ],
+        "jump_to": "christmas_confession",
+        "steps": [
+          {
+            "type": "narration",
+            "text": "열 시가 되자 카페 창가에 유자차와 생강차가 한 잔씩 놓였다."
+          },
+          {
+            "type": "dialogue",
+            "speaker_id": "heroine_a",
+            "text": "약속하신 대로 첫 잔이에요, 전하."
+          },
+          {
+            "type": "narration",
+            "text": "한편, 장터에서 만난 B가 C에게 카페에서 있었던 일을 이야기했다."
+          },
+          {
+            "type": "dialogue",
+            "speaker_id": "heroine_b",
+            "text": "A와 전하가 오늘 열 시에 카페에서 차를 마시기로 했어요."
+          },
+          {
+            "type": "story_event",
+            "name": "b_tells_c_about_a_promise",
+            "reported_event": "promise_a",
+            "observations": [
+              {
+                "character_id": "heroine_c",
+                "observation_type": "told",
+                "known_fact": "B에게서 A와 황태자가 카페에서 만나기로 했다고 들었다.",
+                "interpretation": "두 사람이 그날을 기다렸을지도 모른다."
+              }
+            ]
+          },
+          {
+            "type": "dialogue",
+            "speaker_id": "heroine_c",
+            "text": "그랬군요. 같이 따뜻한 시간 보내셨으면 좋겠어요."
+          }
+        ]
+      }
+    },
+    {
+      "name": "date_b",
+      "game_date": "2026-12-12",
+      "event_order": 20,
+      "required": {
+        "event_name": "cafe_invitation",
+        "choice_name": "invite_heroine_b"
+      },
+      "content": {
+        "title": "약속한 날",
+        "character_ids": [
+          "heroine_b"
+        ],
+        "jump_to": "christmas_confession",
+        "steps": [
+          {
+            "type": "narration",
+            "text": "세 시, 장터 입구의 군밤 솥에서 김이 올랐다."
+          },
+          {
+            "type": "dialogue",
+            "speaker_id": "heroine_b",
+            "text": "저기 꼬리가 큰 등불이 보여요? 전하가 알아본 금붕어예요."
+          }
+        ]
+      }
+    },
+    {
+      "name": "date_c",
+      "game_date": "2026-12-12",
+      "event_order": 30,
+      "required": {
+        "event_name": "cafe_invitation",
+        "choice_name": "invite_heroine_c"
+      },
+      "content": {
+        "title": "약속한 날",
+        "character_ids": [
+          "heroine_c"
+        ],
+        "jump_to": "christmas_confession",
+        "steps": [
+          {
+            "type": "narration",
+            "text": "네 시, 강변 계단 아래에서 그림을 펼쳤다."
+          },
+          {
+            "type": "dialogue",
+            "speaker_id": "heroine_c",
+            "text": "그림의 점과 저 불빛이 같은 자리에 있네요."
+          }
+        ]
+      }
+    },
+    {
+      "name": "christmas_confession",
+      "game_date": "2026-12-25",
+      "event_order": 10,
+      "content": {
+        "title": "크리스마스의 고백",
+        "character_ids": [
+          "heroine_a",
+          "heroine_b",
+          "heroine_c"
+        ],
+        "steps": [
+          {
+            "type": "narration",
+            "text": "점등식이 끝나자 궁 앞 거리에 걸린 등불이 일제히 빛났다."
+          },
+          {
+            "type": "choice_request",
+            "name": "pick_confession",
+            "prompt": "오늘 밤 누구에게 마음을 전할까요?",
+            "choices": [
+              {
+                "name": "confess_heroine_a",
+                "label": "A에게 고백하기",
+                "jump_to": "christmas_ending_a"
+              },
+              {
+                "name": "confess_heroine_b",
+                "label": "B에게 고백하기",
+                "jump_to": "christmas_ending_b"
+              },
+              {
+                "name": "confess_heroine_c",
+                "label": "C에게 고백하기",
+                "jump_to": "christmas_ending_c"
+              },
+              {
+                "name": "no_confession",
+                "label": "고백하지 않기",
+                "jump_to": "christmas_ending_single"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "christmas_ending_a",
+      "game_date": "2026-12-25",
+      "event_order": 20,
+      "required": {
+        "event_name": "christmas_confession",
+        "choice_name": "confess_heroine_a"
+      },
+      "content": {
+        "title": "크리스마스의 끝",
+        "character_ids": [
+          "heroine_a"
+        ],
+        "steps": [
+          {
+            "type": "ending",
+            "default": {
+              "result": {
+                "outcome": "rejected",
+                "target_id": "heroine_a"
+              },
+              "text": "마음을 전해 줘서 고마워요. 저는 아직 같은 마음이 아니에요."
+            },
+            "when": {
+              "event_name": "cafe_invitation",
+              "choice_name": "invite_heroine_a"
+            },
+            "matched": {
+              "result": {
+                "outcome": "couple",
+                "target_id": "heroine_a"
+              },
+              "text": "나도 그날의 약속을 기억하고 있어요. 앞으로도 함께 만나고 싶어요."
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "christmas_ending_b",
+      "game_date": "2026-12-25",
+      "event_order": 30,
+      "required": {
+        "event_name": "christmas_confession",
+        "choice_name": "confess_heroine_b"
+      },
+      "content": {
+        "title": "크리스마스의 끝",
+        "character_ids": [
+          "heroine_b"
+        ],
+        "steps": [
+          {
+            "type": "ending",
+            "default": {
+              "result": {
+                "outcome": "rejected",
+                "target_id": "heroine_b"
+              },
+              "text": "마음을 전해 줘서 고마워요. 저는 아직 같은 마음이 아니에요."
+            },
+            "when": {
+              "event_name": "cafe_invitation",
+              "choice_name": "invite_heroine_b"
+            },
+            "matched": {
+              "result": {
+                "outcome": "couple",
+                "target_id": "heroine_b"
+              },
+              "text": "나도 그날의 약속을 기억하고 있어요. 앞으로도 함께 만나고 싶어요."
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "christmas_ending_c",
+      "game_date": "2026-12-25",
+      "event_order": 40,
+      "required": {
+        "event_name": "christmas_confession",
+        "choice_name": "confess_heroine_c"
+      },
+      "content": {
+        "title": "크리스마스의 끝",
+        "character_ids": [
+          "heroine_c"
+        ],
+        "steps": [
+          {
+            "type": "ending",
+            "default": {
+              "result": {
+                "outcome": "rejected",
+                "target_id": "heroine_c"
+              },
+              "text": "마음을 전해 줘서 고마워요. 저는 아직 같은 마음이 아니에요."
+            },
+            "when": {
+              "event_name": "cafe_invitation",
+              "choice_name": "invite_heroine_c"
+            },
+            "matched": {
+              "result": {
+                "outcome": "couple",
+                "target_id": "heroine_c"
+              },
+              "text": "나도 그날의 약속을 기억하고 있어요. 앞으로도 함께 만나고 싶어요."
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "christmas_ending_single",
+      "game_date": "2026-12-25",
+      "event_order": 50,
+      "required": {
+        "event_name": "christmas_confession",
+        "choice_name": "no_confession"
+      },
+      "content": {
+        "title": "크리스마스의 끝",
+        "character_ids": [],
+        "steps": [
+          {
+            "type": "ending",
+            "default": {
+              "result": {
+                "outcome": "single"
+              },
+              "text": "황태자는 마음을 서둘러 전하지 않기로 했다. 각자의 크리스마스가 그렇게 저물었다."
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

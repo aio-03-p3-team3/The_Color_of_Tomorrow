@@ -3,66 +3,27 @@
 # ruff: noqa: S101
 # Pytest rewrites assertions to report test failures.
 
-from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 from http import HTTPStatus
-from pathlib import Path
 from secrets import token_urlsafe
 from uuid import UUID, uuid4
 
 import jwt
 import pytest
-from httpx2 import ASGITransport, AsyncClient, Response
+from httpx2 import AsyncClient, Response
 from pydantic import SecretStr
-from sqlalchemy import select
+from sqlalchemy import insert, select
 
-from app import main
 from app.api.auth import ALGORITHM, ISSUER, SUBJECT
 from app.api.errors import Error
 from app.main import app
-from app.schema import accounts
-from app.settings import Settings, get_settings
+from app.schema import accounts, game_sessions
+from app.settings import Settings
 
 AUTH_ENDPOINT = "/api/auth/token"
 SESSION_PATH = f"/api/game/sessions/{uuid4()}"
 
 pytestmark = pytest.mark.anyio
-
-
-@pytest.fixture
-def anyio_backend() -> str:
-    """Run the in-process HTTP client on asyncio."""
-    return "asyncio"
-
-
-@pytest.fixture
-def settings(tmp_path: Path) -> Settings:
-    """Provide unique keys independently of the developer's environment."""
-    return Settings(
-        api_access_key=SecretStr(token_urlsafe(32)),
-        jwt_secret_key=SecretStr(token_urlsafe(32)),
-        jwt_expire_seconds=900,
-        database_url=SecretStr(f"sqlite:///{tmp_path / 'game.db'}"),
-    )
-
-
-@pytest.fixture
-async def client(
-    settings: Settings,
-    monkeypatch: pytest.MonkeyPatch,
-) -> AsyncIterator[AsyncClient]:
-    """Start a client whose authentication uses the test settings."""
-
-    async def test_settings() -> Settings:
-        return settings
-
-    monkeypatch.setitem(app.dependency_overrides, get_settings, test_settings)
-    monkeypatch.setattr(main, "get_settings", lambda: settings)
-    async with (
-        app.router.lifespan_context(app),
-        AsyncClient(transport=ASGITransport(app=app), base_url="http://testserver") as client,
-    ):
-        yield client
 
 
 def assert_error(response: Response, expected: Error) -> None:
@@ -210,7 +171,19 @@ async def test_session_ownership_and_account_request_scope(
     saved_id = owner_session.json()["id"]
     assert (await client.post(root, headers=first, json=command)).json()["id"] == saved_id
 
+    assert (await client.post(root, headers=demo, json=command)).status_code == HTTPStatus.FORBIDDEN
+    demo_id = uuid4()
+    with app.state.session_store.engine.begin() as connection:
+        connection.execute(
+            insert(game_sessions).values(
+                id=demo_id,
+                client_request_id=UUID(command["client_request_id"]),
+                revision=0,
+                state={"step": "cafe_opening"},
+            )
+        )
     demo_save = await client.post(root, headers=demo, json=command)
+    assert demo_save.json()["id"] == str(demo_id)
     other_save = await client.post(root, headers=second, json=command)
     distinct_owners = 3
     assert len({saved_id, demo_save.json()["id"], other_save.json()["id"]}) == distinct_owners

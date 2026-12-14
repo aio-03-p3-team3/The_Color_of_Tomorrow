@@ -50,3 +50,6 @@ dev = [
     "pytest<10",
     "ruff>=0.17.6",
 ]
+
+[tool.setuptools.package-data]
+app = ["content/*.json"]

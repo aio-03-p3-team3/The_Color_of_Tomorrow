@@ -51,13 +51,14 @@ class Choice(BaseModel):
 class Scene(BaseModel):
     """Content the client may show at the current step."""
 
-    id: Step
+    id: str
     date: str
     title: str
     lines: list[Line]
     choices: list[Choice] = Field(default_factory=list)
     background_id: str | None = None
     bgm_id: str | None = None
+    character_expressions: dict[str, str] = Field(default_factory=dict)
 
 
 class Ending(BaseModel):
@@ -72,6 +73,7 @@ class SessionView(BaseModel):
 
     id: UUID
     revision: int
+    scenario_id: UUID | None = None
     status: Literal["reading", "awaiting_choice", "ended"]
     scene: Scene
     ending: Ending | None = None

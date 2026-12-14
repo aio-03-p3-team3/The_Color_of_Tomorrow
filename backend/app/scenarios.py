@@ -1,0 +1,248 @@
+"""Register and validate fixed scenarios before publishing them."""
+
+import argparse
+from collections.abc import Iterable
+from importlib.resources import files
+from pathlib import Path
+from uuid import UUID, uuid4
+
+from sqlalchemy import Connection, insert, update
+
+from app.database import database_url, game_engine, upgrade_sqlite
+from app.scenario_content import (
+    AssetCatalog,
+    ChoiceRequest,
+    Condition,
+    Dialogue,
+    DraftEvent,
+    EndingStep,
+    Expression,
+    ScenarioDraft,
+    StoryEvent,
+)
+from app.schema import scenario_events, scenario_metadata
+from app.settings import get_settings
+
+DEFAULT_SCENARIO = "winter_confession"
+
+
+class InvalidScenarioError(ValueError):
+    """Raised when a draft cannot be safely published."""
+
+
+def _unique(values: Iterable[str], message: str) -> set[str]:
+    names: set[str] = set()
+    for value in values:
+        if value in names:
+            raise InvalidScenarioError(message)
+        names.add(value)
+    return names
+
+
+def _choice_names(event: DraftEvent) -> set[str]:
+    requests = [step for step in event.content.steps if isinstance(step, ChoiceRequest)]
+    _unique((step.name for step in requests), f"{event.name}: duplicate choice request")
+    return _unique(
+        (choice.name for step in requests for choice in step.choices),
+        f"{event.name}: duplicate choice name",
+    )
+
+
+def _check_reference(
+    current: DraftEvent, condition: Condition, events: dict[str, DraftEvent]
+) -> None:
+    prerequisite = events.get(condition.event_name)
+    if (
+        prerequisite is None
+        or prerequisite.slot >= current.slot
+        or condition.choice_name not in _choice_names(prerequisite)
+    ):
+        message = f"{current.name}: condition must reference a known choice in an earlier scene"
+        raise InvalidScenarioError(message)
+
+
+def _check_jump(
+    current: DraftEvent, destination: str, events: dict[str, DraftEvent], choice: str | None = None
+) -> None:
+    target = events.get(destination)
+    if target is None or target.slot <= current.slot:
+        message = f"{current.name}: {destination} must be a later scene in this version"
+        raise InvalidScenarioError(message)
+    selection = Condition(event_name=current.name, choice_name=choice) if choice else None
+    if target.required is not None and target.required not in (selection, current.required):
+        message = f"{current.name}: {destination} requires an incompatible choice"
+        raise InvalidScenarioError(message)
+
+
+def _check_assets(event: DraftEvent, catalog: AssetCatalog) -> None:
+    content = event.content
+    cast = set(content.character_ids)
+    if (
+        not cast <= catalog.characters.keys()
+        or (content.background_id is not None and content.background_id not in catalog.backgrounds)
+        or (content.bgm_id is not None and content.bgm_id not in catalog.music)
+    ):
+        message = f"{event.name}: unknown background, music, or character"
+        raise InvalidScenarioError(message)
+    for step in content.steps:
+        if isinstance(step, Expression):
+            character, expression = step.character_id, step.expression
+        elif isinstance(step, Dialogue):
+            character, expression = step.speaker_id, step.expression
+            if character == "player" and expression is None:
+                continue
+        else:
+            continue
+        if character not in cast or (
+            expression is not None and expression not in catalog.characters[character]
+        ):
+            message = f"{event.name}: unknown asset for {character}"
+            raise InvalidScenarioError(message)
+
+
+def _check_ending(event: DraftEvent, step: EndingStep, events: dict[str, DraftEvent]) -> None:
+    if step is not event.content.steps[-1] or event.content.jump_to is not None:
+        message = f"{event.name}: an ending must be the final step of a terminal scene"
+        raise InvalidScenarioError(message)
+    if (step.when is None) != (step.matched is None):
+        message = f"{event.name}: conditional endings require both a condition and result"
+        raise InvalidScenarioError(message)
+    if step.when is not None:
+        _check_reference(event, step.when, events)
+    if any(
+        result.result.target_id is not None
+        and result.result.target_id not in event.content.character_ids
+        for result in (step.default, step.matched)
+        if result is not None
+    ):
+        message = f"{event.name}: ending target is outside the scene cast"
+        raise InvalidScenarioError(message)
+
+
+def _check_story_events(draft: ScenarioDraft) -> None:
+    facts: dict[str, DraftEvent] = {}
+    for event in sorted(draft.events, key=lambda entry: entry.slot):
+        for step in event.content.steps:
+            if not isinstance(step, StoryEvent):
+                continue
+            if step.name in facts or len({item.character_id for item in step.observations}) != len(
+                step.observations
+            ):
+                message = f"{event.name}: duplicate fact name or observer"
+                raise InvalidScenarioError(message)
+            if step.reported_event is not None and step.reported_event not in facts:
+                message = f"{event.name}: a report must reference an earlier fact"
+                raise InvalidScenarioError(message)
+            for item in step.observations:
+                if item.character_id not in event.content.character_ids:
+                    message = f"{event.name}: observer is outside the scene cast"
+                    raise InvalidScenarioError(message)
+                if (item.observation_type == "told") != (step.reported_event is not None):
+                    message = f"{event.name}: observations of a report require its source"
+                    raise InvalidScenarioError(message)
+                if (item.emotion is None) != (item.intensity is None) or (
+                    item.emotion is not None
+                    and (item.emotion == "neutral") != (item.intensity == 0)
+                ):
+                    message = f"{event.name}: invalid observer emotion"
+                    raise InvalidScenarioError(message)
+            facts[step.name] = event
+
+
+def _check_step_references(event: DraftEvent, events: dict[str, DraftEvent]) -> None:
+    for step in event.content.steps:
+        if isinstance(step, EndingStep):
+            _check_ending(event, step, events)
+        if isinstance(step, ChoiceRequest):
+            for choice in step.choices:
+                if choice.jump_to is not None:
+                    _check_jump(event, choice.jump_to, events, choice.name)
+
+
+def validate_draft(draft: ScenarioDraft) -> None:
+    """Validate chronology, scene references, cast, media and all step names."""
+    _unique((event.name for event in draft.events), "Scene names must be unique")
+    events = {event.name: event for event in draft.events}
+    slots = {event.slot for event in draft.events}
+    if len(slots) != len(events):
+        message = "Scenes must have distinct dates and orders"
+        raise InvalidScenarioError(message)
+    for event in draft.events:
+        if not draft.start_date <= event.game_date <= draft.end_date:
+            message = f"{event.name}: date is outside the version"
+            raise InvalidScenarioError(message)
+        _check_assets(event, draft.catalog)
+        _choice_names(event)
+        if event.required is not None:
+            _check_reference(event, event.required, events)
+        if event.content.jump_to is not None:
+            _check_jump(event, event.content.jump_to, events)
+        _check_step_references(event, events)
+    _check_story_events(draft)
+    first = min(draft.events, key=lambda event: event.slot)
+    if first.required is not None:
+        message = "The first scene must be available without a prior choice"
+        raise InvalidScenarioError(message)
+
+
+def register_and_publish(connection: Connection, draft: ScenarioDraft) -> UUID:
+    """Insert and publish a new version in the caller's transaction."""
+    validate_draft(draft)
+    scenario_id = uuid4()
+    connection.execute(
+        insert(scenario_metadata).values(
+            id=scenario_id, **draft.model_dump(exclude={"events", "catalog"})
+        )
+    )
+    event_ids = {event.name: uuid4() for event in draft.events}
+    for event in sorted(draft.events, key=lambda entry: entry.slot):
+        condition = event.required
+        connection.execute(
+            insert(scenario_events).values(
+                id=event_ids[event.name],
+                scenario_id=scenario_id,
+                name=event.name,
+                game_date=event.game_date,
+                event_order=event.event_order,
+                required_event_id=event_ids[condition.event_name] if condition else None,
+                required_choice_name=condition.choice_name if condition else None,
+                content=event.content.model_dump(
+                    mode="json", exclude_none=True, exclude_defaults=True
+                ),
+            )
+        )
+    connection.execute(
+        update(scenario_metadata)
+        .where(scenario_metadata.c.id == scenario_id)
+        .values(status="published")
+    )
+    return scenario_id
+
+
+def prologue_v1() -> ScenarioDraft:
+    """Load the version-one manuscript bundled in the backend package."""
+    manuscript = files("app").joinpath("content", "prologue_v1.json")
+    return ScenarioDraft.model_validate_json(manuscript.read_bytes())
+
+
+def main() -> None:
+    """Publish a new version from an authoring file."""
+    parser = argparse.ArgumentParser(description=main.__doc__)
+    parser.add_argument(
+        "file", type=Path, help="Scenario draft JSON, including the version catalog"
+    )
+    draft = ScenarioDraft.model_validate_json(parser.parse_args().file.read_bytes())
+    engine = game_engine(database_url(get_settings()))
+    try:
+        if engine.dialect.name == "sqlite":
+            engine = engine.execution_options(schema_translate_map={"game": None})
+            upgrade_sqlite(engine)
+        with engine.begin() as connection:
+            scenario_id = register_and_publish(connection, draft)
+        print(scenario_id)  # noqa: T201 - command output.
+    finally:
+        engine.dispose()
+
+
+if __name__ == "__main__":
+    main()
