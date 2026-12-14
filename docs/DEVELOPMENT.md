@@ -39,7 +39,7 @@ Biome 검사 범위와 예외는 [frontend/biome.json](../frontend/biome.json)�
 | `frontend/vite.config.ts` | Vite와 Vitest 설정 |
 | `frontend/tests/` | 화면 테스트 |
 | `backend/` | 기존 백엔드 설정과 테스트 |
-| `docs/` | 개발 가이드, 게임 시스템 설계, 배포 계획 |
+| `docs/` | 개발 가이드, 게임 시스템 설계, [에셋 관리 구조](ASSET_MANAGEMENT.md), 배포 계획 |
 
 ## 백엔드 상태
 
