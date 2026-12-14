@@ -84,6 +84,8 @@ class SceneDraftInput(ContentModel):
     scene_id: Name
     plan: ScenePlanProposal
     catalog: AssetCatalog
+    character_ids: list[Name] = Field(default_factory=list)
+    decision_required: bool = False
 
 
 class DecisionProposal(ContentModel):
@@ -174,6 +176,7 @@ class AnalysisInput(ContentModel):
     choice_label: AgentText
     choice_event_id: UUID
     reaction_events: list[KnownEvent]
+    eligible_character_ids: list[Name] = Field(default_factory=list)
 
 
 class AnalysisProposal(ContentModel):

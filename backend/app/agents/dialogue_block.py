@@ -67,6 +67,13 @@ class ConfirmedTurn(ContentModel):
     observer_ids: list[Name]
     emotion_change: EmotionProposal | None = None
 
+    def known_event(self) -> KnownEvent:
+        """Build the account of this turn for its observers."""
+        text = f"{self.line.speaker_id}: {self.line.text}"
+        if self.action is not None:
+            text = f"{text} {self.action}"
+        return KnownEvent(event_id=self.event_id, known_fact=text)
+
 
 class DialogueBlockState(ContentModel):
     """Serializable state carried from one advance to the next."""
@@ -226,16 +233,7 @@ class DialogueBlock:
         state, speaker = graph["state"], graph["speaker"]
         character = state.characters[speaker]
         observed_turns = [
-            KnownEvent(
-                event_id=turn.event_id,
-                known_fact=" ".join(
-                    part
-                    for part in (f"{turn.line.speaker_id}: {turn.line.text}", turn.action)
-                    if part
-                ),
-            )
-            for turn in state.turns
-            if speaker in turn.observer_ids
+            turn.known_event() for turn in state.turns if speaker in turn.observer_ids
         ]
         context = ActorInput(
             character_id=speaker,
