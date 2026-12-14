@@ -28,12 +28,9 @@ npm run dev --prefix frontend
 
 터미널에 표시되는 Vite 주소를 브라우저에서 엽니다. 프런트엔드 프로덕션 빌드는 `npm run build --prefix frontend`로 실행할 수 있습니다.
 
-## 주요 경로
+## 주요 문서
 
 | 경로 | 내용 |
 |---|---|
-| `frontend/src/App.tsx` | 프런트엔드 앱 화면 |
-| `frontend/src/index.css` | 전역 스타일 |
-| `frontend/package.json` | 프런트엔드 개발·빌드 명령 |
 | `docs/DEVELOPMENT.md` | 기존 개발 환경 문서. 백엔드 삭제 전 구성이 포함되어 현재 상태와 맞지 않는 부분이 있습니다. |
 | `docs/deploy.md` | 기존 배포 계획 문서. 현재 실행 구성과 맞지 않을 수 있습니다. |
