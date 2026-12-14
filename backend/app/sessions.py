@@ -3,22 +3,13 @@
 from dataclasses import dataclass
 from uuid import UUID, uuid4
 
-from sqlalchemy import JSON, Column, Integer, MetaData, Table, Uuid, insert, select, update
+from sqlalchemy import insert, select, update
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
 
+from app.database import upgrade_sqlite
+from app.schema import game_sessions
 from app.story import GameState
-
-metadata = MetaData()
-game_sessions = Table(
-    "visual_novel_sessions",
-    metadata,
-    Column("id", Uuid, primary_key=True),
-    Column("client_request_id", Uuid, nullable=False, unique=True),
-    Column("revision", Integer, nullable=False),
-    Column("state", JSON, nullable=False),
-    schema="game",
-)
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,7 +29,7 @@ class SessionStore:
         self.engine = engine
         if engine.dialect.name == "sqlite":
             self.engine = engine.execution_options(schema_translate_map={"game": None})
-            metadata.create_all(self.engine)
+            upgrade_sqlite(self.engine)
 
     def create(self, client_request_id: UUID) -> SavedSession:
         """Create an opening state, or load the same session on a creation retry."""

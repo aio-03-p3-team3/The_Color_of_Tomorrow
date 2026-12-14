@@ -8,12 +8,11 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import create_engine
 
 from app.api.auth import require_token
 from app.api.auth import router as auth_router
 from app.api.errors import Error, error_responses, register_error_handlers
-from app.database import database_url
+from app.database import database_url, game_engine
 from app.sessions import SavedSession, SessionStore
 from app.settings import get_settings
 from app.story import NEXT_STEP, GameState, SessionView, Step, apply_choice, present
@@ -22,7 +21,7 @@ from app.story import NEXT_STEP, GameState, SessionView, Step, apply_choice, pre
 @asynccontextmanager
 async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     """Own the database engine for the server lifetime."""
-    engine = create_engine(database_url(get_settings()), pool_pre_ping=True)
+    engine = game_engine(database_url(get_settings()))
     try:
         application.state.session_store = SessionStore(engine)
         yield
