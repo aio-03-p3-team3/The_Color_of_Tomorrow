@@ -29,6 +29,37 @@ npm run dev --prefix frontend
 
 Biome 검사 범위와 예외는 [frontend/biome.json](../frontend/biome.json)에서 관리한다. 테스트는 `frontend/tests/`에 작성하며, 변경을 감시하려면 `npm run test:watch --prefix frontend`를 실행한다.
 
+## 기술 스택
+
+### 현재 사용 중
+
+| 영역 | 기술 | 적용 범위 |
+| --- | --- | --- |
+| 프런트엔드 | React 19, TypeScript, Vite, Tailwind CSS v4, Node.js 24, npm | 데스크톱 웹 화면과 로컬 개발·빌드 |
+| 백엔드 | Python 3.12 이상, uv, FastAPI, Uvicorn, Pydantic Settings | 고정 시나리오의 세션 생성·조회, 장면 진행, 선택 제출 API |
+| 인증 | PyJWT, HS256 | 고정 키의 JWT 교환과 게임 API의 Bearer 인증 |
+| DB | PostgreSQL 17, psycopg 3, SQLAlchemy 2, Alembic, SQLite | Compose는 PostgreSQL, 단독 로컬 실행은 기본적으로 SQLite에 세션 저장 |
+| 개발 도구 | Docker Compose, Make, Biome, Ruff, Vitest, pytest | 로컬 실행, 린트·포맷, 테스트 도구. 일부 기존 백엔드 테스트는 삭제된 기능을 참조함 |
+
+### 채택 및 구현 예정
+
+| 영역 | 기술 | 적용 범위 |
+| --- | --- | --- |
+| 에이전트 실행 | LangGraph `StateGraph` | Director·Screenwriter·Actor·Analysis 실행, 플레이어 선택 대기와 진행 재개 |
+| 모델 연동 | LangChain | 모델 호출, 프롬프트 구성, 구조화된 출력, 기억용 임베딩 인터페이스에 사용 |
+| 캐릭터 기억 검색 | PostgreSQL + pgvector | 세션과 캐릭터로 조회 범위를 제한하고, 관련 장기 기억을 찾아 다음 발화에 제공 |
+| 시나리오와 저장 | PostgreSQL, JSONB, Alembic | 시나리오 버전과 이벤트, 대사·선택지 단계, 캐릭터 상태와 기억, 수동 스냅샷 저장 |
+| 개발용 호출 모니터 | SSE(Server-Sent Events), FastAPI, React | 선택한 세션의 에이전트 호출 시작·완료·실패를 개발용 패널에 실시간 전달 |
+| 팀 테스트 배포 | GitHub Actions, AWS EC2·ECR·SSM, Nginx | CI 검사, 이미지 빌드·배포, 팀 테스트 환경 운영. [배포 계획](deploy.md) |
+
+#### 모델 연동
+
+애플리케이션의 모델 호출은 [LangChain의 모델 인터페이스](https://docs.langchain.com/oss/python/langchain/models)를 통해 구현한다. OpenAI 모델을 사용할 경우 [`langchain-openai` 연동](https://docs.langchain.com/oss/python/integrations/chat/openai)을 사용한다. 모델 공급자와 대화·임베딩 모델은 구현 시 확정한다. 현재 매니페스트에 남은 직접 `openai` 의존성은 LangChain 연동을 적용할 때 정리한다.
+
+#### SSE와 인증
+
+개발용 호출 모니터의 서버 스트림은 [SSE](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events/Using_server-sent_events) 형식(`text/event-stream`)을 사용한다. 프런트엔드는 `fetch` 요청에 기존 `Authorization: Bearer <token>` 헤더를 붙이고 [응답 스트림](https://developer.mozilla.org/en-US/docs/Web/API/Fetch_API/Using_Fetch#streaming_the_response_body)에서 이벤트를 읽는다. 모니터 UI와 스트림 경로는 개발 환경에서만 활성화한다.
+
 ## 저장소 구조
 
 | 경로 | 용도 |
