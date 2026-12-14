@@ -51,10 +51,6 @@ Biome 검사 범위와 예외는 [frontend/biome.json](../frontend/biome.json)�
 | 개발용 호출 모니터 API | FastAPI, SSE | 세션 소유자에게 에이전트 호출 상태 전달 |
 | 개발 도구 | Docker Compose, Make, Biome, Ruff, Vitest, pytest | 로컬 실행, 린트·포맷, 테스트 도구. 일부 기존 백엔드 테스트는 삭제된 기능을 참조함 |
 
-### 프런트엔드 아이콘
-
-프런트엔드 메뉴 아이콘은 `lucide-react`의 아이콘 컴포넌트를 사용한다. 공용 메뉴 버튼은 [StartMenuButton.tsx](../frontend/src/features/start-screen/StartMenuButton.tsx)에서 아이콘과 버튼 스타일을 함께 관리한다.
-
 ### 채택 및 구현 예정
 
 | 영역 | 기술 | 적용 범위 |

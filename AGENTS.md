@@ -2,7 +2,7 @@
 
 ## 작업 시작 전
 
-작업을 시작하기 전에 저장소 루트에서 `git pull --ff-only`를 실행한다.
+작업을 시작하기 전에 저장소 루트에서 `git pull --ff-only origin main`를 실행한다.
 
 ## 보호 브랜치와 PR
 
