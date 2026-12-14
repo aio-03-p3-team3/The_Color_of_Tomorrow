@@ -14,11 +14,11 @@
 
 현재 프런트엔드는 React, TypeScript, Vite 기반의 기본 화면 골격입니다. 미연시 화면과 상호작용은 아직 구현 중입니다.
 
-API·게임 도메인 구현과 마이그레이션은 삭제됐지만, 백엔드 관련 잔여물이 남아 있습니다. `backend/app/settings.py`, 삭제된 모듈을 가져오는 백엔드 테스트, `backend/`의 패키지·Docker 설정이 있습니다. 루트에도 API·DB를 실행하는 Compose 설정, 백엔드용 Makefile 명령, DB·API 환경변수 예시, DB 초기화 스크립트, Vite의 `/api` 프록시가 남아 있습니다. Compose는 삭제된 `app.main`과 마이그레이션을 참조하므로 백엔드 개발 환경은 현재 동작하지 않습니다. `docs/DEVELOPMENT.md`와 `docs/deploy.md`도 기존 백엔드·DB 구성을 설명합니다.
+API·게임 도메인 구현과 마이그레이션을 삭제한 뒤 기존 백엔드 테스트와 Compose 설정이 남아 있습니다. Compose에는 현재 없는 API 진입점과 마이그레이션이 필요합니다. 프런트엔드 화면 실행과 검사 명령은 [개발 가이드](docs/DEVELOPMENT.md)를 참고하세요.
 
 ## 주요 문서
 
 | 경로 | 내용 |
 |---|---|
-| `docs/DEVELOPMENT.md` | 기존 개발 환경 문서. 백엔드 삭제 전 구성이 포함되어 현재 상태와 맞지 않는 부분이 있습니다. |
+| `docs/DEVELOPMENT.md` | 로컬 프런트엔드 실행, 검사, 빌드 안내 |
 | `docs/deploy.md` | 기존 배포 계획 문서. 현재 실행 구성과 맞지 않을 수 있습니다. |
