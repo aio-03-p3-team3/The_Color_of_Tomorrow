@@ -16,6 +16,9 @@ class Error(Enum):
 
     AUTH_REQUIRED = HTTPStatus.UNAUTHORIZED, "Bearer 토큰이 필요합니다."
     INVALID_API_KEY = HTTPStatus.UNAUTHORIZED, "고정 키가 올바르지 않습니다."
+    INVALID_CREDENTIALS = HTTPStatus.UNAUTHORIZED, "이메일 또는 비밀번호가 올바르지 않습니다."
+    EMAIL_ALREADY_REGISTERED = HTTPStatus.CONFLICT, "이미 가입된 이메일입니다."
+    SERVICE_UNAVAILABLE = HTTPStatus.SERVICE_UNAVAILABLE, "서비스를 사용할 수 없습니다."
     INVALID_TOKEN = HTTPStatus.UNAUTHORIZED, "유효하지 않은 토큰입니다."
     TOKEN_EXPIRED = HTTPStatus.UNAUTHORIZED, "토큰이 만료되었습니다."
     VALIDATION_ERROR = HTTPStatus.UNPROCESSABLE_ENTITY, "요청 형식 또는 값이 올바르지 않습니다."
@@ -91,6 +94,6 @@ def register_error_handlers(app: FastAPI) -> None:
         request: Request, exc: RequestValidationError
     ) -> JSONResponse:
         route = request.scope.get("route")
-        if route is not None and route.name == "issue_token":
+        if route is not None and route.name in {"issue_token", "register", "login"}:
             return _error_response(Error.VALIDATION_ERROR)
         return await request_validation_exception_handler(request, exc)

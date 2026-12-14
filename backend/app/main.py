@@ -6,11 +6,12 @@ from http import HTTPStatus
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
+from fastapi import APIRouter, Depends, FastAPI, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.api.auth import require_token
+from app.api.auth import Owner, require_token
 from app.api.auth import router as auth_router
+from app.api.dependencies import Store
 from app.api.errors import Error, error_responses, register_error_handlers
 from app.database import database_url, game_engine
 from app.sessions import SavedSession, SessionStore
@@ -64,14 +65,6 @@ class SubmitChoice(AdvanceSession):
     choice_id: Annotated[str, Field(min_length=1)]
 
 
-def get_store(request: Request) -> SessionStore:
-    """Return the session store for the running application."""
-    return request.app.state.session_store
-
-
-Store = Annotated[SessionStore, Depends(get_store)]
-
-
 def _stale_revision() -> HTTPException:
     return HTTPException(
         HTTPStatus.CONFLICT,
@@ -82,8 +75,8 @@ def _stale_revision() -> HTTPException:
     )
 
 
-def _load(store: SessionStore, session_id: UUID) -> SavedSession:
-    saved = store.get(session_id)
+def _load(store: SessionStore, session_id: UUID, owner: UUID | None) -> SavedSession:
+    saved = store.get(session_id, owner)
     if saved is None:
         raise HTTPException(
             HTTPStatus.NOT_FOUND,
@@ -97,8 +90,10 @@ def _require_revision(saved: SavedSession, revision: int) -> None:
         raise _stale_revision()
 
 
-def _save(store: SessionStore, saved: SavedSession, state: GameState) -> SessionView:
-    updated = store.save(saved.id, saved.revision, state)
+def _save(
+    store: SessionStore, saved: SavedSession, state: GameState, owner: UUID | None
+) -> SessionView:
+    updated = store.save(saved.id, saved.revision, state, owner)
     if updated is None:
         raise _stale_revision()
     return present(updated.id, updated.revision, updated.state)
@@ -111,23 +106,25 @@ def health() -> dict[str, Literal["ok"]]:
 
 
 @game_router.post("", status_code=HTTPStatus.CREATED)
-def create_session(command: CreateSession, store: Store) -> SessionView:
+def create_session(command: CreateSession, store: Store, owner: Owner) -> SessionView:
     """Start or recover a game using a stable creation request ID."""
-    saved = store.create(command.client_request_id)
+    saved = store.create(command.client_request_id, owner)
     return present(saved.id, saved.revision, saved.state)
 
 
 @game_router.get("/{session_id}")
-def read_session(session_id: UUID, store: Store) -> SessionView:
+def read_session(session_id: UUID, store: Store, owner: Owner) -> SessionView:
     """Resume at the current scene, choice, or ending."""
-    saved = _load(store, session_id)
+    saved = _load(store, session_id, owner)
     return present(saved.id, saved.revision, saved.state)
 
 
 @game_router.post("/{session_id}/advance")
-def advance_session(session_id: UUID, command: AdvanceSession, store: Store) -> SessionView:
+def advance_session(
+    session_id: UUID, command: AdvanceSession, store: Store, owner: Owner
+) -> SessionView:
     """Advance after reading the current scene."""
-    saved = _load(store, session_id)
+    saved = _load(store, session_id, owner)
     _require_revision(saved, command.revision)
     next_step = NEXT_STEP.get(saved.state.step)
     if next_step is None:
@@ -138,13 +135,15 @@ def advance_session(session_id: UUID, command: AdvanceSession, store: Store) -> 
                 "message": "현재 장면은 다음 장면으로 넘길 수 없습니다.",
             },
         )
-    return _save(store, saved, saved.state.model_copy(update={"step": next_step}))
+    return _save(store, saved, saved.state.model_copy(update={"step": next_step}), owner)
 
 
 @game_router.post("/{session_id}/choices")
-def submit_choice(session_id: UUID, command: SubmitChoice, store: Store) -> SessionView:
+def submit_choice(
+    session_id: UUID, command: SubmitChoice, store: Store, owner: Owner
+) -> SessionView:
     """Apply a choice from the current decision and return its result."""
-    saved = _load(store, session_id)
+    saved = _load(store, session_id, owner)
     _require_revision(saved, command.revision)
     if saved.state.step not in (Step.INVITATION, Step.CONFESSION):
         raise HTTPException(
@@ -160,7 +159,7 @@ def submit_choice(session_id: UUID, command: SubmitChoice, store: Store) -> Sess
             HTTPStatus.UNPROCESSABLE_ENTITY,
             detail={"code": "INVALID_CHOICE", "message": "현재 장면의 선택지가 아닙니다."},
         )
-    return _save(store, saved, next_state)
+    return _save(store, saved, next_state, owner)
 
 
 app.include_router(game_router)

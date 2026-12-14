@@ -81,11 +81,19 @@ game_sessions = sa.Table(
     "visual_novel_sessions",
     metadata,
     sa.Column("id", sa.Uuid, primary_key=True),
-    sa.Column("client_request_id", sa.Uuid, nullable=False, unique=True),
+    sa.Column("client_request_id", sa.Uuid, nullable=False),
     sa.Column("revision", sa.Integer, nullable=False),
     sa.Column("state", sa.JSON, nullable=False),
     sa.Column("account_id", sa.Uuid, sa.ForeignKey("accounts.id", name="fk_sessions_account")),
     sa.Column(
         "scenario_id", sa.Uuid, sa.ForeignKey("scenario_metadata.id", name="fk_sessions_scenario")
     ),
+    sa.UniqueConstraint("account_id", "client_request_id", name="uq_sessions_account_request"),
+)
+sa.Index(
+    "uq_sessions_demo_request",
+    game_sessions.c.client_request_id,
+    unique=True,
+    postgresql_where=game_sessions.c.account_id.is_(None),
+    sqlite_where=game_sessions.c.account_id.is_(None),
 )
