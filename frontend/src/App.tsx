@@ -1,9 +1,5 @@
-export function App() {
-  const title = 'The Color of Tomorrow';
+import { StartScreen } from './features/start-screen/StartScreen.tsx';
 
-  return (
-    <main>
-      <h1>{title}</h1>
-    </main>
-  );
+export function App() {
+  return <StartScreen />;
 }
