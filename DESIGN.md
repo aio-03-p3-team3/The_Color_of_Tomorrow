@@ -140,47 +140,11 @@ shadcn/ui는 접근 가능한 입력·버튼·모달의 기반으로 사용한�
 
   /* 대화 화면 전용 레이아웃 토큰: 컴포넌트 className에서 임의 숫자를 반복하지 않는다. */
   --spacing-stage: min(100%, calc(100dvh * 16 / 9));
-  --spacing-stage-gutter-x: 2.0833cqw;
-  --spacing-stage-bottom: 1.6667cqw;
-  --spacing-dialogue: 14.5833cqw;
-  --spacing-dialogue-compact: 152px;
-  --spacing-dialogue-copy-x: 13.3333cqw;
-  --spacing-dialogue-copy-top: 3.125cqw;
-  --spacing-dialogue-copy-bottom: 2.0833cqw;
-  --spacing-dialogue-copy-x-compact: 8%;
-  --spacing-dialogue-copy-top-compact: 32px;
-  --spacing-dialogue-copy-bottom-compact: 46px;
-  --spacing-dialogue-paper-tile: 53.33cqw;
-  --spacing-watermark: 12.5cqw;
-  --spacing-watermark-compact: min(180px, 36%);
-  --spacing-watermark-cap: 95%;
-  --spacing-frame-inner: 0.35cqw;
-  --spacing-cloud-left: 1.04cqw;
-  --spacing-cloud-bottom: 0.73cqw;
-  --spacing-plum-width: 11.46cqw;
-  --spacing-plum-right: 0.625cqw;
-  --spacing-plum-bottom: 0.42cqw;
-  --spacing-nameplate-left: 2.9167cqw;
-  --spacing-nameplate-overlap: 2.6042cqw;
-  --spacing-nameplate-width: 20.8333cqw;
-  --spacing-nameplate-width-compact: max(160px, 20.8333cqw);
-  --spacing-nameplate-height: 4.1667cqw;
-  --spacing-nameplate-height-compact: 44px;
-  --spacing-nameplate-padding: 2.5cqw;
-  --spacing-nameplate-compact-overlap: 25px;
-  --spacing-flower-left: 0.625cqw;
-  --spacing-flower-top: 0.4167cqw;
-  --spacing-flower-width: 3.65cqw;
-  --spacing-next-right: 14.375cqw;
-  --spacing-next-bottom: 0.8333cqw;
-  --spacing-next-icon: 1.67cqw;
-  --text-dialogue: clamp(20px, 1.98cqw, 44px);
-  --text-dialogue--line-height: 1.58;
-  --text-nameplate: clamp(18px, 1.77cqw, 40px);
-  --text-nameplate--line-height: 1.3;
+  --spacing-dialogue-paper-tile: 64rem;
   --tracking-dialogue: -0.015em;
   --radius-panel: 2px;
   --shadow-panel: 0 4px 16px rgb(38 37 34 / 14%);
+  --container-game-medium: 90rem;
   --container-game-compact: 60rem;
 }
 ```
@@ -190,9 +154,10 @@ shadcn/ui는 접근 가능한 입력·버튼·모달의 기반으로 사용한�
 ### 3.3 구현 값과 토큰
 
 - 컴포넌트 `className`에는 색상 코드, 임의의 픽셀·비율·투명도·레이어 값을 직접 반복해서 쓰지 않는다. 기존 shadcn 의미 토큰, Tailwind 기본 유틸리티, 또는 `@theme inline`의 게임 전용 토큰을 우선 사용한다.
-- 반복되거나 디자인 기준을 나타내는 값은 의미 있는 이름으로 한 번 정의하고 `bg-hanji`, `px-dialogue-copy-x`, `@max-game-compact/stage:`처럼 사용한다. 공통 scale에 없는 값도 필요하면 먼저 토큰으로 등록한다.
+- 반복되거나 디자인 기준을 나타내는 값은 의미 있는 이름으로 한 번 정의하고 `bg-hanji`, `shadow-panel`, `@max-game-compact/stage:`처럼 사용한다. 공통 scale에 없는 값도 필요하면 먼저 토큰으로 등록한다.
 - `break-keep`, `wrap-anywhere`, `size-11`처럼 목적에 맞는 표준 Tailwind 유틸리티가 있으면 임의 속성값보다 이를 사용한다.
 - 아트보드 좌표, 색상표, 폰트 크기표에 정의한 숫자는 디자인 기준값으로 유지한다. 컴포넌트에서 사용할 때는 대응하는 토큰에 연결한다.
+- 16:9 스테이지 안의 일반 여백과 장식 크기는 Tailwind spacing scale을 사용하고, 연속적인 비례 축소가 꼭 필요한 요소에만 `cqw`를 쓴다. 모든 아트보드 좌표를 `cqw`로 바꾸지 않는다.
 - 에셋 경로, 대사, 접근성 라벨처럼 디자인 토큰이 될 수 없는 콘텐츠 문자열은 컴포넌트에서 참조할 수 있다. 단 한 번 쓰이는 예외 값은 별도 토큰을 무조건 만들지 말고, 의미와 재사용 가능성을 먼저 판단한다.
 
 ### 3.4 글꼴
@@ -437,45 +402,45 @@ export function DialogueBox({
 }: DialogueBoxProps) {
   return (
     <section
-      className="absolute inset-x-stage-gutter-x bottom-stage-bottom z-30 isolate min-h-dialogue rounded-panel bg-hanji text-ink shadow-panel @max-game-compact/stage:min-h-dialogue-compact"
+      className="absolute inset-x-10 bottom-8 z-30 isolate min-h-72 rounded-panel bg-hanji text-ink shadow-panel @max-game-medium/stage:min-h-56 @max-game-compact/stage:min-h-40"
       aria-label="대화"
     >
       <div
-        className="pointer-events-none absolute inset-0 z-0 select-none rounded-panel bg-[url('/assets/ui/textures/hanji.webp')] bg-repeat [background-size:var(--spacing-dialogue-paper-tile)] opacity-[var(--opacity-paper-texture)] mix-blend-multiply"
+        className="pointer-events-none absolute inset-0 z-0 select-none rounded-panel bg-[url('/assets/ui/textures/hanji.webp')] bg-repeat bg-size-(--spacing-dialogue-paper-tile) opacity-[var(--opacity-paper-texture)] mix-blend-multiply"
         aria-hidden="true"
       />
       <img
-        className="pointer-events-none absolute left-1/2 top-1/2 z-10 size-watermark -translate-x-1/2 -translate-y-1/2 select-none object-contain opacity-[var(--opacity-watermark)] @max-game-compact/stage:h-auto @max-game-compact/stage:max-h-watermark-cap @max-game-compact/stage:w-watermark-compact"
+        className="pointer-events-none absolute left-1/2 top-1/2 z-10 size-60 -translate-x-1/2 -translate-y-1/2 select-none object-contain opacity-[var(--opacity-watermark)] @max-game-medium/stage:size-48 @max-game-compact/stage:size-44"
         src={UI + "/ornaments/royal-dragon.svg"}
         alt=""
         aria-hidden="true"
       />
       <div
-        className="pointer-events-none absolute inset-0 z-20 select-none border border-ornament before:absolute before:inset-frame-inner before:border before:border-ornament before:opacity-80 before:content-['']"
+        className="pointer-events-none absolute inset-0 z-20 select-none border border-ornament before:absolute before:inset-1.5 before:border before:border-ornament before:opacity-80 before:content-['']"
         aria-hidden="true"
       />
       {/* 실제 구현에서는 lattice-corner.svg 4개를 각 모서리에 배치한다. */}
-      <img className="pointer-events-none absolute bottom-cloud-bottom left-cloud-left z-20 w-plum-width select-none opacity-[var(--opacity-cloud)] @max-game-compact/stage:opacity-[var(--opacity-ornament-compact)]"
+      <img className="pointer-events-none absolute bottom-4 left-5 z-20 w-56 select-none opacity-[var(--opacity-cloud)] @max-game-medium/stage:bottom-3 @max-game-medium/stage:left-3 @max-game-medium/stage:w-40 @max-game-compact/stage:bottom-2 @max-game-compact/stage:w-32 @max-game-compact/stage:opacity-[var(--opacity-ornament-compact)]"
         src={UI + "/ornaments/cloud-left.svg"}
         alt="" aria-hidden="true" />
-      <img className="pointer-events-none absolute right-plum-right bottom-plum-bottom z-20 w-plum-width select-none opacity-[var(--opacity-plum)] @max-game-compact/stage:opacity-[var(--opacity-ornament-compact)]"
+      <img className="pointer-events-none absolute right-3 bottom-2 z-20 w-56 select-none opacity-[var(--opacity-plum)] @max-game-medium/stage:right-2 @max-game-medium/stage:w-40 @max-game-compact/stage:w-32 @max-game-compact/stage:opacity-[var(--opacity-ornament-compact)]"
         src={UI + "/ornaments/plum-branch.png"}
         alt="" aria-hidden="true" />
 
       {speaker && (
-        <div className="absolute -top-nameplate-overlap left-nameplate-left z-40 grid min-h-nameplate-height w-nameplate-width place-items-center px-nameplate-padding font-serif text-nameplate font-bold text-hanji @max-game-compact/stage:-top-nameplate-compact-overlap @max-game-compact/stage:min-h-nameplate-height-compact @max-game-compact/stage:w-nameplate-width-compact">
+        <div className="absolute -top-12 left-14 z-40 grid min-h-20 w-100 place-items-center px-12 font-serif text-3xl font-bold text-hanji @max-game-medium/stage:-top-9 @max-game-medium/stage:left-10 @max-game-medium/stage:min-h-14 @max-game-medium/stage:w-72 @max-game-medium/stage:px-8 @max-game-medium/stage:text-2xl @max-game-compact/stage:-top-6 @max-game-compact/stage:left-8 @max-game-compact/stage:min-h-11 @max-game-compact/stage:w-48 @max-game-compact/stage:px-6 @max-game-compact/stage:text-lg">
           <img className="pointer-events-none absolute inset-0 z-0 size-full select-none object-fill"
             src={UI + "/brushes/nameplate.png"}
             alt="" aria-hidden="true" />
-          <img className="pointer-events-none absolute -left-flower-left -top-flower-top z-10 w-flower-width select-none"
+          <img className="pointer-events-none absolute -left-3 -top-2 z-10 w-18 select-none @max-game-medium/stage:-left-2 @max-game-medium/stage:-top-1 @max-game-medium/stage:w-12 @max-game-compact/stage:w-10"
             src={UI + "/ornaments/plum-flower.png"}
             alt="" aria-hidden="true" />
           <span className="relative z-20">{speaker}</span>
         </div>
       )}
 
-      <div className="relative z-20 px-dialogue-copy-x pt-dialogue-copy-top pb-dialogue-copy-bottom @max-game-compact/stage:px-dialogue-copy-x-compact @max-game-compact/stage:pt-dialogue-copy-top-compact @max-game-compact/stage:pb-dialogue-copy-bottom-compact">
-        <p className="relative z-30 m-0 font-serif text-dialogue font-normal tracking-dialogue whitespace-pre-wrap break-keep wrap-anywhere">
+      <div className="relative z-20 px-64 pt-15 pb-10 @max-game-medium/stage:px-40 @max-game-medium/stage:pt-10 @max-game-medium/stage:pb-8 @max-game-compact/stage:px-8 @max-game-compact/stage:pt-8 @max-game-compact/stage:pb-12">
+        <p className="relative z-30 m-0 font-serif text-4xl leading-14 font-normal tracking-dialogue whitespace-pre-wrap break-keep wrap-anywhere @max-game-medium/stage:text-3xl @max-game-medium/stage:leading-12 @max-game-compact/stage:text-xl @max-game-compact/stage:leading-9">
           {text}
         </p>
       </div>
@@ -483,11 +448,11 @@ export function DialogueBox({
       <Button
         type="button"
         variant="ghost"
-        className="absolute right-next-right bottom-next-bottom z-30 flex size-11 items-center justify-center text-accent @max-game-compact/stage:right-3 @max-game-compact/stage:bottom-1"
+        className="absolute right-69 bottom-4 z-30 flex size-11 items-center justify-center text-accent @max-game-medium/stage:right-48 @max-game-medium/stage:bottom-3 @max-game-compact/stage:right-3 @max-game-compact/stage:bottom-1"
         onClick={onAdvance}
         aria-label={ready ? "다음 대사" : "대사 전체 표시"}
       >
-        <ChevronDown className="size-next-icon @max-game-compact/stage:size-5" aria-hidden="true" />
+        <ChevronDown className="size-8 @max-game-medium/stage:size-7 @max-game-compact/stage:size-5" aria-hidden="true" />
       </Button>
     </section>
   )
@@ -512,7 +477,7 @@ export function GameStage({ children }: { children: ReactNode }) {
 
 - PC 기본: 1920×1080 레이아웃. 1280×720 및 1366×768에서 일관된 축소.
 - 데스크톱의 비율이 16:9가 아니면 장면 밖을 먹색 여백으로 처리한다. 캐릭터와 배경을 강제로 늘리지 않는다.
-- 960px 이하 장면: 대사 글자 최소 20px, 장식 축소, 버튼 히트 영역 최소 44×44 CSS px. 위 Tailwind 반응형 클래스의 작은 화면 규칙을 적용한다.
+- 1440px 이하 스테이지는 `game-medium`, 960px 이하는 `game-compact` 컨테이너 변형으로 대화창과 장식을 단계적으로 줄인다. 960px 이하 대사는 최소 20px, 조작 영역은 최소 44×44 CSS px로 둔다.
 - 세로형 모바일을 지원할 경우 게임 스테이지를 세로 viewport에 맞게 재구성한다. 상단 메뉴를 한글 라벨이 있는 메뉴 버튼으로 묶고, 하단 대화창은 화면 높이에 맞춰 늘린다. safe-area를 반영한다.
 - 좁은 가로 화면에서 대사가 넘치면 페이지 분할 또는 본문 영역 확장을 적용한다. 다음 버튼 영역은 본문과 겹치지 않도록 별도 행으로 재배치할 수 있다.
 - 모달은 아트보드 확대·축소를 상속하지 않도록 portal로 렌더링하고 실제 viewport 기준으로 `max-height`와 스크롤을 설정한다.
