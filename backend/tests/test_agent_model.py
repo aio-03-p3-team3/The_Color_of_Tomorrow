@@ -19,9 +19,9 @@ from app.agents.model import (
     request_proposal,
 )
 from app.agents.schemas import (
-    ActorProposal,
     AnalysisProposal,
     DialogueBlockProposal,
+    EmotionProposal,
     SceneDraftProposal,
     ScenePlanInput,
     ScenePlanProposal,
@@ -155,10 +155,11 @@ def test_fake_model_uses_the_same_validation(scene_context: ScenePlanInput) -> N
             "choices",
         ),
         (
-            ActorProposal,
+            EmotionProposal,
             {
-                "dialogue": "좋아.",
-                "emotion_proposal": {"kind": "happy", "intensity": 0, "trigger_event_id": uuid4()},
+                "kind": "happy",
+                "intensity": 0,
+                "trigger_event_id": uuid4(),
             },
             "Only a neutral emotion has zero intensity",
         ),

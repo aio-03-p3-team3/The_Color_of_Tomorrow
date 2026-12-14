@@ -4,7 +4,14 @@ from datetime import date
 from typing import Annotated, Literal, Self
 from uuid import UUID
 
-from pydantic import Field, StringConstraints, model_validator
+from pydantic import (
+    Field,
+    StringConstraints,
+    ValidationError,
+    ValidatorFunctionWrapHandler,
+    field_validator,
+    model_validator,
+)
 
 from app.scenario_content import AssetCatalog, ContentModel, Name, Option
 
@@ -135,6 +142,7 @@ class ActorInput(ContentModel):
     hidden_affection: float
     recent_events: list[KnownEvent]
     memories: list[KnownEvent]
+    allowed_expressions: list[Name] = Field(default_factory=list)
 
 
 class ActorProposal(ContentModel):
@@ -146,6 +154,17 @@ class ActorProposal(ContentModel):
     next_speaker: Name | None = None
     end_block: Annotated[bool, Field(strict=True)] = False
     emotion_proposal: EmotionProposal | None = None
+
+    @field_validator("emotion_proposal", "next_speaker", mode="wrap")
+    @classmethod
+    def discard_invalid_suggestion(
+        cls, value: object, handler: ValidatorFunctionWrapHandler
+    ) -> EmotionProposal | str | None:
+        """Keep a valid line when its optional emotion or routing suggestion is malformed."""
+        try:
+            return handler(value)
+        except ValidationError:
+            return None
 
 
 class AnalysisInput(ContentModel):

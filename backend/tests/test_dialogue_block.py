@@ -1,0 +1,284 @@
+"""Drive the dialogue StateGraph with a scripted Director and Actors."""
+
+# ruff: noqa: S101
+
+from collections import deque
+from uuid import uuid4
+
+import pytest
+from pydantic import BaseModel
+
+from app.agents.dialogue_block import (
+    DialogueBlock,
+    DialogueBlockPolicy,
+    DialogueBlockState,
+    DialogueCharacter,
+)
+from app.agents.schemas import (
+    ActorInput,
+    DialogueBlockInput,
+    DialogueBlockProposal,
+    Emotion,
+    KnownEvent,
+)
+
+
+class ScriptedModel:
+    """Return a plan or an Actor response and record each input."""
+
+    def __init__(self, plan: dict[str, object], *replies: object) -> None:
+        """Make model calls inspectable while keeping the graph behavior real."""
+        self.plan = plan
+        self.replies = deque(replies)
+        self.calls: list[BaseModel] = []
+
+    def propose(self, _instructions: str, context: BaseModel, schema: type[BaseModel]) -> object:
+        """Return the next pre-scripted proposal."""
+        self.calls.append(context)
+        return self.plan if schema is DialogueBlockProposal else self.replies.popleft()
+
+    @property
+    def actors(self) -> list[ActorInput]:
+        """Expose the inputs actually received by each Actor call."""
+        return [call for call in self.calls if isinstance(call, ActorInput)]
+
+
+@pytest.fixture
+def state() -> DialogueBlockState:
+    """Create a scene with two active cast members and an absent third character."""
+    return DialogueBlockState(
+        request=DialogueBlockInput(
+            scene_id="cafe",
+            objective="다음 만남을 정한다.",
+            character_ids=["heroine_a", "heroine_b", "heroine_c"],
+            remaining_turns=8,
+            recent_events=[],
+        ),
+        characters={
+            character_id: DialogueCharacter(
+                persona=f"{character_id}의 페르소나",
+                emotion=Emotion(kind="neutral", intensity=0),
+                hidden_affection=0,
+                present=character_id != "heroine_c",
+                expressions={"smile"},
+                memories=[KnownEvent(event_id=uuid4(), known_fact=f"{character_id}의 기억")],
+            )
+            for character_id in ("heroine_a", "heroine_b", "heroine_c")
+        },
+    )
+
+
+@pytest.fixture
+def plan() -> dict[str, object]:
+    """Start with A even though B has first priority as a fallback."""
+    return {
+        "objective": "약속을 잡는다.",
+        "guidance": "최대한 차분하게",
+        "participants": ["heroine_b", "heroine_a"],
+        "first_speaker": "heroine_a",
+        "max_turns": 3,
+    }
+
+
+def test_resume_each_turn_with_one_director_and_scoped_visible_history(
+    state: DialogueBlockState, plan: dict[str, object]
+) -> None:
+    """Resume the same plan across separate graph instances and confirm A, B, then A."""
+    model = ScriptedModel(
+        plan,
+        {"dialogue": "토요일에 만날까?", "next_speaker": "heroine_b", "expression": "smile"},
+        {"dialogue": "토요일 좋아.", "next_speaker": "heroine_a"},
+        {"dialogue": "그때 보자."},
+    )
+    first = DialogueBlock(model).advance(state)
+    assert first.turn is not None
+    assert first.turn.line.speaker_id == "heroine_a"
+    assert first.turn.observer_ids == ["heroine_a", "heroine_b"]
+    assert first.turn.line.expression == "smile"
+    assert [type(call) for call in model.calls] == [DialogueBlockInput, ActorInput]
+    assert state.turns == []
+
+    saved = DialogueBlockState.model_validate_json(first.state.model_dump_json())
+    runtime = DialogueBlock(model)
+    second = runtime.advance(saved)
+    third = runtime.advance(second.state)
+    finished = runtime.advance(third.state)
+
+    assert second.turn is not None
+    assert third.turn is not None
+    assert [turn.line.speaker_id for turn in third.state.turns] == [
+        "heroine_a",
+        "heroine_b",
+        "heroine_a",
+    ]
+    assert sum(isinstance(call, DialogueBlockInput) for call in model.calls) == 1
+    assert model.actors[1].persona == state.characters["heroine_b"].persona
+    assert model.actors[1].recent_events[-1].event_id == first.turn.event_id
+    assert model.actors[1].recent_events[-1].known_fact == "heroine_a: 토요일에 만날까?"
+    assert model.actors[1].memories == state.characters["heroine_b"].memories
+    assert all(call.character_id != "heroine_c" for call in model.actors)
+    assert third.state.end_reason == "block_limit"
+    assert finished.turn is None
+    assert finished.state == third.state
+
+
+@pytest.mark.parametrize("bad_speaker", ["heroine_c", "heroine_a", "unknown", "Heroine C", None])
+def test_invalid_next_speaker_falls_back_in_participant_order(
+    state: DialogueBlockState, plan: dict[str, object], bad_speaker: str | None
+) -> None:
+    """Wrong or unavailable speakers and immediate repeats use the first eligible participant."""
+    plan["participants"] = ["heroine_c", "heroine_b", "heroine_a"]
+    model = ScriptedModel(
+        plan, {"dialogue": "안녕.", "next_speaker": bad_speaker}, {"dialogue": "어서 와."}
+    )
+    runtime = DialogueBlock(model)
+    first = runtime.advance(state)
+    second = runtime.advance(first.state)
+    assert second.turn is not None
+    assert second.turn.line.speaker_id == "heroine_b"
+
+
+def test_unavailable_first_speaker_stops_before_actor_call(
+    state: DialogueBlockState, plan: dict[str, object]
+) -> None:
+    """Return control to the enclosing graph when the assigned opener cannot speak."""
+    state.characters["heroine_a"].can_speak = False
+    model = ScriptedModel(plan)
+    result = DialogueBlock(model).advance(state)
+    assert result.turn is None
+    assert result.state.end_reason == "first_speaker_unavailable"
+    assert len(model.calls) == 1
+
+
+def test_solo_block_stops_when_no_next_speaker_is_eligible(
+    state: DialogueBlockState, plan: dict[str, object]
+) -> None:
+    """The consecutive limit applies even when only one Actor is available."""
+    plan["participants"] = ["heroine_a"]
+    model = ScriptedModel(plan, {"dialogue": "혼자 기다린다.", "next_speaker": "heroine_a"})
+    runtime = DialogueBlock(model)
+    first = runtime.advance(state)
+    result = runtime.advance(first.state)
+    assert result.turn is None
+    assert result.state.end_reason == "no_eligible_speaker"
+    assert len(model.actors) == 1
+
+
+def test_director_plan_cannot_add_characters_outside_the_scene(
+    state: DialogueBlockState, plan: dict[str, object]
+) -> None:
+    """Fail the plan before routing a Director-invented cast member."""
+    plan["participants"] = ["heroine_a", "unknown"]
+    model = ScriptedModel(plan)
+    result = DialogueBlock(model).advance(state)
+    assert result.state.end_reason == "invalid_plan"
+    assert model.actors == []
+
+
+def test_forced_stop_takes_priority_over_the_next_speaker(
+    state: DialogueBlockState, plan: dict[str, object]
+) -> None:
+    """A scene decision point ends the block before its next Actor call."""
+    model = ScriptedModel(plan, {"dialogue": "갈까?", "next_speaker": "heroine_b"})
+    runtime = DialogueBlock(model)
+    first = runtime.advance(state)
+    stopped = runtime.advance(first.state, stop="decision_point")
+    assert stopped.state.end_reason == "decision_point"
+    assert stopped.turn is None
+    assert stopped.state.turns == first.state.turns
+    assert len(model.actors) == 1
+
+
+@pytest.mark.parametrize("scene_limit", [None, 10])
+def test_scene_budget_caps_the_block_and_preserves_closing_turns(
+    state: DialogueBlockState, plan: dict[str, object], scene_limit: int | None
+) -> None:
+    """End on the last usable turn, including when the scene reaches its 80% mark."""
+    state.scene_turn_limit = scene_limit
+    state.request.remaining_turns = 1 if scene_limit is None else 3
+    plan["max_turns"] = 6
+    model = ScriptedModel(plan, {"dialogue": "끝나기 전에 약속을 잡자.", "end_block": True})
+    result = DialogueBlock(model).advance(state)
+    assert result.turn is not None
+    assert result.state.plan is not None
+    assert result.state.plan.max_turns == 1
+    assert result.state.end_reason == "scene_limit"
+    request = model.calls[0]
+    assert isinstance(request, DialogueBlockInput)
+    assert request.remaining_turns == 1
+
+
+def test_actor_can_end_early_after_a_confirmed_line(
+    state: DialogueBlockState, plan: dict[str, object]
+) -> None:
+    """An accepted end proposal includes its final visible line."""
+    model = ScriptedModel(plan, {"dialogue": "그럼 토요일에 봐.", "end_block": True})
+    result = DialogueBlock(model).advance(state)
+    assert result.turn is not None
+    assert result.state.end_reason == "actor_finished"
+
+
+@pytest.mark.parametrize("valid_trigger", [False, True])
+def test_emotion_proposal_applies_only_to_the_actor_with_an_observed_trigger(
+    state: DialogueBlockState, plan: dict[str, object], *, valid_trigger: bool
+) -> None:
+    """Reject evidence from another character while keeping the valid spoken line."""
+    event = KnownEvent(event_id=uuid4(), known_fact="플레이어가 약속을 제안했다.")
+    observer = "heroine_a" if valid_trigger else "heroine_b"
+    state.characters[observer].recent_events = [event]
+    model = ScriptedModel(
+        plan,
+        {
+            "dialogue": "좋아.",
+            "emotion_proposal": {
+                "kind": "happy",
+                "intensity": 2,
+                "trigger_event_id": event.event_id,
+            },
+        },
+    )
+    result = DialogueBlock(model).advance(state)
+    assert result.turn is not None
+    assert (result.turn.emotion_change is not None) is valid_trigger
+    assert result.state.characters["heroine_a"].emotion.kind == (
+        "happy" if valid_trigger else "neutral"
+    )
+    assert result.state.characters["heroine_b"].emotion.kind == "neutral"
+
+
+def test_malformed_optional_emotion_keeps_a_valid_actor_line(
+    state: DialogueBlockState, plan: dict[str, object]
+) -> None:
+    """Drop malformed emotion data without dropping the rest of the turn."""
+    model = ScriptedModel(
+        plan, {"dialogue": "좋아.", "emotion_proposal": {"kind": "happy", "intensity": 0}}
+    )
+    result = DialogueBlock(model).advance(state)
+    assert result.turn is not None
+    assert result.turn.emotion_change is None
+    assert result.state.characters["heroine_a"].emotion.kind == "neutral"
+
+
+def test_invalid_actor_response_retries_without_a_partial_commit(
+    state: DialogueBlockState, plan: dict[str, object]
+) -> None:
+    """Retry once using the same speaker and context, then confirm one valid line."""
+    model = ScriptedModel(
+        plan, {"dialogue": "버릴 대사", "expression": "unknown"}, {"dialogue": "유효한 대사"}
+    )
+    result = DialogueBlock(model).advance(state)
+    assert result.turn is not None
+    assert [turn.line.text for turn in result.state.turns] == ["유효한 대사"]
+    assert model.actors[0] == model.actors[1]
+
+
+def test_invalid_turn_retry_limit_can_end_without_commits(
+    state: DialogueBlockState, plan: dict[str, object]
+) -> None:
+    """Configured retry limits consume neither turns nor emotion changes on failure."""
+    model = ScriptedModel(plan, {"next_speaker": "heroine_b"})
+    result = DialogueBlock(model, DialogueBlockPolicy(invalid_turn_retries=0)).advance(state)
+    assert result.state.end_reason == "invalid_turn"
+    assert result.turn is None
+    assert result.state.turns == []
+    assert len(model.actors) == 1

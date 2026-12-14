@@ -110,6 +110,10 @@ uv run --project backend --env-file .env python -m app.scenarios path/to/scenari
 
 생성 장면은 이벤트 본문에 `mode: "generated"`와 등록된 `character_ids`를 지정하고, `steps`의 생성 위치에 `{"type": "generate_dialogue", "objective": "다음 만남을 정한다."}`를 넣는다. 고정 장면은 `mode`를 생략할 수 있다. 실행 그래프가 연결되기 전에는 생성 지점에서 API가 `503 GENERATED_DIALOGUE_UNAVAILABLE`을 반환하며 직전 커밋 위치에서 다시 조회할 수 있다.
 
+`DialogueBlock.advance(state)`는 확정 발화 한 건과 다음 호출에 사용할 `DialogueBlockState`를 반환한다. 블록 종료 시 `state.end_reason`을 확인하고, 장면의 결정 지점이나 긴급 상황은 `stop`으로 전달한다. `remaining_turns`에는 블록 시작 시점의 장면 잔여 턴을 넣고, `scene_turn_limit`을 제공하면 장면 턴의 80%에 도달한 시점에 마무리 판단을 위해 상위 그래프로 돌아간다. 기본 정책은 연속 발화 1회, 잘못된 발화 재시도 1회이며, 다음 화자 제안이 유효하지 않으면 Director가 지정한 참여자 순서에서 첫 유효 후보를 선택한다.
+
+대화 서브그래프는 `uv run --project backend pytest backend/tests/test_dialogue_block.py`로 모델 키 없이 검증할 수 있다.
+
 `make test-backend`는 SQLite API 테스트를 실행한다. 마이그레이션을 적용한 별도 PostgreSQL 테스트 DB를 `TEST_DATABASE_URL`로 지정하면 시나리오와 스냅샷 통합 테스트를 PostgreSQL에서도 실행한다.
 
 ## 계정 인증 환경변수
