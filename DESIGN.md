@@ -95,6 +95,11 @@ shadcn/ui는 접근 가능한 입력·버튼·모달의 기반으로 사용한�
   --ornament: #B5A184;
   --light-ink: #A39E96;
   --scene-backdrop: #211D19;
+  --opacity-paper-texture: 20%;
+  --opacity-watermark: 8%;
+  --opacity-cloud: 35%;
+  --opacity-plum: 85%;
+  --opacity-ornament-compact: 16%;
 
   --font-dialogue: "MaruBuri", "Noto Serif KR", serif;
   --font-interface: "Pretendard", "Noto Sans KR", sans-serif;
@@ -132,12 +137,65 @@ shadcn/ui는 접근 가능한 입력·버튼·모달의 기반으로 사용한�
   --font-sans: var(--font-interface);
   --font-serif: var(--font-dialogue);
   --font-brush: var(--font-title);
+
+  /* 대화 화면 전용 레이아웃 토큰: 컴포넌트 className에서 임의 숫자를 반복하지 않는다. */
+  --spacing-stage: min(100%, calc(100dvh * 16 / 9));
+  --spacing-stage-gutter-x: 2.0833cqw;
+  --spacing-stage-bottom: 1.6667cqw;
+  --spacing-dialogue: 14.5833cqw;
+  --spacing-dialogue-compact: 152px;
+  --spacing-dialogue-copy-x: 13.3333cqw;
+  --spacing-dialogue-copy-top: 3.125cqw;
+  --spacing-dialogue-copy-bottom: 2.0833cqw;
+  --spacing-dialogue-copy-x-compact: 8%;
+  --spacing-dialogue-copy-top-compact: 32px;
+  --spacing-dialogue-copy-bottom-compact: 46px;
+  --spacing-dialogue-paper-tile: 53.33cqw;
+  --spacing-watermark: 12.5cqw;
+  --spacing-watermark-compact: min(180px, 36%);
+  --spacing-watermark-cap: 95%;
+  --spacing-frame-inner: 0.35cqw;
+  --spacing-cloud-left: 1.04cqw;
+  --spacing-cloud-bottom: 0.73cqw;
+  --spacing-plum-width: 11.46cqw;
+  --spacing-plum-right: 0.625cqw;
+  --spacing-plum-bottom: 0.42cqw;
+  --spacing-nameplate-left: 2.9167cqw;
+  --spacing-nameplate-overlap: 2.6042cqw;
+  --spacing-nameplate-width: 20.8333cqw;
+  --spacing-nameplate-width-compact: max(160px, 20.8333cqw);
+  --spacing-nameplate-height: 4.1667cqw;
+  --spacing-nameplate-height-compact: 44px;
+  --spacing-nameplate-padding: 2.5cqw;
+  --spacing-nameplate-compact-overlap: 25px;
+  --spacing-flower-left: 0.625cqw;
+  --spacing-flower-top: 0.4167cqw;
+  --spacing-flower-width: 3.65cqw;
+  --spacing-next-right: 14.375cqw;
+  --spacing-next-bottom: 0.8333cqw;
+  --spacing-next-icon: 1.67cqw;
+  --text-dialogue: clamp(20px, 1.98cqw, 44px);
+  --text-dialogue--line-height: 1.58;
+  --text-nameplate: clamp(18px, 1.77cqw, 40px);
+  --text-nameplate--line-height: 1.3;
+  --tracking-dialogue: -0.015em;
+  --radius-panel: 2px;
+  --shadow-panel: 0 4px 16px rgb(38 37 34 / 14%);
+  --container-game-compact: 60rem;
 }
 ```
 
 기존 shadcn의 radius·sidebar·chart 등 나머지 토큰은 필요에 따라 보존한다. 이 게임은 장면의 밤낮과 UI 테마를 분리한다. 밤 장면에서도 대화창은 밝은 한지를 유지하며, 시스템 다크 모드에 따라 자동 반전하지 않는다.
 
-### 3.3 글꼴
+### 3.3 구현 값과 토큰
+
+- 컴포넌트 `className`에는 색상 코드, 임의의 픽셀·비율·투명도·레이어 값을 직접 반복해서 쓰지 않는다. 기존 shadcn 의미 토큰, Tailwind 기본 유틸리티, 또는 `@theme inline`의 게임 전용 토큰을 우선 사용한다.
+- 반복되거나 디자인 기준을 나타내는 값은 의미 있는 이름으로 한 번 정의하고 `bg-hanji`, `px-dialogue-copy-x`, `@max-game-compact/stage:`처럼 사용한다. 공통 scale에 없는 값도 필요하면 먼저 토큰으로 등록한다.
+- `break-keep`, `wrap-anywhere`, `size-11`처럼 목적에 맞는 표준 Tailwind 유틸리티가 있으면 임의 속성값보다 이를 사용한다.
+- 아트보드 좌표, 색상표, 폰트 크기표에 정의한 숫자는 디자인 기준값으로 유지한다. 컴포넌트에서 사용할 때는 대응하는 토큰에 연결한다.
+- 에셋 경로, 대사, 접근성 라벨처럼 디자인 토큰이 될 수 없는 콘텐츠 문자열은 컴포넌트에서 참조할 수 있다. 단 한 번 쓰이는 예외 값은 별도 토큰을 무조건 만들지 말고, 의미와 재사용 가능성을 먼저 판단한다.
+
+### 3.4 글꼴
 
 | 역할 | 서체 | 굵기 | 1920 기준 크기 / 줄높이 |
 | --- | --- | --- | --- |
@@ -157,7 +215,7 @@ shadcn/ui는 접근 가능한 입력·버튼·모달의 기반으로 사용한�
 - 폰트는 정식 배포본을 사용하여 WOFF2로 로컬 호스팅한다. 실제 파일명과 `@font-face`의 굵기를 맞춘다.
 - 대사의 텍스트 크기 설정(100%, 115%, 130%)을 제공한다. 글자가 넘치면 다음 대사 페이지로 나누고 잘라내지 않는다.
 
-### 3.4 여백·외곽선·그림자
+### 3.5 여백·외곽선·그림자
 
 - 기본 간격 단위: 4px. 권장 scale: 4, 8, 12, 16, 24, 32, 48, 64, 96px.
 - 외부 패널 반경: 4px 이하. 모서리 장식 자체에 부드러운 라운딩을 추가하지 않는다.
@@ -379,42 +437,45 @@ export function DialogueBox({
 }: DialogueBoxProps) {
   return (
     <section
-      className="absolute inset-x-[2.0833cqw] bottom-[1.6667cqw] z-30 isolate min-h-[14.5833cqw] rounded-[2px] bg-hanji text-ink shadow-[0_4px_16px_rgb(38_37_34_/_14%)] @max-[960px]/stage:min-h-[152px]"
+      className="absolute inset-x-stage-gutter-x bottom-stage-bottom z-30 isolate min-h-dialogue rounded-panel bg-hanji text-ink shadow-panel @max-game-compact/stage:min-h-dialogue-compact"
       aria-label="대화"
     >
       <div
-        className="pointer-events-none absolute inset-0 z-0 rounded-[inherit] bg-[url('/assets/ui/textures/hanji.webp')] bg-repeat bg-[length:53.33cqw] opacity-20 mix-blend-multiply"
+        className="pointer-events-none absolute inset-0 z-0 select-none rounded-panel bg-[url('/assets/ui/textures/hanji.webp')] bg-repeat [background-size:var(--spacing-dialogue-paper-tile)] opacity-[var(--opacity-paper-texture)] mix-blend-multiply"
         aria-hidden="true"
       />
       <img
-        className="pointer-events-none absolute left-1/2 top-1/2 z-[1] size-[12.5cqw] -translate-x-1/2 -translate-y-1/2 object-contain opacity-[0.08] @max-[960px]/stage:h-auto @max-[960px]/stage:max-h-[95%] @max-[960px]/stage:w-[min(180px,36%)]"
+        className="pointer-events-none absolute left-1/2 top-1/2 z-10 size-watermark -translate-x-1/2 -translate-y-1/2 select-none object-contain opacity-[var(--opacity-watermark)] @max-game-compact/stage:h-auto @max-game-compact/stage:max-h-watermark-cap @max-game-compact/stage:w-watermark-compact"
         src={UI + "/ornaments/royal-dragon.svg"}
         alt=""
         aria-hidden="true"
       />
       <div
-        className="pointer-events-none absolute inset-0 z-[2] border border-ornament before:absolute before:inset-[0.35cqw] before:border before:border-ornament before:opacity-80 before:content-['']"
+        className="pointer-events-none absolute inset-0 z-20 select-none border border-ornament before:absolute before:inset-frame-inner before:border before:border-ornament before:opacity-80 before:content-['']"
         aria-hidden="true"
       />
       {/* 실제 구현에서는 lattice-corner.svg 4개를 각 모서리에 배치한다. */}
-      <img className="pointer-events-none absolute bottom-[0.73cqw] left-[1.04cqw] z-[2] w-[11.46cqw] opacity-[0.35] @max-[960px]/stage:opacity-[0.16]"
+      <img className="pointer-events-none absolute bottom-cloud-bottom left-cloud-left z-20 w-plum-width select-none opacity-[var(--opacity-cloud)] @max-game-compact/stage:opacity-[var(--opacity-ornament-compact)]"
         src={UI + "/ornaments/cloud-left.svg"}
         alt="" aria-hidden="true" />
-      <img className="pointer-events-none absolute bottom-[0.42cqw] right-[0.625cqw] z-[2] w-[11.46cqw] opacity-[0.85] @max-[960px]/stage:opacity-[0.16]"
+      <img className="pointer-events-none absolute right-plum-right bottom-plum-bottom z-20 w-plum-width select-none opacity-[var(--opacity-plum)] @max-game-compact/stage:opacity-[var(--opacity-ornament-compact)]"
         src={UI + "/ornaments/plum-branch.png"}
         alt="" aria-hidden="true" />
 
       {speaker && (
-        <div className="absolute -top-[2.6042cqw] left-[2.9167cqw] z-[4] grid min-h-[4.1667cqw] w-[20.8333cqw] place-items-center bg-[url('/assets/ui/brushes/nameplate.png')] bg-center bg-no-repeat bg-[length:100%_100%] px-[2.5cqw] font-serif text-[clamp(18px,1.77cqw,40px)] leading-[1.3] font-bold text-hanji @max-[960px]/stage:-top-[25px] @max-[960px]/stage:min-h-[44px] @max-[960px]/stage:w-[max(160px,20.8333cqw)]">
-          <img className="pointer-events-none absolute -left-[0.625cqw] -top-[0.4167cqw] w-[3.65cqw]"
+        <div className="absolute -top-nameplate-overlap left-nameplate-left z-40 grid min-h-nameplate-height w-nameplate-width place-items-center px-nameplate-padding font-serif text-nameplate font-bold text-hanji @max-game-compact/stage:-top-nameplate-compact-overlap @max-game-compact/stage:min-h-nameplate-height-compact @max-game-compact/stage:w-nameplate-width-compact">
+          <img className="pointer-events-none absolute inset-0 z-0 size-full select-none object-fill"
+            src={UI + "/brushes/nameplate.png"}
+            alt="" aria-hidden="true" />
+          <img className="pointer-events-none absolute -left-flower-left -top-flower-top z-10 w-flower-width select-none"
             src={UI + "/ornaments/plum-flower.png"}
             alt="" aria-hidden="true" />
-          <span>{speaker}</span>
+          <span className="relative z-20">{speaker}</span>
         </div>
       )}
 
-      <div className="relative z-[3] px-[13.3333cqw] pt-[3.125cqw] pb-[2.0833cqw] @max-[960px]/stage:px-[8%] @max-[960px]/stage:pt-[32px] @max-[960px]/stage:pb-[46px]">
-        <p className="m-0 font-serif text-[clamp(20px,1.98cqw,44px)] leading-[1.58] font-normal tracking-[-0.015em] whitespace-pre-wrap [word-break:keep-all] [overflow-wrap:anywhere]">
+      <div className="relative z-20 px-dialogue-copy-x pt-dialogue-copy-top pb-dialogue-copy-bottom @max-game-compact/stage:px-dialogue-copy-x-compact @max-game-compact/stage:pt-dialogue-copy-top-compact @max-game-compact/stage:pb-dialogue-copy-bottom-compact">
+        <p className="relative z-30 m-0 font-serif text-dialogue font-normal tracking-dialogue whitespace-pre-wrap break-keep wrap-anywhere">
           {text}
         </p>
       </div>
@@ -422,11 +483,11 @@ export function DialogueBox({
       <Button
         type="button"
         variant="ghost"
-        className="absolute right-[14.375cqw] bottom-[0.8333cqw] z-[3] flex min-h-11 min-w-11 items-center justify-center text-accent @max-[960px]/stage:right-3 @max-[960px]/stage:bottom-1"
+        className="absolute right-next-right bottom-next-bottom z-30 flex size-11 items-center justify-center text-accent @max-game-compact/stage:right-3 @max-game-compact/stage:bottom-1"
         onClick={onAdvance}
         aria-label={ready ? "다음 대사" : "대사 전체 표시"}
       >
-        <ChevronDown className="size-[1.67cqw] min-h-5 min-w-5 @max-[960px]/stage:size-5" aria-hidden="true" />
+        <ChevronDown className="size-next-icon @max-game-compact/stage:size-5" aria-hidden="true" />
       </Button>
     </section>
   )
@@ -438,7 +499,7 @@ import type { ReactNode } from "react"
 
 export function GameStage({ children }: { children: ReactNode }) {
   return (
-    <main className="relative mx-auto aspect-video w-[min(100%,calc(100dvh*16/9))] [container-name:stage] [container-type:inline-size] isolate overflow-hidden bg-scene-backdrop">
+    <main className="relative mx-auto aspect-video w-stage @container/stage isolate overflow-hidden bg-scene-backdrop">
       {children}
     </main>
   )
