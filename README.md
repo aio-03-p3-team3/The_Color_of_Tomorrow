@@ -25,7 +25,7 @@
 | [개발 가이드](docs/DEVELOPMENT.md) | 로컬 실행, 검사·빌드, 기술 스택 및 API 사용법 |
 | [시스템 아키텍처](docs/ARCHITECTURE.md) | 시나리오 실행, 캐릭터 상태·기억, 저장·복원 구조 |
 | [게임 시스템 설계](docs/game_system.md) | 게임 규칙과 진행 시스템 |
-| [프롤로그 시나리오](docs/scenarios/prologue.md) | 현재 시나리오 흐름과 분기 |
+| [프롤로그 시나리오](docs/scenarios/prologue.md) | 데모 시나리오 흐름과 분기 |
 | [에셋 관리 가이드](docs/ASSET_MANAGEMENT.md) | 에셋 디렉터리와 등록·사용 규칙 |
 | [에셋 라이선스](docs/ASSET_LICENSES.md) | 저장소에서 사용하는 에셋의 출처와 라이선스 |
 | [배포 계획](docs/deploy.md) | 기존 배포 계획 문서 |
