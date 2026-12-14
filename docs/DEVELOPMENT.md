@@ -98,4 +98,4 @@ uv run --project backend --env-file .env uvicorn app.main:app --reload
 
 현재 인증은 고정 키를 사용하는 단일 플레이어용이다. 카페에서 정한 데이트 상대와 크리스마스 고백 대상으로 커플·거절·싱글 엔딩을 확인할 수 있다. 기존 백엔드 테스트는 삭제된 메신저·캘린더 모듈을 참조한다.
 
-게임 구조는 [게임 시스템 설계](game_system.md), EC2와 CI/CD 계획은 [배포 문서](deploy.md)를 참고한다.
+DB 개발은 [DB 스키마 기준](ARCHITECTURE.md#3-db-스키마-기준)을 따른다. 게임 구조는 [게임 시스템 설계](game_system.md), EC2와 CI/CD 계획은 [배포 문서](deploy.md)를 참고한다.

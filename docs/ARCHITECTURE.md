@@ -18,10 +18,10 @@
 | 테이블 | 필드 | 저장 기준 |
 | --- | --- | --- |
 | `game.scenario_metadata` | `id`, `name`, `version`, `title`, `start_date`, `end_date`, `status` | `id`가 기본 키다. 같은 시나리오의 버전은 `name`을 공유하고 `(name, version)`은 고유하다. `version`은 양의 정수다. 시작일과 종료일은 게임 내 `DATE`이고 `start_date ≤ end_date`여야 한다. 상태는 `draft` 또는 `published`다. |
-| `game.scenario_events` | `id`, `scenario_id`, `name`, `game_date`, `event_order`, `required_event_id`, `required_choice_id`, `content` | `id`가 기본 키다. `scenario_id`는 `scenario_metadata.id`를 참조하며, `(scenario_id, name)`은 고유하다. `content`는 이벤트의 연출과 순서 있는 진행 단계를 담는 `JSONB`다. |
+| `game.scenario_events` | `id`, `scenario_id`, `name`, `game_date`, `event_order`, `required_event_id`, `required_choice_name`, `content` | `id`가 기본 키다. `scenario_id`는 `scenario_metadata.id`를 참조하며, `(scenario_id, name)`은 고유하다. `content`는 이벤트의 연출과 순서 있는 진행 단계를 담는 `JSONB`다. |
 
 - **날짜와 순서.** `game_date`는 필수인 `DATE`, `event_order`는 같은 날짜 안에서의 필수 양의 정수다. `(scenario_id, game_date, event_order)`는 고유하다. 게시할 때 `start_date ≤ game_date ≤ end_date`인지 검증한다.
-- **실행 조건.** `required_event_id`는 앞선 `scenario_events.id`를 참조한다. `required_event_id`와 `required_choice_id`는 둘 다 비우거나 둘 다 지정한다. 비어 있으면 공통 이벤트이고, 지정하면 같은 시나리오 버전의 앞선 이벤트에서 해당 선택이 확정된 경우에만 실행한다. 게시할 때 대상 이벤트의 버전과 순서, 선택 ID를 검증한다.
+- **실행 조건.** `required_event_id`는 앞선 `scenario_events.id`를 참조한다. `required_event_id`와 `required_choice_name`은 둘 다 비우거나 둘 다 지정한다. 비어 있으면 공통 이벤트이고, 지정하면 같은 시나리오 버전의 앞선 이벤트에서 해당 선택이 확정된 경우에만 실행한다. 게시할 때 대상 이벤트의 버전과 순서, 선택 이름을 검증한다.
 
 ### 이벤트 본문 형식
 
@@ -34,7 +34,7 @@
 | `choice_request` | 선택지를 표시하고 플레이어 입력을 기다린다. 선택이 확정되면 배열의 다음 단계로 진행한다. |
 | `generate_dialogue` | `generated` 모드에서 생성 지시로 대화 블록을 실행하고 확정한 결과를 기록한다. |
 
-`steps`는 배열에 적힌 순서대로 실행한다. 각 `choice_request`에 이벤트 안에서 고유한 `name`을 두고, 선택지의 `id`는 해당 이벤트의 모든 선택지 요청에서 고유하게 사용한다. 서버는 현재 장면 실행 ID와 단계 위치를 저장해 재개 시 같은 대사나 선택지로 돌아갈 수 있게 한다. 선택 결과는 실행 기록에 남긴다.
+`steps`는 배열에 적힌 순서대로 실행한다. 각 `choice_request`에 이벤트 안에서 고유한 `name`을 두고, 선택지의 `name`은 해당 이벤트의 모든 선택지 요청에서 고유하게 사용한다. 서버는 현재 장면 실행 ID와 단계 위치를 저장해 재개 시 같은 대사나 선택지로 돌아갈 수 있게 한다. 선택 결과는 실행 기록에 남긴다.
 
 ### 등록 및 진행 예시
 
@@ -54,7 +54,7 @@
   "game_date": "2026-12-10",
   "event_order": 20,
   "required_event_id": null,
-  "required_choice_id": null,
+  "required_choice_name": null,
   "content": {
     "mode": "fixed",
     "character_ids": ["heroine_a", "heroine_b", "heroine_c"],
@@ -77,9 +77,9 @@
         "name": "pick_date",
         "prompt": "누구에게 다음 만남을 제안할까요?",
         "choices": [
-          {"id": "invite_heroine_a", "label": "A에게 제안한다"},
-          {"id": "invite_heroine_b", "label": "B에게 제안한다"},
-          {"id": "invite_heroine_c", "label": "C에게 제안한다"}
+          {"name": "invite_heroine_a", "label": "A에게 제안한다"},
+          {"name": "invite_heroine_b", "label": "B에게 제안한다"},
+          {"name": "invite_heroine_c", "label": "C에게 제안한다"}
         ]
       },
       {
@@ -129,27 +129,94 @@
 
 성공 시 처리 범위, 근거 사건 ID, 결과, 검증을 통과한 상태 변경을 함께 기록한다. 실패 시 범위는 미처리로 남긴다. 실행 시점과 중요도 기준은 미정이며, 호감도 갱신은 기존의 선택 분석 흐름을 따른다.
 
-## 3. DB 구조 예시
+## 3. DB 스키마 기준
 
-이 표의 이름과 필드는 논리 설계안이다. PostgreSQL을 기준으로 하며, 기존 세션 데이터의 진행 상태 JSON을 읽을 수 있게 유지한다.
+### 현재 구현과 신규 스키마
 
-| 저장 대상 | 키와 주요 필드 | 저장 기준 |
+현재 적용된 마이그레이션은 `visual_novel_sessions`의 `id UUID`, `client_request_id UUID UNIQUE`, `revision INTEGER`, `state JSON`이다. 기존 코드는 `state`에 `step`, `invited_character_id`, `confession_target_id`를 저장하며, 뒤의 두 값은 현재 데모에서 사용하는 문자열 캐릭터 이름이다. 기존 세이브의 읽기 형식을 유지한다.
+
+아래는 신규 기능에 적용할 스키마다. **모든 테이블의 PK는 `id UUID` 한 컬럼이며 모든 FK도 UUID**다. 신규 ID는 애플리케이션에서 UUIDv4를 발급한다. 복합 `UNIQUE`는 이름·순번·중복 적용을 제한하는 데 사용한다. `name`은 제작자용 문자열, `title`과 `label`은 표시 문구다. 기존 카탈로그의 문자열 `background_id`, `bgm_id`, `character_id`는 외부 콘텐츠 키다. DB 컬럼에서 이를 참조하는 경우 `background_name`, `bgm_name`, 캐릭터 `name`으로 표기한다. JSON의 기존 API 필드 `choice_id`는 제작자용 선택 키를 받는 호환 필드로 유지하고, 신규 저장 스키마에서는 `choice_name`으로 구분한다.
+
+| 의미 | PostgreSQL | 로컬 SQLite |
 | --- | --- | --- |
-| `visual_novel_sessions` | `id`, `client_request_id`, `revision`, `scenario_id`, `state` | 기존 테이블을 확장한다. `scenario_id`는 선택한 게시 버전의 `scenario_metadata.id`를 참조한다. 현재 장면 실행 ID, `steps` 내 위치, 게임 내 날짜는 진행 상태에 둔다. |
-| `scene_runs` | `(session_id, scene_run_id)`, `scenario_event_id`, `source`, `background_id`, `bgm_id` | `scenario_event_id`는 원본 `scenario_events.id`를 참조한다. 실제로 실행된 장면과 확정된 연출을 기록한다. |
-| `game_events` | `(session_id, event_id)`, `sequence`, `scene_run_id`, `type`, `payload` | 확정 대사, 제시한 선택지, 플레이어 선택과 사건 결과를 순서대로 저장한다. 결정 지점은 콘텐츠 ID와 실행 인스턴스를 구분해 같은 결정에 선택이 두 번 적용되는 것을 막는다. |
-| `event_observers` | `(session_id, event_id, character_id)`, `observation_type` | 확정 사건을 캐릭터가 경험했는지, 목격했는지, 전달받았는지 기록한다. |
-| `character_states` | `(session_id, character_id)`, `profile_id`, `emotion_kind`, `emotion_intensity`, `trigger_event_id`, `hidden_affection` | 현재 감정과 관계 값을 읽는 기준이다. 호감도 정책이 정해질 때까지 기본값과 범위를 고정하지 않는다. |
-| `character_memories` | `(session_id, character_id, event_id)`, `known_fact`, `interpretation`, `importance`, `emotion_at_event` | 캐릭터가 관찰한 사건만 참조한다. 사건의 관찰자 기록을 외래 키로 참조해 다른 캐릭터나 세션의 사건을 잘못 연결하지 않게 한다. |
-| `save_snapshots` | `snapshot_id`, `session_id`, `source_revision`, `scenario_id`, `saved_at`, `payload` | `scenario_id`로 저장 시점의 시나리오 버전을 고정한다. 진행 위치, 확정 대사와 선택지, 사건·관찰자, 캐릭터 상태, 기억 및 미처리 후속 작업을 함께 보존한다. |
+| PK·FK·요청 식별자 | `UUID` | SQLAlchemy `Uuid`가 직렬화하는 32자리 문자열 |
+| 게임 내 날짜 | `DATE` | SQLAlchemy `Date`가 저장하는 ISO 날짜 문자열 |
+| 실제 저장 시각 | `TIMESTAMPTZ` | UTC 오프셋이 포함된 ISO 8601 문자열 |
+| 버전·순서·리비전 | `INTEGER` | `INTEGER` |
+| 상태·이벤트 본문·스냅샷 | 신규 필드 `JSONB`, 기존 `state`는 전환 전까지 `JSON` | SQLAlchemy `JSON` |
+| 이름·표시 문구·상태 코드 | `TEXT` | `TEXT` |
+| 평가 수치 | `NUMERIC` | SQLAlchemy `Numeric`. 정확한 수치와 제약은 PostgreSQL에서도 확인한다. |
 
-`scenario_events`에는 제작자가 등록한 이벤트 정의를 저장한다. `scene_runs`와 `game_events`에는 세션에서 실제로 실행된 장면과 발생한 사건을 저장한다. 캐릭터 관찰과 기억은 실제로 발생한 사건을 참조한다.
+SQLite 연결마다 외래 키 검사를 활성화한다. 로컬 호환 형식과 별개로 운영 스키마는 [PostgreSQL 타입](https://www.postgresql.org/docs/17/datatype.html)을 기준으로 하고, SQLite 저장 방식은 [SQLite 타입 문서](https://www.sqlite.org/datatype3.html)를 참고한다.
 
-확정 대사·사건과 즉시 반영할 캐릭터 상태는 진행 위치 및 `revision`과 함께 커밋한다. 플레이어 선택 분석과 기억 추출을 별도로 처리할 경우, 미처리 항목을 원인 선택 또는 사건 ID에 연결한다. 같은 작업을 다시 수행해도 이미 적용한 관계 변화나 기억이 중복되지 않게 한다.
+### 컬럼 명세
 
-이어하기는 마지막으로 커밋된 상태를 읽는다. 스냅샷은 저장한 시점의 상태를 복원한다. 이 설계안에서는 스냅샷을 새 세션으로 복원해 저장 이후의 진행 기록을 보존한다. 사건과 캐릭터 상태는 새 세션 범위로 옮기고, 저장 시점에 남아 있던 후속 작업만 이어서 처리한다. 소리와 대사창 투명도 같은 설정은 게임 스냅샷과 별도로 유지한다.
+`필수`는 `NOT NULL`이다. 기본값이 `없음`인 컬럼은 요청 또는 서버에서 명시적으로 채운다. `UUID 발급`과 `현재 UTC`는 애플리케이션이 생성한다.
 
-**구현 전에 남은 결정**은 호감도 정책, 성찰 적용 시점, 기억 검색 방식, 스냅샷 보존 개수다. 우선 기존 카페 장면을 고정 콘텐츠로 읽고, 약속을 직접 겪은 A와 목격한 B의 기억이 따로 저장되며 C에게는 노출되지 않는 흐름을 기준으로 DB를 설계한다.
+| 테이블 | 컬럼 | PostgreSQL 타입 | NULL | 기본값 | 키·의미 |
+| --- | --- | --- | --- | --- | --- |
+| `scenario_metadata` | `id` | UUID | 불가 | UUID 발급 | PK, 게시 버전 한 건 |
+| | `name`, `title` | TEXT | 불가 | 없음 | 제작자용 이름, 표시 제목 |
+| | `version` | INTEGER | 불가 | 없음 | 양수, `UNIQUE(name, version)` |
+| | `start_date`, `end_date` | DATE | 불가 | 없음 | 시작일 ≤ 종료일 |
+| | `status` | TEXT | 불가 | `draft` | `draft` 또는 `published` |
+| `scenario_events` | `id` | UUID | 불가 | UUID 발급 | PK |
+| | `scenario_id` | UUID | 불가 | 없음 | FK → `scenario_metadata.id` |
+| | `name` | TEXT | 불가 | 없음 | `UNIQUE(scenario_id, name)` |
+| | `game_date`, `event_order` | DATE, INTEGER | 불가 | 없음 | 순서 양수, `UNIQUE(scenario_id, game_date, event_order)` |
+| | `required_event_id`, `required_choice_name` | UUID, TEXT | 허용 | 없음 | 이벤트 ID는 자기 테이블의 FK. 두 값은 함께 지정하거나 함께 비운다. |
+| | `content` | JSONB | 불가 | 없음 | 순서 있는 `steps`, 고정 대사·선택 요청·생성 지시·에셋 키 |
+
+**진행 기록**
+
+| 테이블 | 컬럼 | PostgreSQL 타입 | NULL | 기본값 | 키·의미 |
+| --- | --- | --- | --- | --- | --- |
+| `visual_novel_sessions` | `id` | UUID | 불가 | UUID 발급 | 기존 PK |
+| | `client_request_id` | UUID | 불가 | 없음 | 기존 UNIQUE, 생성 요청 중복 방지 |
+| | `revision` | INTEGER | 불가 | `0` | 기존 초기값을 앱에서 적용 |
+| | `scenario_id` | UUID | 허용 | 없음 | FK → `scenario_metadata.id`. 기존 데모 세이브만 비어 있을 수 있다. |
+| | `state` | JSON → JSONB | 불가 | 없음 | 대사·선택지 커서, 레거시 진행 값 |
+| `scene_runs` | `id` | UUID | 불가 | UUID 발급 | PK, 실행된 장면 한 건 |
+| | `session_id`, `scenario_event_id` | UUID | 불가 | 없음 | 각각 세션 및 시나리오 이벤트 FK. 이벤트는 세션의 고정 버전에 속해야 한다. |
+| | `background_name`, `bgm_name` | TEXT | 허용 | 없음 | 실제 사용한 에셋 카탈로그 키 |
+| `game_events` | `id` | UUID | 불가 | UUID 발급 | PK, 실행 중 확정된 사건 |
+| | `session_id`, `scene_run_id` | UUID | 불가 | 없음 | 세션 FK와 같은 세션의 장면 실행 FK |
+| | `sequence` | INTEGER | 불가 | 없음 | 양수, `UNIQUE(session_id, sequence)` |
+| | `type`, `payload` | TEXT, JSONB | 불가 | 없음 | 발화·선택 요청·선택 확정·사건 결과의 종류와 내용 |
+| | `decision_event_id` | UUID | 허용 | 없음 | 선택 확정에서만 사용. 같은 세션의 선택 요청 사건 FK, UNIQUE로 중복 확정 방지 |
+
+**캐릭터 상태와 저장**
+
+| 테이블 | 컬럼 | PostgreSQL 타입 | NULL | 기본값 | 키·의미 |
+| --- | --- | --- | --- | --- | --- |
+| `character_states` | `id` | UUID | 불가 | UUID 발급 | PK |
+| | `session_id`, `name` | UUID, TEXT | 불가 | 없음 | 세션 FK, `UNIQUE(session_id, name)`. 캐릭터 카탈로그 이름 |
+| | `emotion_kind`, `emotion_intensity` | TEXT, INTEGER | 불가 | `neutral`, `0` | 평온 0, 기타 감정 1~3 |
+| | `trigger_event_id` | UUID | 허용 | 없음 | 같은 세션의 사건 FK. 캐릭터의 관찰 권한을 검증한다. |
+| | `hidden_affection` | NUMERIC | 허용 | 없음 | 호감도 초기값과 범위는 정책 확정 시 정한다. |
+| `event_observers` | `id` | UUID | 불가 | UUID 발급 | PK |
+| | `session_id`, `event_id`, `character_state_id` | UUID | 불가 | 없음 | 세션 FK. 사건과 캐릭터는 같은 세션이어야 하며 `(session_id, event_id, character_state_id)`는 고유 |
+| | `observation_type` | TEXT | 불가 | 없음 | 직접 경험, 목격, 전달 중 하나 |
+| `character_memories` | `id` | UUID | 불가 | UUID 발급 | PK |
+| | `observer_id` | UUID | 불가 | 없음 | FK → `event_observers.id`, UNIQUE. 소유자와 출처 사건을 관찰 기록으로 확인 |
+| | `known_fact` | TEXT | 불가 | 없음 | 캐릭터가 확인하거나 전해 들은 사실 |
+| | `interpretation`, `emotion_at_event`, `importance` | TEXT, JSONB, NUMERIC | 허용 | 없음 | 개인 해석, 당시 감정, 평가한 경우 0~1의 중요도 |
+| `save_snapshots` | `id` | UUID | 불가 | UUID 발급 | PK |
+| | `session_id`, `scenario_id` | UUID | 불가 | 없음 | 원본 세션 및 저장한 시나리오 버전 FK |
+| | `source_revision`, `saved_at` | INTEGER, TIMESTAMPTZ | 불가 | 없음, 현재 UTC | 저장 기준 리비전과 저장 시각 |
+| | `payload` | JSONB | 불가 | 없음 | 확정된 진행 위치, 사건, 관찰자, 캐릭터 상태, 기억 및 미처리 작업 |
+
+같은 세션을 강제하는 참조에는 대상 테이블의 `UNIQUE(session_id, id)`와 복합 FK `(session_id, 대상_id)`를 사용한다. 복합 FK도 구성 컬럼은 모두 UUID이고 대상 테이블의 PK는 `id` 하나다. 같은 시나리오 버전인지, 실행 조건이 앞선 이벤트인지, 트리거 사건을 캐릭터가 관찰했는지는 게시 또는 상태 반영 시 서버가 확인한다.
+
+### 참조 예시와 적용 순서
+
+카페 시나리오 버전의 `scenario_metadata.id`를 `scenario_events.scenario_id`가 참조한다. A가 약속하는 장면을 실행하면 `scene_runs.scenario_event_id`가 해당 이벤트 정의를, `game_events.scene_run_id`가 그 장면 실행을 가리킨다. A와 B의 `event_observers.event_id`는 같은 확정 사건 UUID를 가리키고, 각각의 `character_memories.observer_id`는 자신의 관찰 UUID를 가리킨다. C에게는 관찰 행이나 기억 행이 생기지 않는다. [위 이벤트 본문 예시](#등록-및-진행-예시)의 `steps`처럼 대사·선택 요청·이후 내레이션을 순서대로 처리한다.
+
+1. 기존 Alembic 리비전은 보존한다. 새 리비전으로 시나리오 테이블과 nullable 세션 FK부터 추가한다. 기존 데모 세이브는 현재 경로로 읽고, 신규 시나리오 세션에는 게시 버전 UUID를 저장한다.
+2. 장면·사건·관찰·상태·기억 테이블을 추가한 뒤 런타임을 연결한다. 대사 확정과 진행 커서는 리비전 갱신과 함께 커밋한다. 기존 `state`를 PostgreSQL JSONB로 옮길 때는 별도 마이그레이션으로 변환 전후의 읽기 호환성을 확인한다.
+3. 스냅샷은 저장 당시 버전과 확정 데이터를 보존한다. 새 세션으로 복원할 때는 세션 소유 행에 새 UUID를 발급하고 내부 참조를 함께 치환한다. 시나리오 원본 FK는 그대로 참조하고 이미 처리한 선택과 기억을 다시 적용하지 않는다.
+
+호감도 공식·임계값, 성찰 적용 시점, 기억 검색 인덱스, 스냅샷 보존 개수는 이후 확정한다.
 
 ## 4. 개발용 에이전트 호출 모니터
 
