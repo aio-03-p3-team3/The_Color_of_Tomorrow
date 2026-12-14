@@ -33,10 +33,13 @@ frontend/public/assets/
 
 ## 카탈로그 형식
 
+카탈로그의 `background`, `character`, `music`은 각각 에셋 목록을 담는 배열이다. 각 항목에 ID를 필드로 기록하고, 등록할 에셋이 없는 종류는 빈 배열(`[]`)로 둔다. 같은 배열 안에서 ID는 고유해야 한다.
+
 ```json
 {
-  "backgrounds": {
-    "cafe_023": {
+  "background": [
+    {
+      "background_id": "cafe_023",
       "location": "cafe",
       "time": "evening",
       "weather": "snow",
@@ -45,37 +48,55 @@ frontend/public/assets/
       "mood": ["warm", "romantic"],
       "path": "backgrounds/cafe/evening/snow/cafe_023.webp"
     }
-  },
-  "characters": {
-    "heroine_a": {
-      "outfits": {
-        "default": {
-          "neutral": "characters/heroine_a/default/neutral.webp",
-          "smile": "characters/heroine_a/default/smile.webp"
+  ],
+  "character": [
+    {
+      "character_id": "heroine_a",
+      "outfits": [
+        {
+          "outfit": "default",
+          "expressions": [
+            {
+              "expression": "neutral",
+              "path": "characters/heroine_a/default/neutral.webp"
+            },
+            {
+              "expression": "smile",
+              "path": "characters/heroine_a/default/smile.webp"
+            }
+          ]
         },
-        "date": {
-          "neutral": "characters/heroine_a/date/neutral.webp"
+        {
+          "outfit": "date",
+          "expressions": [
+            {
+              "expression": "neutral",
+              "path": "characters/heroine_a/date/neutral.webp"
+            }
+          ]
         }
-      }
+      ]
     }
-  },
-  "music": {
-    "romantic_piano": {
+  ],
+  "music": [
+    {
+      "bgm_id": "romantic_piano",
       "title": "눈 내리는 저녁",
       "mood": ["warm", "romantic"],
       "loop": true,
       "path": "music/romantic_piano.mp3"
     }
-  }
+  ]
 }
 ```
 
 ### 배경
 
-`backgrounds`의 키는 게임에서 참조하는 배경 ID다. 장소, 시간대, 날씨 필드의 값은 경로의 폴더 이름과 일치해야 한다.
+게임은 `background` 배열에서 `background_id`가 일치하는 배경을 찾는다. 장소, 시간대, 날씨 필드의 값은 경로의 폴더 이름과 일치해야 한다.
 
 | 필드 | 필수 | 값 |
 | --- | --- | --- |
+| `background_id` | 예 | 배경 ID. 확장자를 뺀 파일명과 일치 |
 | `location` | 예 | 장소 ID. 예를 들어 `cafe` |
 | `time` | 예 | `morning`, `day`, `evening`, `night` |
 | `weather` | 예 | `clear`, `cloudy`, `rain`, `snow` |
@@ -86,16 +107,17 @@ frontend/public/assets/
 
 ### 캐릭터
 
-`characters`의 키에는 기존 `character_id`를 사용한다. `outfits`에는 평상복 `default`와 데이트 의상 `date`를 등록하고, 각 의상 아래에 표정 ID와 이미지 경로를 기록한다. 두 의상 모두 중립 표정인 `neutral` 이미지가 필요하다.
+`character` 배열의 각 항목은 기존 `character_id`와 `outfits` 배열을 갖는다. `outfits`에는 평상복(`outfit: "default"`)과 데이트 의상(`outfit: "date"`)을 등록한다. 의상마다 `expressions` 배열에 표정 ID(`expression`)와 이미지 경로(`path`)를 담고, 중립 표정인 `neutral` 항목을 포함한다.
 
 장면에서 의상을 정하고, 발화의 `expression`으로 그 의상의 표정 이미지를 고른다. 장면에 의상 지정이 없으면 `default`를 사용한다. 요청한 표정이 해당 의상에 없으면 같은 의상의 `neutral`을 사용한다. 예를 들어 A가 데이트 의상으로 등장하는 장면에서 `smile` 이미지가 없다면 `characters/heroine_a/date/neutral.webp`를 표시한다.
 
 ### 배경 음악
 
-`music`의 키는 장면에서 참조하는 `bgm_id`이며, 확장자를 뺀 파일명과 일치해야 한다. 여러 장면에서 같은 곡을 사용할 때는 같은 `bgm_id`를 참조한다.
+게임은 `music` 배열에서 장면의 `bgm_id`와 일치하는 곡을 찾는다. 여러 장면에서 같은 곡을 사용할 때는 같은 `bgm_id`를 참조한다.
 
 | 필드 | 필수 | 값 |
 | --- | --- | --- |
+| `bgm_id` | 예 | 배경 음악 ID. 확장자를 뺀 파일명과 일치 |
 | `title` | 예 | 곡 이름 |
 | `mood` | 예 | 장면과 음악을 연결하는 분위기 태그 배열 |
 | `loop` | 예 | 반복 재생이면 `true`, 한 번만 재생하면 `false` |
