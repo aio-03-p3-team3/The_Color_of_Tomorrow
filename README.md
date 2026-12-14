@@ -2,7 +2,7 @@
 
 **His Highness the Crown Prince’s Confession Attack Will Automatically Retry**
 
-황태자와 세 명의 히로인이 등장하는 LLM 적용 2D 비주얼 노벨입니다. PC용 전형적인 비주얼 노벨 구성을 목표로 합니다. 게임 개요와 요구사항은 [PRD](PRD.md)를 참고하세요.
+황태자와 세 명의 히로인이 등장하는 LLM 적용 2D 비주얼 노벨입니다. PC용 전형적인 비주얼 노벨 구성을 목표로 합니다.
 
 ## 화면 방향
 
@@ -18,8 +18,14 @@
 
 ## 주요 문서
 
-| 경로 | 내용 |
+| 문서 | 내용 |
 |---|---|
-| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | 로컬 실행, 검사, 빌드 안내, [기술 스택](docs/DEVELOPMENT.md#기술-스택), [프런트엔드 아이콘 사용](docs/DEVELOPMENT.md#프런트엔드-아이콘) |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 고정 시나리오, 캐릭터 상태와 기억, 저장·복원 DB 설계 |
-| `docs/deploy.md` | 기존 배포 계획 문서. 현재 실행 구성과 맞지 않을 수 있습니다. |
+| [제품 요구사항](PRD.md) | 게임 개요, 핵심 플레이, 기능 요구사항 |
+| [화면 디자인 가이드](DESIGN.md) | UI 방향, 디자인 토큰, 화면별 구현 기준 |
+| [개발 가이드](docs/DEVELOPMENT.md) | 로컬 실행, 검사·빌드, 기술 스택 및 API 사용법 |
+| [시스템 아키텍처](docs/ARCHITECTURE.md) | 시나리오 실행, 캐릭터 상태·기억, 저장·복원 구조 |
+| [게임 시스템 설계](docs/game_system.md) | 게임 규칙과 진행 시스템 |
+| [프롤로그 시나리오](docs/scenarios/prologue.md) | 현재 시나리오 흐름과 분기 |
+| [에셋 관리 가이드](docs/ASSET_MANAGEMENT.md) | 에셋 디렉터리와 등록·사용 규칙 |
+| [에셋 라이선스](ASSET_LICENSES.md) | 저장소에서 사용하는 에셋의 출처와 라이선스 |
+| [배포 계획](docs/deploy.md) | 기존 배포 계획 문서 |
