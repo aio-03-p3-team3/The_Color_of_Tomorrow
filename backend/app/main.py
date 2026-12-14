@@ -9,6 +9,8 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, FastAPI
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.agent_monitor import AgentCallMonitor
+from app.api.agent_calls import router as agent_calls_router
 from app.api.auth import AccountOwner, Owner, require_token
 from app.api.auth import router as auth_router
 from app.api.dependencies import Store
@@ -16,27 +18,31 @@ from app.api.errors import Error, error_responses, register_error_handlers
 from app.api.snapshots import router as snapshots_router
 from app.database import database_url, game_engine
 from app.generation import configured_graph
+from app.memory import configured_embeddings
 from app.sessions import SessionStore
-from app.settings import get_settings
+from app.settings import Settings, get_settings
 from app.story import SessionView
 
 
 @asynccontextmanager
 async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     """Own the database engine for the server lifetime."""
-    settings = get_settings()
+    settings = getattr(application.state, "settings", None) or get_settings()
     engine = game_engine(database_url(settings))
     try:
         with configured_graph(settings, engine.url) as graph:
-            application.state.session_store = SessionStore(engine, graph)
+            application.state.session_store = SessionStore(
+                engine,
+                graph,
+                monitor=getattr(application.state, "agent_monitor", None),
+                embeddings=configured_embeddings(settings) if graph is not None else None,
+                embedding_name=settings.openai_embedding_model,
+            )
             yield
     finally:
         engine.dispose()
 
 
-app = FastAPI(title=get_settings().app_name, lifespan=lifespan)
-register_error_handlers(app)
-app.include_router(auth_router, prefix="/api")
 game_router = APIRouter(
     prefix="/api/game/sessions",
     tags=["게임"],
@@ -70,7 +76,6 @@ class SubmitChoice(AdvanceSession):
     choice_id: Annotated[str, Field(min_length=1)]
 
 
-@app.get("/api/health")
 def health() -> dict[str, Literal["ok"]]:
     """Return the service status."""
     return {"status": "ok"}
@@ -110,5 +115,22 @@ def submit_choice(
     return store.move(session_id, owner, command.revision, command.choice_id)
 
 
-app.include_router(game_router)
-app.include_router(snapshots_router)
+def create_app(settings: Settings | None = None) -> FastAPI:
+    """Build the API with development routes only in the explicit development environment."""
+    config = settings or get_settings()
+    application = FastAPI(title=config.app_name, lifespan=lifespan)
+    if settings is not None:
+        application.state.settings = settings
+        application.dependency_overrides[get_settings] = lambda: settings
+    register_error_handlers(application)
+    application.add_api_route("/api/health", health)
+    application.include_router(auth_router, prefix="/api")
+    application.include_router(game_router)
+    application.include_router(snapshots_router)
+    if config.app_env == "development":
+        application.state.agent_monitor = AgentCallMonitor()
+        application.include_router(agent_calls_router)
+    return application
+
+
+app = create_app()

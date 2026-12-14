@@ -44,6 +44,7 @@ class KnownEvent(ContentModel):
 
     event_id: UUID
     known_fact: AgentText
+    interpretation: AgentText | None = None
 
 
 class DialogueBlockInput(ContentModel):

@@ -9,10 +9,12 @@ from uuid import uuid5
 from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
+from langgraph.runtime import Runtime
 from langgraph.types import Command, GraphOutput, interrupt
 
 from app.agents.dialogue_block import DialogueBlock, DialogueBlockState, DialogueCharacter
 from app.agents.model import InvalidModelResponseError, ProposalModel, request_proposal
+from app.agents.runtime import SceneRuntime
 from app.agents.scene_state import (
     GeneratedSceneInput,
     GeneratedSceneProgress,
@@ -107,7 +109,7 @@ class GeneratedSceneGraph:
         self._dialogue = DialogueBlock(model)
         self._relationship_policy = relationship_policy
         self._ending_policy = ending_policy
-        graph = StateGraph(_State)
+        graph = StateGraph(_State, context_schema=SceneRuntime)
         graph.add_node("prepare_scene", self._prepare_scene)
         graph.add_node("opening_dialogue", self._opening_dialogue)
         graph.add_node("confirm_facts", self._confirm_facts)
@@ -174,11 +176,17 @@ class GeneratedSceneGraph:
         return self._step(result)
 
     def advance_visible(
-        self, progress: GeneratedSceneProgress, *, thread_id: str, choice: str | None = None
+        self,
+        progress: GeneratedSceneProgress,
+        *,
+        thread_id: str,
+        choice: str | None = None,
+        services: SceneRuntime | None = None,
     ) -> SceneStep:
         """Rehydrate the committed position and produce at most one public story beat."""
         config = _thread_config(thread_id)
         options = {
+            "context": services,
             "version": "v2",
             "durability": "sync",
             "interrupt_after": [
@@ -209,19 +217,24 @@ class GeneratedSceneGraph:
         )
         return SceneStep(GeneratedSceneProgress.model_validate(result.value["progress"]), prompt)
 
-    def _prepare_scene(self, state: _State) -> _State:
+    def _prepare_scene(self, state: _State, runtime: Runtime[SceneRuntime | None]) -> _State:
         progress = GeneratedSceneProgress.model_validate(state["progress"])
         scene = progress.scene
         authored = scene.authored
         decision_required = scene.fallback.decision is not None
         feedback = ""
-        for _ in range(PLAN_ATTEMPTS):
+        services = runtime.context
+        writer_attempt = 0
+        for attempt in range(1, PLAN_ATTEMPTS + 1):
             try:
                 plan = request_proposal(
                     self._model,
                     instructions=PLAN_INSTRUCTIONS + feedback,
                     context=authored,
                     schema=ScenePlanProposal,
+                    trace=services.track("director", "plan_scene", attempt=attempt)
+                    if services
+                    else None,
                 )
             except InvalidModelResponseError:
                 feedback = " 직전 계획이 맞지 않았습니다. 요청한 계획 형식을 따르세요."
@@ -233,6 +246,7 @@ class GeneratedSceneGraph:
                 feedback = " 게시된 턴 한도와 필수 사건 순서를 지켜야 합니다."
                 continue
             try:
+                writer_attempt += 1
                 draft = request_proposal(
                     self._model,
                     instructions=WRITE_INSTRUCTIONS + feedback,
@@ -247,6 +261,9 @@ class GeneratedSceneGraph:
                         else None,
                     ),
                     schema=SceneDraftProposal,
+                    trace=services.track("screenwriter", "draft_scene", attempt=writer_attempt)
+                    if services
+                    else None,
                 )
             except InvalidModelResponseError:
                 feedback = " 직전 응답이 맞지 않았습니다. 요청한 응답 형식을 따르세요."
@@ -303,20 +320,22 @@ class GeneratedSceneGraph:
             }
         )
 
-    def _opening_dialogue(self, state: _State) -> _State:
-        return self._advance_dialogue(state, "opening")
+    def _opening_dialogue(self, state: _State, runtime: Runtime[SceneRuntime | None]) -> _State:
+        return self._advance_dialogue(state, "opening", runtime.context)
 
-    def _reaction_dialogue(self, state: _State) -> _State:
-        return self._advance_dialogue(state, "reaction")
+    def _reaction_dialogue(self, state: _State, runtime: Runtime[SceneRuntime | None]) -> _State:
+        return self._advance_dialogue(state, "reaction", runtime.context)
 
-    def _advance_dialogue(self, state: _State, phase: BlockPhase) -> _State:
+    def _advance_dialogue(
+        self, state: _State, phase: BlockPhase, services: SceneRuntime | None
+    ) -> _State:
         progress = GeneratedSceneProgress.model_validate(state["progress"])
         block = progress.opening if phase == "opening" else progress.reaction
         if block is None:
             block = self._new_block(progress, phase)
         if block is None or block.end_reason is not None:
             return state
-        advanced = self._dialogue.advance(block).state
+        advanced = self._dialogue.advance(block, services=services).state
         characters = advanced.characters.copy()
         if advanced.end_reason is not None:
             for turn in advanced.turns:
@@ -416,7 +435,7 @@ class GeneratedSceneGraph:
             phase="reaction",
         )
 
-    def _analyze_choice(self, state: _State) -> _State:
+    def _analyze_choice(self, state: _State, runtime: Runtime[SceneRuntime | None]) -> _State:
         progress = GeneratedSceneProgress.model_validate(state["progress"])
         choice = progress.choice
         if choice is None or progress.analysis_status != "pending":
@@ -432,13 +451,20 @@ class GeneratedSceneGraph:
         )
         evidence = {choice.event_id, *(turn.event_id for turn in turns)}
         instructions = ANALYSIS_INSTRUCTIONS
-        for _ in range(ANALYSIS_ATTEMPTS):
+        services = runtime.context
+        block_id = progress.reaction.block_id if progress.reaction is not None else None
+        for attempt in range(1, ANALYSIS_ATTEMPTS + 1):
             try:
                 proposal = request_proposal(
                     self._model,
                     instructions=instructions,
                     context=context,
                     schema=AnalysisProposal,
+                    trace=services.track(
+                        "analysis", "analyze_choice", attempt=attempt, block_id=block_id
+                    )
+                    if services
+                    else None,
                 )
             except InvalidModelResponseError:
                 proposal = None

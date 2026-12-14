@@ -143,9 +143,13 @@ def _check_observations(event: DraftEvent, step: StoryEvent) -> None:
 def _check_story_events(draft: ScenarioDraft) -> None:
     facts: dict[str, DraftEvent] = {}
     for event in sorted(draft.events, key=lambda entry: entry.slot):
-        for step in event.content.steps:
-            if not isinstance(step, StoryEvent):
-                continue
+        authored_facts = (
+            fact
+            for step in event.content.steps
+            for fact in (step.required_facts if isinstance(step, GenerateDialogue) else [step])
+            if isinstance(fact, StoryEvent)
+        )
+        for step in authored_facts:
             if step.name in facts or len({item.character_id for item in step.observations}) != len(
                 step.observations
             ):
@@ -179,6 +183,12 @@ def _check_generation(event: DraftEvent) -> None:
         if not step.personas.keys() <= set(content.character_ids):
             message = f"{event.name}: generation personas must reference the scene cast"
             raise InvalidScenarioError(message)
+        earlier = set()
+        for fact in step.required_facts:
+            if fact.reported_event is not None and fact.reported_event not in earlier:
+                message = f"{event.name}: a generated report requires an earlier fact in its block"
+                raise InvalidScenarioError(message)
+            earlier.add(fact.name)
         if step.decision is not None and (
             len(step.decision.choices) != ORDINARY_CHOICE_COUNT
             or any(choice.jump_to for choice in step.decision.choices)

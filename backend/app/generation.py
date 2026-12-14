@@ -14,8 +14,10 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.engine import Engine
 
+from app.agent_monitor import AgentCallMonitor
 from app.agents.dialogue_block import DialogueCharacter
 from app.agents.model import OpenAIProposalModel
+from app.agents.runtime import SceneRuntime
 from app.agents.scene_graph import GeneratedSceneGraph
 from app.agents.scene_state import GeneratedPosition, GeneratedSceneInput, GeneratedSceneProgress
 from app.agents.schemas import (
@@ -25,6 +27,7 @@ from app.agents.schemas import (
     SceneDraftProposal,
     ScenePlanInput,
 )
+from app.memory import MemorySearch
 from app.scenario_content import AssetCatalog, GenerateDialogue
 from app.scenario_runtime import Cursor, InvalidMoveError, MoveError, ScenarioEvent, Timeline
 from app.schema import (
@@ -88,10 +91,19 @@ class GenerationRequest:
 class GenerationService:
     """Share ready work across retries while isolating concurrent graph attempts."""
 
-    def __init__(self, engine: Engine, graph: GeneratedSceneGraph | None) -> None:
+    def __init__(
+        self,
+        engine: Engine,
+        graph: GeneratedSceneGraph | None,
+        *,
+        monitor: AgentCallMonitor | None = None,
+        memory: MemorySearch | None = None,
+    ) -> None:
         """Use the game database for atomic checkpoint receipts on both dialects."""
         self.engine = engine
         self.graph = graph
+        self.monitor = monitor
+        self.memory = memory
 
     def prepare(self, request: GenerationRequest) -> GeneratedWork:
         """Resolve a stable operation key and persist the first ready result."""
@@ -112,7 +124,15 @@ class GenerationService:
         progress = previous.progress if previous else self._initial_progress(request, thread_id)
         # Each contender gets isolated native checkpoints. The receipt selects one result.
         attempt = f"{thread_id}/{work_id}/{uuid4()}"
-        step = self.graph.advance_visible(progress, thread_id=attempt, choice=request.choice)
+        services = SceneRuntime(
+            session_id=request.session_id,
+            scene_id=progress.scene.authored.scene_id,
+            monitor=self.monitor,
+            recall=self.memory.recall if self.memory is not None else None,
+        )
+        step = self.graph.advance_visible(
+            progress, thread_id=attempt, choice=request.choice, services=services
+        )
         if step.pending_choice is not None:
             beat = "choice"
         elif progress.draft is None:
@@ -183,7 +203,7 @@ class GenerationService:
                 KnownEvent(event_id=row.id, known_fact=text)
                 for row in observations
                 if row.name == name
-                and (text := row.known_fact or row.payload.get("text") or row.payload.get("label"))
+                and (text := row.payload.get("text") or row.payload.get("label") or row.known_fact)
             ]
             characters[name] = DialogueCharacter(
                 persona=marker.personas.get(name, name),
@@ -219,7 +239,7 @@ def _scene_input(
             game_date=event.date,
             objective=marker.objective,
             character_ids=event.content.character_ids,
-            required_events=[],
+            required_events=[fact.name for fact in marker.required_facts],
             turn_limit=marker.turn_limit,
         ),
         characters=characters,
@@ -228,6 +248,7 @@ def _scene_input(
         background_id=event.content.background_id,
         bgm_id=event.content.bgm_id,
         use_published_choices=True,
+        required_facts=marker.required_facts,
     )
 
 

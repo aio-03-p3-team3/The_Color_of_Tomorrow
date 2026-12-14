@@ -16,7 +16,9 @@ from httpx2 import AsyncClient, Response
 from pydantic import BaseModel, SecretStr
 from sqlalchemy import select
 
+from app.agent_monitor import AgentCallMonitor
 from app.agents.model import OpenAIProposalModel
+from app.agents.runtime import SceneRuntime
 from app.agents.schemas import (
     ActorInput,
     AnalysisInput,
@@ -27,9 +29,15 @@ from app.agents.schemas import (
 from app.generation import configured_graph
 from app.history import HistoryWriter
 from app.main import app
-from app.scenario_content import ScenarioDraft
+from app.scenario_content import GenerateDialogue, Observation, ScenarioDraft, StoryEvent
 from app.scenarios import register_and_publish
-from app.schema import event_observers, game_events, game_sessions
+from app.schema import (
+    character_memories,
+    character_states,
+    event_observers,
+    game_events,
+    game_sessions,
+)
 from app.sessions import SessionStore
 from app.settings import Settings
 from tests.test_api_contract import account_headers
@@ -38,12 +46,40 @@ pytestmark = pytest.mark.anyio
 ROOT = "/api/game"
 
 
+class TestEmbeddings:
+    """Return controlled vectors and allow an embedding outage mid-game."""
+
+    __test__ = False
+
+    def __init__(self) -> None:
+        """Start with the test provider available."""
+        self.unavailable = False
+
+    def embed_query(self, text: str) -> list[float]:
+        """Raise an outage or direct the search toward invitation-related text."""
+        if self.unavailable:
+            message = "test embedding outage"
+            raise ConnectionError(message)
+        return self._vector(text)
+
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        """Separate invitations from other facts for distance and tie-break checks."""
+        return [self._vector(text) for text in texts]
+
+    @staticmethod
+    def _vector(text: str) -> list[float]:
+        return [0.0, 1.0, 0.0] if "초대한다." in text else [1.0, 0.0, 0.0]
+
+
 class SceneModel:
     """Produce deterministic responses while using the actual graph and checkpoint APIs."""
 
     def __init__(self) -> None:
         """Capture calls for replay and analysis checks."""
         self.calls: list[BaseModel] = []
+        self.monitor = AgentCallMonitor()
+        self.embeddings = TestEmbeddings()
+        self.importance = 0.8
 
     def propose(
         self, _instructions: str, context: BaseModel, _schema: type[BaseModel], /
@@ -55,7 +91,7 @@ class SceneModel:
                 return {
                     "objective": context.objective,
                     "guidance": "차분하게",
-                    "required_events": [],
+                    "required_events": context.required_events,
                     "turn_limit": context.turn_limit,
                 }
             case SceneDraftInput():
@@ -69,7 +105,9 @@ class SceneModel:
                             {"name": "wait", "label": "기다린다."},
                             {"name": "leave", "label": "돌아간다."},
                         ],
-                    },
+                    }
+                    if context.decision_required
+                    else None,
                 }
             case DialogueBlockInput():
                 return {
@@ -98,9 +136,11 @@ class SceneModel:
             case AnalysisInput():
                 return {
                     "choice_id": context.choice_id,
-                    "event_id": context.choice_event_id,
+                    "event_id": context.reaction_events[0].event_id
+                    if context.reaction_events
+                    else context.choice_event_id,
                     "affection_delta_proposal": {},
-                    "memory_importance": 0.8,
+                    "memory_importance": self.importance,
                     "reason": "약속이 성립했다.",
                 }
         message = f"Unexpected model context: {type(context).__name__}"
@@ -134,25 +174,56 @@ def install_graph(
             store = app.state.session_store
             monkeypatch.setattr(OpenAIProposalModel, "from_settings", lambda _settings: model)
             graph = scope.enter_context(configured_graph(config, store.engine.url))
-            app.state.session_store = SessionStore(store.engine, graph)
+            app.state.session_store = SessionStore(
+                store.engine,
+                graph,
+                monitor=model.monitor,
+                embeddings=model.embeddings,
+                embedding_name="test-memory-model",
+            )
 
         yield install
 
 
-def _publish() -> UUID:
+def _publish(*, memories: bool = False) -> UUID:
     fixture = Path(__file__).with_name("fixtures") / "generated_scene.json"
     draft = ScenarioDraft.model_validate_json(fixture.read_bytes())
     draft.name = f"generated_{uuid4().hex}"
+    if memories:
+        cafe = draft.events[1]
+        followup = cafe.model_copy(deep=True, update={"name": "followup", "event_order": 3})
+        marker = cafe.content.steps[0]
+        next_marker = followup.content.steps[0]
+        assert isinstance(marker, GenerateDialogue)
+        assert isinstance(next_marker, GenerateDialogue)
+        next_marker.decision = None
+        marker.required_facts = [
+            StoryEvent(
+                type="story_event",
+                name=name,
+                observations=[
+                    Observation(
+                        character_id="heroine_a",
+                        observation_type="witnessed",
+                        known_fact=text,
+                        interpretation="혼자만의 해석" if name == "tea" else None,
+                    )
+                ],
+            )
+            for name, text in [("snow", "눈송이가 보였다."), ("tea", "따뜻한 차를 받았다.")]
+        ]
+        draft.events[2].event_order = 4
+        draft.events.insert(2, followup)
     with app.state.session_store.engine.begin() as connection:
         return register_and_publish(connection, draft)
 
 
-async def _start(client: AsyncClient, headers: dict[str, str]) -> dict:
+async def _start(client: AsyncClient, headers: dict[str, str], *, memories: bool = False) -> dict:
     response = await client.post(
         f"{ROOT}/sessions",
         headers=headers,
         json={
-            "scenario_id": str(_publish()),
+            "scenario_id": str(_publish(memories=memories)),
             "client_request_id": str(uuid4()),
         },
     )
@@ -189,8 +260,8 @@ def _line(step: dict) -> str:
     return line["text"]
 
 
-async def _pending(client: AsyncClient, headers: dict[str, str]) -> dict:
-    first = await _start(client, headers)
+async def _pending(client: AsyncClient, headers: dict[str, str], *, memories: bool = False) -> dict:
+    first = await _start(client, headers, memories=memories)
     intro = await _move(client, headers, first)
     opening = await _move(client, headers, intro)
     pending = await _move(client, headers, opening)
@@ -216,6 +287,25 @@ def _committed(step: dict) -> tuple[dict, list]:
             .order_by(game_events.c.sequence)
         ).all()
     return cursor, events
+
+
+def _memories(session_id: str) -> dict[str, list]:
+    grouped = {}
+    with app.state.session_store.engine.connect() as connection:
+        rows = connection.execute(
+            select(
+                character_states.c.name,
+                event_observers.c.event_id,
+                character_memories.c.known_fact,
+                character_memories.c.interpretation,
+                character_memories.c.importance,
+            )
+            .select_from(character_memories.join(event_observers).join(character_states))
+            .where(event_observers.c.session_id == UUID(session_id))
+        )
+        for row in rows:
+            grouped.setdefault(row.name, []).append(row)
+    return grouped
 
 
 async def test_restart_choice_and_snapshot_fork(
@@ -319,3 +409,119 @@ async def test_ready_checkpoint_survives_game_transaction_failure(
             select(event_observers).where(event_observers.c.session_id == UUID(opening["id"]))
         ).all()
     assert {row.observation_type for row in observers} == {"experienced", "witnessed"}
+
+
+async def test_authored_and_choice_memories_are_scoped_and_recalled_after_restore(
+    client: AsyncClient,
+    install_graph: Callable[[SceneModel], None],
+) -> None:
+    """Retain memories through an outage and recall the restored session's own rows."""
+    model = SceneModel()
+    model.embeddings.unavailable = True
+    install_graph(model)
+    headers = await account_headers(client, f"{uuid4().hex}@example.com")
+    pending = await _pending(client, headers, memories=True)
+    assert set(_memories(pending["id"])) == {"heroine_a"}
+    reacted = await _move(client, headers, pending, choice="invite")
+    actor = next(call for call in reversed(model.calls) if isinstance(call, ActorInput))
+    assert actor.memories == []
+    assert any("따뜻한 차" in event.known_fact for event in actor.recent_events)
+    assert any(
+        event.agent == "memory" and event.status == "failed"
+        for _, event in model.monitor.after(UUID(pending["id"]), 0)
+    )
+    response = await _move(client, headers, reacted)
+    followup = await _move(client, headers, response)
+    memories = _memories(pending["id"])
+    assert [len(memories[name]) for name in ("heroine_a", "heroine_b")] == [4, 2]
+    assert "heroine_c" not in memories
+    assert any(row.known_fact == "내가 한 말: 좋아!" for row in memories["heroine_a"])
+    assert any(row.known_fact == "heroine_a의 말: 좋아!" for row in memories["heroine_b"])
+
+    snapshot = await client.post(
+        f"{ROOT}/sessions/{pending['id']}/snapshots",
+        headers=headers,
+        json={"revision": followup["revision"]},
+    )
+    assert snapshot.status_code == HTTPStatus.CREATED, snapshot.text
+    saved = await client.post(
+        f"{ROOT}/snapshots/{snapshot.json()['id']}/restore",
+        headers=headers,
+        json={"client_request_id": str(uuid4())},
+    )
+    assert saved.status_code == HTTPStatus.CREATED, saved.text
+    model.embeddings.unavailable = False
+    await _move(client, headers, saved.json())
+    recalled = next(call for call in reversed(model.calls) if isinstance(call, ActorInput)).memories
+    assert [event.known_fact for event in recalled] == [
+        "플레이어가 한 행동을 봤다. 초대한다.",
+        "따뜻한 차를 받았다.",
+        "눈송이가 보였다.",
+    ]
+    assert recalled[1].interpretation == "혼자만의 해석"
+    assert {event.event_id for event in recalled}.isdisjoint(
+        row.event_id for row in memories["heroine_a"]
+    )
+    search = app.state.session_store.generation.memory
+    runtime = SceneRuntime(session_id=UUID(saved.json()["id"]), scene_id="followup")
+    assert search.recall(runtime, "heroine_c", "약속") == []
+    assert (
+        search.recall(SceneRuntime(session_id=uuid4(), scene_id="followup"), "heroine_a", "약속")
+        == []
+    )
+
+
+async def test_memory_write_retries_with_the_same_game_commit_and_no_duplicates(
+    client: AsyncClient,
+    install_graph: Callable[[SceneModel], None],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Roll back memory and history together, then apply prepared analysis once."""
+    model = SceneModel()
+    install_graph(model)
+    headers = await account_headers(client, f"{uuid4().hex}@example.com")
+    pending = await _pending(client, headers)
+    first = await _move(client, headers, pending, choice="invite")
+    second = await _move(client, headers, first)
+    original = HistoryWriter.record_generated
+
+    def fail_after_memory(self: HistoryWriter, *args: object) -> None:
+        original(self, *args)
+        message = "memory transaction interrupted"
+        raise RuntimeError(message)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(HistoryWriter, "record_generated", fail_after_memory)
+        with pytest.raises(RuntimeError, match="memory transaction interrupted"):
+            await _move(client, headers, second)
+    assert _memories(second["id"]) == {}
+    calls = len(model.calls)
+    ended = await _move(client, headers, second)
+    assert ended["status"] == "ended"
+    assert len(model.calls) == calls
+    committed = _memories(ended["id"])
+    assert [len(committed[name]) for name in ("heroine_a", "heroine_b")] == [2, 2]
+    stale = await _move_request(client, headers, second)
+    assert stale.status_code == HTTPStatus.CONFLICT
+    assert _memories(ended["id"]) == committed
+
+
+async def test_low_importance_keeps_only_authored_required_memories(
+    client: AsyncClient,
+    install_graph: Callable[[SceneModel], None],
+) -> None:
+    """Keep authored observations while skipping a low-importance choice and its reaction."""
+    model = SceneModel()
+    model.importance = 0.69
+    install_graph(model)
+    headers = await account_headers(client, f"{uuid4().hex}@example.com")
+    pending = await _pending(client, headers, memories=True)
+    first = await _move(client, headers, pending, choice="invite")
+    second = await _move(client, headers, first)
+    await _move(client, headers, second)
+    memories = _memories(pending["id"])
+    assert set(memories) == {"heroine_a"}
+    assert {row.known_fact for row in memories["heroine_a"]} == {
+        "따뜻한 차를 받았다.",
+        "눈송이가 보였다.",
+    }

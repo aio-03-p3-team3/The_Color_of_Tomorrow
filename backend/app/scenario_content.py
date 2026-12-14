@@ -115,6 +115,7 @@ class GenerateDialogue(ContentModel):
     personas: dict[Name, Text] = Field(default_factory=dict)
     fallback_narration: Text | None = None
     decision: ChoiceRequest | None = None
+    required_facts: list[StoryEvent] = Field(default_factory=list)
 
 
 ContentStep = Annotated[

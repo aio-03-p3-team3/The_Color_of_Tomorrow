@@ -11,10 +11,12 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.engine import Engine
 
+from app.agent_monitor import AgentCallMonitor
 from app.agents.scene_graph import GeneratedSceneGraph
 from app.database import upgrade_sqlite
 from app.generation import GeneratedWork, GenerationRequest, GenerationService
 from app.history import HistoryWriter, ensure_history
+from app.memory import EmbeddingModel, MemorySearch
 from app.scenario_runtime import Cursor, InvalidMoveError, MoveError, Timeline, Transition
 from app.scenarios import DEFAULT_SCENARIO
 from app.schema import game_sessions, generated_scene_work, scenario_metadata
@@ -190,13 +192,26 @@ def _record_decision(cursor: Cursor, timeline: Timeline) -> Cursor:
 class SessionStore:
     """Persist sessions with scoped creation keys and compare-and-swap updates."""
 
-    def __init__(self, engine: Engine, graph: GeneratedSceneGraph | None = None) -> None:
+    def __init__(
+        self,
+        engine: Engine,
+        graph: GeneratedSceneGraph | None = None,
+        *,
+        monitor: AgentCallMonitor | None = None,
+        embeddings: EmbeddingModel | None = None,
+        embedding_name: str = "text-embedding-3-small",
+    ) -> None:
         """Migrate local SQLite or use the remotely migrated PostgreSQL schema."""
         self.engine = engine
         if engine.dialect.name == "sqlite":
             self.engine = engine.execution_options(schema_translate_map={"game": None})
             upgrade_sqlite(self.engine)
-        self.generation = GenerationService(self.engine, graph)
+        memory = (
+            MemorySearch(self.engine, embeddings, embedding_name)
+            if embeddings is not None
+            else None
+        )
+        self.generation = GenerationService(self.engine, graph, monitor=monitor, memory=memory)
 
     def create(self, request_id: UUID, owner: UUID | None, scenario_id: UUID | None) -> SessionView:
         """Create a game pinned to a published version or recover an existing request."""

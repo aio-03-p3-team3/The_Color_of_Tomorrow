@@ -4,11 +4,11 @@ from uuid import UUID, uuid4, uuid5
 
 from sqlalchemy import Connection, func, insert, select, update
 
-from app.agents.scene_state import GeneratedPosition
+from app.agents.scene_state import GeneratedPosition, SceneFact
+from app.memory import remember_choice, store_memories
 from app.scenario_content import ChoiceRequest, Expression, Observation, StoryEvent
 from app.scenario_runtime import Cursor, Position, ScenarioEvent, Timeline, Transition
 from app.schema import (
-    character_memories,
     character_states,
     event_observers,
     game_events,
@@ -151,6 +151,8 @@ class HistoryWriter:
                 {"text": draft.narration, "step_index": cursor.step_index},
                 event_id=uuid5(progress.run_id, "intro"),
             )
+        for fact in progress.facts[len(old.facts) if old is not None else 0 :]:
+            self._record_fact(run_id, cursor.step_index, fact.fact, generated=fact)
         if position.beat == "choice" and (
             cursor.generated is None or cursor.generated.beat != "choice"
         ):
@@ -189,6 +191,7 @@ class HistoryWriter:
                     "proposal": proposal.model_dump(mode="json") if proposal is not None else None,
                 },
             )
+            remember_choice(self.connection, self.session_id, progress)
             for name, character in progress.characters.items():
                 if character.hidden_affection != old.characters[name].hidden_affection:
                     self.connection.execute(
@@ -278,6 +281,11 @@ class HistoryWriter:
             return self._append(
                 run_id, step.type, {**step.model_dump(mode="json"), "step_index": position.index}
             )
+        return self._record_fact(run_id, position.index, step)
+
+    def _record_fact(
+        self, run_id: UUID, step_index: int, step: StoryEvent, *, generated: SceneFact | None = None
+    ) -> UUID:
         reported = None
         if step.reported_event is not None:
             reported = self.connection.execute(
@@ -290,11 +298,13 @@ class HistoryWriter:
         event_id = self._append(
             run_id,
             step.type,
-            {"name": step.name, "step_index": position.index},
+            {"name": step.name, "step_index": step_index},
             link=("reported_event_id", reported),
+            event_id=generated.event_id if generated is not None else None,
         )
         for observation in step.observations:
-            self._record_observation(event_id, observation)
+            if generated is None or observation.character_id in generated.observer_ids:
+                self._record_observation(event_id, observation)
         return event_id
 
     def _record_observation(self, event_id: UUID, observation: Observation) -> None:
@@ -327,14 +337,18 @@ class HistoryWriter:
                     emotion_kind=emotion, emotion_intensity=intensity, trigger_event_id=event_id
                 )
             )
-        self.connection.execute(
-            insert(character_memories).values(
-                id=uuid4(),
-                observer_id=observer_id,
-                known_fact=observation.known_fact,
-                interpretation=observation.interpretation,
-                emotion_at_event={"kind": emotion, "intensity": intensity},
-            )
+        store_memories(
+            self.connection,
+            [
+                {
+                    "id": uuid4(),
+                    "observer_id": observer_id,
+                    "known_fact": observation.known_fact,
+                    "interpretation": observation.interpretation,
+                    "emotion_at_event": {"kind": emotion, "intensity": intensity},
+                    "importance": 1,
+                }
+            ],
         )
 
 

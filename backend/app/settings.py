@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_ignore_empty=True)
 
     app_name: str = "The Color of Tomorrow"
+    app_env: str = "production"
     api_access_key: SecretStr | None = None
     jwt_secret_key: SecretStr | None = None
     jwt_expire_seconds: Annotated[int, Field(gt=0)] = 3600

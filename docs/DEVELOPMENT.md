@@ -41,15 +41,16 @@ Biome 검사 범위와 예외는 [frontend/biome.json](../frontend/biome.json)�
 | DB | PostgreSQL 17, psycopg 3, SQLAlchemy 2, Alembic, SQLite | Compose는 PostgreSQL, 단독 로컬 실행은 기본적으로 SQLite에 세션 저장 |
 | 모델 연동 | LangChain, `langchain-openai` | 생성 장면의 구조화된 에이전트 제안과 모델 응답 검증 |
 | 에이전트 실행 | LangGraph `StateGraph`, PostgreSQL 체크포인터 | 생성 장면 진행, 플레이어 선택 대기, 저장 위치에서 재개 |
+| 캐릭터 기억 검색 | PostgreSQL + pgvector, LangChain 임베딩 | 같은 세션의 캐릭터별 기억 저장과 관련 기억 회상 |
+| 개발용 호출 모니터 API | FastAPI, SSE | 세션 소유자에게 에이전트 호출 상태 전달 |
 | 개발 도구 | Docker Compose, Make, Biome, Ruff, Vitest, pytest | 로컬 실행, 린트·포맷, 테스트 도구. 일부 기존 백엔드 테스트는 삭제된 기능을 참조함 |
 
 ### 채택 및 구현 예정
 
 | 영역 | 기술 | 적용 범위 |
 | --- | --- | --- |
-| 캐릭터 기억 검색 | PostgreSQL + pgvector | 세션과 캐릭터로 조회 범위를 제한하고, 관련 장기 기억을 찾아 다음 발화에 제공 |
 | 시나리오와 저장 | PostgreSQL, JSONB, Alembic | 시나리오 버전과 이벤트, 대사·선택지 단계, 캐릭터 상태와 기억, 수동 스냅샷 저장 |
-| 개발용 호출 모니터 | SSE(Server-Sent Events), FastAPI, React | 선택한 세션의 에이전트 호출 시작·완료·실패를 개발용 패널에 실시간 전달 |
+| 개발용 호출 패널 | React | SSE로 받은 세션의 호출을 플레이 화면에 표시 |
 | 팀 테스트 배포 | GitHub Actions, AWS EC2·ECR·SSM, Nginx | CI 검사, 이미지 빌드·배포, 팀 테스트 환경 운영. [배포 계획](deploy.md) |
 
 #### 모델 연동
@@ -58,7 +59,7 @@ Biome 검사 범위와 예외는 [frontend/biome.json](../frontend/biome.json)�
 
 #### SSE와 인증
 
-개발용 호출 모니터의 서버 스트림은 [SSE](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events/Using_server-sent_events) 형식(`text/event-stream`)을 사용한다. 프런트엔드는 `fetch` 요청에 기존 `Authorization: Bearer <token>` 헤더를 붙이고 [응답 스트림](https://developer.mozilla.org/en-US/docs/Web/API/Fetch_API/Using_Fetch#streaming_the_response_body)에서 이벤트를 읽는다. 모니터 UI와 스트림 경로는 개발 환경에서만 활성화한다.
+`APP_ENV=development`에서 세션 소유자가 `GET /api/dev/sessions/{session_id}/agent-calls`를 호출하면 [SSE](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events/Using_server-sent_events) 스트림을 받는다. 기존 `Authorization: Bearer <token>`을 사용하고, `agent-call` 이벤트의 `call_id`로 시작·성공·실패를 연결한다. 각 개발 서버 프로세스는 최근 1,024개 이벤트를 유지하며 `Last-Event-ID`로 그 범위에서 재개할 수 있다.
 
 ## 저장소 구조
 
@@ -113,6 +114,8 @@ uv run --project backend --env-file .env python -m app.scenarios path/to/scenari
 `advance`와 `choices`는 생성 장면에서도 공개 진행 한 건을 반환한다. 새 선택 지점에서는 `awaiting_choice`와 선택지를 반환한다. 모델 설정 없이 생성 지점에 도달하면 `503 GENERATED_DIALOGUE_UNAVAILABLE`을 반환하고 직전 위치를 유지한다.
 
 PostgreSQL에서는 애플리케이션 시작 시 `game` 스키마에서 LangGraph 체크포인터를 초기화한다. 준비한 결과는 리비전별 작업 키로 저장하고, 세션 리비전을 확정하는 트랜잭션에서만 게임 이력에 반영한다. 스냅샷 복원은 새 세션과 새 그래프 스레드에서 저장된 선택 대기 위치를 재구성한다. `TEST_DATABASE_URL`을 마이그레이션한 PostgreSQL 테스트 DB로 지정하면 `uv run --project backend pytest backend/tests/test_generated_game_api.py`로 두 DB에서 검증할 수 있다.
+
+생성 단계의 `required_facts`에는 작성자가 확정한 필수 사건과 관찰자를 지정한다. 선택 반응 분석의 중요도가 0.7 이상이면 확정된 선택과 분석의 근거 사건을 실제 관찰자별로 기억한다. Actor는 같은 세션의 자기 기억에서 코사인 거리, 중요도, 사건 순서로 최대 3개를 회상한다. 필요한 임베딩은 `OPENAI_EMBEDDING_MODEL`로 생성하며, 회상에 실패하면 최근 관찰로 발화를 진행한다. 복원한 세션은 저장된 기억을 가져오고 벡터는 그 세션에서 다시 생성한다.
 
 `DialogueBlock.advance(state)`는 확정 발화 한 건과 다음 호출에 사용할 `DialogueBlockState`를 반환한다. 블록 종료 시 `state.end_reason`을 확인하고, 장면의 결정 지점이나 긴급 상황은 `stop`으로 전달한다. `remaining_turns`에는 블록 시작 시점의 장면 잔여 턴을 넣고, `scene_turn_limit`을 제공하면 장면 턴의 80%에 도달한 시점에 마무리 판단을 위해 상위 그래프로 돌아간다. 기본 정책은 연속 발화 1회, 잘못된 발화 재시도 1회이며, 다음 화자 제안이 유효하지 않으면 Director가 지정한 참여자 순서에서 첫 유효 후보를 선택한다.
 

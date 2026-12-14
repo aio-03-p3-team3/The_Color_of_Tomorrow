@@ -1,5 +1,6 @@
 """Structured proposal calls through a replaceable chat model."""
 
+from contextlib import AbstractContextManager, nullcontext
 from typing import Protocol, Self
 
 from langchain_openai import ChatOpenAI
@@ -57,11 +58,13 @@ def request_proposal[ProposalT: BaseModel](
     instructions: str,
     context: BaseModel,
     schema: type[ProposalT],
+    trace: AbstractContextManager[None] | None = None,
 ) -> ProposalT:
     """Validate the model's proposal before handing it to game rules."""
-    response = model.propose(instructions, context, schema)
-    try:
-        return schema.model_validate(response)
-    except ValidationError:
-        message = f"Model response does not match {schema.__name__}"
-        raise InvalidModelResponseError(message) from None
+    with trace if trace is not None else nullcontext():
+        response = model.propose(instructions, context, schema)
+        try:
+            return schema.model_validate(response)
+        except ValidationError:
+            message = f"Model response does not match {schema.__name__}"
+            raise InvalidModelResponseError(message) from None

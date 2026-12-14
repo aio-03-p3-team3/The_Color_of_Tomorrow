@@ -3,6 +3,7 @@
 from datetime import UTC, datetime
 
 import sqlalchemy as sa
+from pgvector.sqlalchemy import VECTOR
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.engine import Dialect
 
@@ -226,6 +227,22 @@ character_memories = sa.Table(
     sa.Column("emotion_at_event", json_document),
     sa.Column("importance", sa.Numeric),
     sa.CheckConstraint("importance BETWEEN 0 AND 1", name="ck_character_memories_importance"),
+)
+
+memory_embeddings = sa.Table(
+    "memory_embeddings",
+    metadata,
+    sa.Column("id", sa.Uuid, primary_key=True),
+    sa.Column(
+        "memory_id",
+        sa.Uuid,
+        sa.ForeignKey("character_memories.id", ondelete="CASCADE"),
+        nullable=False,
+    ),
+    sa.Column("model", sa.Text, nullable=False),
+    sa.Column("dimensions", sa.Integer, nullable=False),
+    sa.Column("embedding", VECTOR().with_variant(sa.JSON(), "sqlite"), nullable=False),
+    sa.UniqueConstraint("memory_id", "model", name="uq_memory_embeddings_model"),
 )
 
 save_snapshots = sa.Table(

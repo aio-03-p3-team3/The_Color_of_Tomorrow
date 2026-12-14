@@ -5,9 +5,11 @@ from typing import Annotated, Literal, NotRequired, Self, TypedDict
 from uuid import UUID, uuid4, uuid5
 
 from langgraph.graph import END, START, StateGraph
+from langgraph.runtime import Runtime
 from pydantic import Field, model_validator
 
 from app.agents.model import InvalidModelResponseError, ProposalModel, request_proposal
+from app.agents.runtime import SceneRuntime
 from app.agents.schemas import (
     ActorInput,
     ActorProposal,
@@ -140,7 +142,7 @@ class DialogueBlock:
         """Use one model interface for both the Director and the active Actor."""
         self._model = model
         self._policy = policy if policy is not None else DialogueBlockPolicy()
-        graph = StateGraph(_GraphState)
+        graph = StateGraph(_GraphState, context_schema=SceneRuntime)
         graph.add_node("plan_block", self._plan)
         graph.add_node("dialogue_router", self._route)
         graph.add_node("actor", self._actor)
@@ -157,10 +159,14 @@ class DialogueBlock:
         self._graph = graph.compile(name="dialogue_block")
 
     def advance(
-        self, state: DialogueBlockState, *, stop: ForcedStop | None = None
+        self,
+        state: DialogueBlockState,
+        *,
+        stop: ForcedStop | None = None,
+        services: SceneRuntime | None = None,
     ) -> DialogueAdvance:
         """Resume a block, accepting a forced stop from the enclosing scene."""
-        updated = self._graph.invoke({"state": state, "stop": stop})["state"]
+        updated = self._graph.invoke({"state": state, "stop": stop}, context=services)["state"]
         turn = updated.turns[-1] if len(updated.turns) > len(state.turns) else None
         return DialogueAdvance(state=updated, turn=turn)
 
@@ -168,7 +174,7 @@ class DialogueBlock:
     def _route_after_node(graph: _GraphState) -> Literal["stop", "continue"]:
         return "stop" if graph["state"].end_reason is not None else "continue"
 
-    def _plan(self, graph: _GraphState) -> _GraphState:
+    def _plan(self, graph: _GraphState, runtime: Runtime[SceneRuntime | None]) -> _GraphState:
         state = graph["state"]
         if state.end_reason is not None:
             return graph
@@ -187,6 +193,9 @@ class DialogueBlock:
                 instructions=DIRECTOR_INSTRUCTIONS,
                 context=state.request.model_copy(update={"remaining_turns": remaining}),
                 schema=DialogueBlockProposal,
+                trace=runtime.context.track("director", "plan_block", block_id=state.block_id)
+                if runtime.context is not None
+                else None,
             )
         except InvalidModelResponseError:
             return {"state": state.model_copy(update={"end_reason": "invalid_plan"})}
@@ -229,30 +238,47 @@ class DialogueBlock:
         speaker = state.next_speaker if state.next_speaker in eligible else eligible[0]
         return {"state": state, "speaker": speaker}
 
-    def _actor(self, graph: _GraphState) -> _GraphState:
+    def _actor(self, graph: _GraphState, runtime: Runtime[SceneRuntime | None]) -> _GraphState:
         state, speaker = graph["state"], graph["speaker"]
         character = state.characters[speaker]
         observed_turns = [
             turn.known_event() for turn in state.turns if speaker in turn.observer_ids
         ]
+        recent = [*character.recent_events, *observed_turns]
+        services = runtime.context
+        memories = character.memories
+        if services is not None and services.recall is not None:
+            query = "\n".join(
+                [state.request.objective, *(event.known_fact for event in recent[-3:])]
+            )
+            memories = services.recall(services, speaker, query)
         context = ActorInput(
             character_id=speaker,
             persona=character.persona,
             block=state.plan,
             emotion=character.emotion,
             hidden_affection=character.hidden_affection,
-            recent_events=[*character.recent_events, *observed_turns],
-            memories=character.memories,
+            recent_events=recent,
+            memories=memories,
             allowed_expressions=sorted(character.expressions),
         )
         observed_ids = {event.event_id for event in context.recent_events}
-        for _ in range(1 + self._policy.invalid_turn_retries):
+        for attempt in range(1, self._policy.invalid_turn_retries + 2):
             try:
                 proposal = request_proposal(
                     self._model,
                     instructions=ACTOR_INSTRUCTIONS,
                     context=context,
                     schema=ActorProposal,
+                    trace=services.track(
+                        "actor",
+                        "write_utterance",
+                        attempt=attempt,
+                        block_id=state.block_id,
+                        character_id=speaker,
+                    )
+                    if services is not None
+                    else None,
                 )
             except InvalidModelResponseError:
                 continue
