@@ -17,9 +17,51 @@ npm run dev --prefix frontend
 
 ### Storybook
 
-저장소 루트에서 `npm run storybook --prefix frontend`를 실행하고 [http://127.0.0.1:6006](http://127.0.0.1:6006)을 연다. 백엔드 없이 기존 시작 화면을 전체 화면 스토리로 미리 볼 수 있다. 새 스토리는 해당 컴포넌트 옆에 `*.stories.tsx`로 작성한다.
+Storybook은 React 컴포넌트를 애플리케이션과 분리해 렌더링하고 확인하는 개발 도구다. 이 저장소는 `@storybook/react-vite`를 사용하며 백엔드 실행 없이 프런트엔드 화면을 미리 볼 수 있다. ([React + Vite 설정](https://storybook.js.org/docs/get-started/frameworks/react-vite), [스토리 작성 형식](https://storybook.js.org/docs/writing-stories))
 
-`npm run build-storybook --prefix frontend`는 정적 미리보기를 `frontend/storybook-static/`에 생성한다.
+#### 실행
+
+저장소 루트에서 프런트엔드 의존성을 설치한 뒤 Storybook을 실행한다.
+
+```sh
+make install-frontend
+npm run storybook --prefix frontend
+```
+
+브라우저에서 [http://127.0.0.1:6006](http://127.0.0.1:6006)을 연다. 서버를 종료하려면 실행 중인 터미널에서 `Ctrl+C`를 누른다.
+
+#### 컴포넌트 스토리 추가
+
+컴포넌트 파일 옆에 `<이름>.stories.tsx`를 만든다. [Storybook 설정](../frontend/.storybook/main.ts)은 `frontend/src/**/*.stories.ts`와 `*.stories.tsx`를 자동으로 찾는다. 각 스토리 파일은 컴포넌트 메타데이터를 기본 export로 제공하고, 화면 사례는 이름 있는 export로 추가한다. 이 프로젝트는 `Meta`와 `StoryObj` 타입으로 메타데이터와 사례를 연결한다.
+
+```tsx
+import type { Meta, StoryObj } from '@storybook/react-vite';
+import { StartScreen } from './StartScreen';
+
+const meta = {
+  title: '게임/시작 화면',
+  component: StartScreen,
+  parameters: { layout: 'fullscreen' },
+} satisfies Meta<typeof StartScreen>;
+
+export default meta;
+
+type Story = StoryObj<typeof meta>;
+
+export const Default: Story = {};
+```
+
+`title`은 Storybook 사이드바의 분류 경로이고, `component`는 렌더링할 컴포넌트다. `parameters.layout: 'fullscreen'`은 화면 전체를 쓰는 페이지형 컴포넌트에 사용한다. 컴포넌트에 입력 속성(props)이 있다면 사례별 `args`에 값을 지정해 대표 상태를 보여준다. 전역 CSS는 [미리보기 설정](../frontend/.storybook/preview.ts)에서 불러오므로 스토리마다 공통 스타일을 다시 import하지 않는다. 현재 작성된 예는 [시작 화면 스토리](../frontend/src/features/start-screen/start-screen.stories.tsx)다.
+
+#### 정적 미리보기 빌드
+
+배포하거나 별도 웹 서버에서 확인할 정적 파일은 다음 명령으로 만든다.
+
+```sh
+npm run build-storybook --prefix frontend
+```
+
+결과물은 기본 출력 경로인 `frontend/storybook-static/`에 생성된다. 이 명령은 정적 미리보기를 만들며 개발 서버를 실행하지 않는다. ([Storybook 빌드 안내](https://storybook.js.org/docs/sharing/publish-storybook))
 
 ## 프런트엔드 검사와 빌드
 
