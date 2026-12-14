@@ -359,7 +359,7 @@ Button은 `variant`를 확장하거나 전용 래퍼에서 `cn()`으로 스타�
 
 ## 8. 구현 예시 — DialogueBox
 
-아래는 구조와 스타일링 예시다. 실제 프로젝트의 상태 모델 및 파일 구조에 맞게 연결한다. 타이핑 엔진이나 저장 로직까지 포함한 완성 코드가 아니다.
+아래는 구조와 Tailwind 스타일링 예시다. 실제 프로젝트의 상태 모델 및 파일 구조에 맞게 연결한다. 타이핑 엔진이나 저장 로직까지 포함한 완성 코드가 아니다. 장면과 대화창 스타일은 별도 CSS 선택자 없이 React 컴포넌트의 `className`으로 작성한다.
 
 ```tsx
 import { ChevronDown } from "lucide-react"
@@ -378,229 +378,80 @@ export function DialogueBox({
   speaker, text, ready, onAdvance,
 }: DialogueBoxProps) {
   return (
-    <section className="vn-dialogue" aria-label="대화">
-      <div className="vn-paper" aria-hidden="true" />
+    <section
+      className="absolute inset-x-[2.0833cqw] bottom-[1.6667cqw] z-30 isolate min-h-[14.5833cqw] rounded-[2px] bg-hanji text-ink shadow-[0_4px_16px_rgb(38_37_34_/_14%)] @max-[960px]/stage:min-h-[152px]"
+      aria-label="대화"
+    >
+      <div
+        className="pointer-events-none absolute inset-0 z-0 rounded-[inherit] bg-[url('/assets/ui/textures/hanji.webp')] bg-repeat bg-[length:53.33cqw] opacity-20 mix-blend-multiply"
+        aria-hidden="true"
+      />
       <img
-        className="vn-royal-watermark"
+        className="pointer-events-none absolute left-1/2 top-1/2 z-[1] size-[12.5cqw] -translate-x-1/2 -translate-y-1/2 object-contain opacity-[0.08] @max-[960px]/stage:h-auto @max-[960px]/stage:max-h-[95%] @max-[960px]/stage:w-[min(180px,36%)]"
         src={UI + "/ornaments/royal-dragon.svg"}
         alt=""
         aria-hidden="true"
       />
-      <div className="vn-frame" aria-hidden="true" />
-      <img className="vn-cloud" src={UI + "/ornaments/cloud-left.svg"}
+      <div
+        className="pointer-events-none absolute inset-0 z-[2] border border-ornament before:absolute before:inset-[0.35cqw] before:border before:border-ornament before:opacity-80 before:content-['']"
+        aria-hidden="true"
+      />
+      {/* 실제 구현에서는 lattice-corner.svg 4개를 각 모서리에 배치한다. */}
+      <img className="pointer-events-none absolute bottom-[0.73cqw] left-[1.04cqw] z-[2] w-[11.46cqw] opacity-[0.35] @max-[960px]/stage:opacity-[0.16]"
+        src={UI + "/ornaments/cloud-left.svg"}
         alt="" aria-hidden="true" />
-      <img className="vn-plum" src={UI + "/ornaments/plum-branch.png"}
+      <img className="pointer-events-none absolute bottom-[0.42cqw] right-[0.625cqw] z-[2] w-[11.46cqw] opacity-[0.85] @max-[960px]/stage:opacity-[0.16]"
+        src={UI + "/ornaments/plum-branch.png"}
         alt="" aria-hidden="true" />
 
       {speaker && (
-        <div className="vn-nameplate">
-          <img src={UI + "/ornaments/plum-flower.png"}
+        <div className="absolute -top-[2.6042cqw] left-[2.9167cqw] z-[4] grid min-h-[4.1667cqw] w-[20.8333cqw] place-items-center bg-[url('/assets/ui/brushes/nameplate.png')] bg-center bg-no-repeat bg-[length:100%_100%] px-[2.5cqw] font-serif text-[clamp(18px,1.77cqw,40px)] leading-[1.3] font-bold text-hanji @max-[960px]/stage:-top-[25px] @max-[960px]/stage:min-h-[44px] @max-[960px]/stage:w-[max(160px,20.8333cqw)]">
+          <img className="pointer-events-none absolute -left-[0.625cqw] -top-[0.4167cqw] w-[3.65cqw]"
+            src={UI + "/ornaments/plum-flower.png"}
             alt="" aria-hidden="true" />
           <span>{speaker}</span>
         </div>
       )}
 
-      <div className="vn-dialogue-copy">
-        <p className="vn-dialogue-text">{text}</p>
+      <div className="relative z-[3] px-[13.3333cqw] pt-[3.125cqw] pb-[2.0833cqw] @max-[960px]/stage:px-[8%] @max-[960px]/stage:pt-[32px] @max-[960px]/stage:pb-[46px]">
+        <p className="m-0 font-serif text-[clamp(20px,1.98cqw,44px)] leading-[1.58] font-normal tracking-[-0.015em] whitespace-pre-wrap [word-break:keep-all] [overflow-wrap:anywhere]">
+          {text}
+        </p>
       </div>
 
       <Button
         type="button"
         variant="ghost"
-        className="vn-next"
+        className="absolute right-[14.375cqw] bottom-[0.8333cqw] z-[3] flex min-h-11 min-w-11 items-center justify-center text-accent @max-[960px]/stage:right-3 @max-[960px]/stage:bottom-1"
         onClick={onAdvance}
         aria-label={ready ? "다음 대사" : "대사 전체 표시"}
       >
-        <ChevronDown aria-hidden="true" />
+        <ChevronDown className="size-[1.67cqw] min-h-5 min-w-5 @max-[960px]/stage:size-5" aria-hidden="true" />
       </Button>
     </section>
   )
 }
 ```
 
-```css
-/* vn-ui.css — .vn-stage 안에서 사용하는 게임 전용 스타일 */
-.vn-stage {
-  position: relative;
-  container-type: inline-size;
-  isolation: isolate;
-  aspect-ratio: 16 / 9;
-  width: min(100%, calc(100dvh * 16 / 9));
-  overflow: hidden;
-  background: var(--scene-backdrop);
-  margin: auto;
-}
+```tsx
+import type { ReactNode } from "react"
 
-.vn-dialogue {
-  /* 1920 아트보드 좌표를 container query 단위로 환산 */
-  position: absolute;
-  z-index: 30;
-  left: 2.0833cqw;
-  right: 2.0833cqw;
-  bottom: 1.6667cqw;
-  min-height: 14.5833cqw;
-  isolation: isolate;
-  background: var(--hanji);
-  border-radius: 2px;
-  box-shadow: 0 4px 16px rgb(38 37 34 / 14%);
-  color: var(--ink);
-}
-
-.vn-paper,
-.vn-frame,
-.vn-royal-watermark,
-.vn-cloud,
-.vn-plum {
-  position: absolute;
-  pointer-events: none;
-  user-select: none;
-}
-
-.vn-paper {
-  inset: 0;
-  z-index: 0;
-  border-radius: inherit;
-  background: url("/assets/ui/textures/hanji.webp") repeat;
-  background-size: 53.33cqw;
-  mix-blend-mode: multiply;
-  opacity: 0.20;
-}
-
-.vn-royal-watermark {
-  z-index: 1;
-  width: 12.5cqw;
-  height: 12.5cqw;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  object-fit: contain;
-  opacity: 0.08;
-}
-
-.vn-frame {
-  z-index: 2;
-  inset: 0;
-  border: 1px solid var(--ornament);
-}
-
-.vn-frame::before {
-  content: "";
-  position: absolute;
-  inset: 0.35cqw;
-  border: 1px solid var(--ornament);
-  opacity: 0.8;
-}
-
-/* 생산 버전에서는 lattice-corner.svg 4개를 각 모서리에 배치 */
-.vn-cloud {
-  z-index: 2;
-  left: 1.04cqw;
-  bottom: 0.73cqw;
-  width: 11.46cqw;
-  opacity: 0.35;
-}
-
-.vn-plum {
-  z-index: 2;
-  right: 0.625cqw;
-  bottom: 0.42cqw;
-  width: 11.46cqw;
-  opacity: 0.85;
-}
-
-.vn-nameplate {
-  position: absolute;
-  z-index: 4;
-  left: 2.9167cqw;
-  top: -2.6042cqw;
-  width: 20.8333cqw;
-  min-height: 4.1667cqw;
-  padding-inline: 2.5cqw;
-  display: grid;
-  place-items: center;
-  background: url("/assets/ui/brushes/nameplate.png") center / 100% 100% no-repeat;
-  color: var(--hanji);
-  font: 700 clamp(18px, 1.77cqw, 40px) / 1.3 var(--font-dialogue);
-}
-
-.vn-nameplate img {
-  position: absolute;
-  left: -0.625cqw;
-  top: -0.4167cqw;
-  width: 3.65cqw;
-  pointer-events: none;
-}
-
-.vn-dialogue-copy {
-  position: relative;
-  z-index: 3;
-  padding: 3.125cqw 13.3333cqw 2.0833cqw;
-}
-
-.vn-dialogue-text {
-  margin: 0;
-  font-family: var(--font-dialogue);
-  font-size: clamp(20px, 1.98cqw, 44px);
-  line-height: 1.58;
-  font-weight: 400;
-  letter-spacing: -0.015em;
-  white-space: pre-wrap;
-  word-break: keep-all;
-  overflow-wrap: anywhere;
-}
-
-.vn-next {
-  position: absolute;
-  z-index: 3;
-  right: 14.375cqw;
-  bottom: 0.8333cqw;
-  min-width: 44px;
-  min-height: 44px;
-  color: var(--accent);
-}
-.vn-next svg {
-  width: 1.67cqw;
-  height: 1.67cqw;
-  min-width: 20px;
-  min-height: 20px;
-}
-
-/* 예시: small viewport에서 아트보드의 과도한 축소를 방지 */
-@container (max-width: 960px) {
-  .vn-dialogue {
-    min-height: 152px;
-  }
-  .vn-dialogue-copy {
-    padding: 32px 8% 46px;
-  }
-  .vn-nameplate {
-    top: -25px;
-    width: max(160px, 20.8333cqw);
-    min-height: 44px;
-  }
-  .vn-cloud,
-  .vn-plum {
-    opacity: 0.16;
-  }
-  .vn-royal-watermark {
-    width: min(180px, 36%);
-    height: auto;
-    max-height: 95%;
-  }
-  .vn-next {
-    right: 12px;
-    bottom: 4px;
-  }
+export function GameStage({ children }: { children: ReactNode }) {
+  return (
+    <main className="relative mx-auto aspect-video w-[min(100%,calc(100dvh*16/9))] [container-name:stage] [container-type:inline-size] isolate overflow-hidden bg-scene-backdrop">
+      {children}
+    </main>
+  )
 }
 ```
 
-구현 시 CSS의 한지/프레임 조합은 반드시 실제 에셋으로 검수한다. 모서리 4종, 이름표의 가로 길이, 다음 버튼과 대사의 겹침을 확인하고 긴 화자명과 큰 글자 설정에서 레이아웃을 조정한다. 에셋이 누락된 개발 환경에서는 단색 fallback을 사용하되 배포 전에 교체한다.
+`GameStage`는 크기 기준이 되는 `stage` 컨테이너를 제공한다. 구현 시 Tailwind 클래스와 실제 한지·프레임 에셋을 함께 검수한다. 모서리 4종, 이름표의 가로 길이, 다음 버튼과 대사의 겹침을 확인하고 긴 화자명과 큰 글자 설정에서 레이아웃을 조정한다. 에셋이 누락된 개발 환경에서는 단색 fallback을 사용하되 배포 전에 교체한다.
 
 ## 9. 반응형 및 입력
 
 - PC 기본: 1920×1080 레이아웃. 1280×720 및 1366×768에서 일관된 축소.
 - 데스크톱의 비율이 16:9가 아니면 장면 밖을 먹색 여백으로 처리한다. 캐릭터와 배경을 강제로 늘리지 않는다.
-- 960px 이하 장면: 대사 글자 최소 20px, 장식 축소, 버튼 히트 영역 최소 44×44 CSS px. 위 CSS 예시의 작은 화면 규칙을 적용한다.
+- 960px 이하 장면: 대사 글자 최소 20px, 장식 축소, 버튼 히트 영역 최소 44×44 CSS px. 위 Tailwind 반응형 클래스의 작은 화면 규칙을 적용한다.
 - 세로형 모바일을 지원할 경우 게임 스테이지를 세로 viewport에 맞게 재구성한다. 상단 메뉴를 한글 라벨이 있는 메뉴 버튼으로 묶고, 하단 대화창은 화면 높이에 맞춰 늘린다. safe-area를 반영한다.
 - 좁은 가로 화면에서 대사가 넘치면 페이지 분할 또는 본문 영역 확장을 적용한다. 다음 버튼 영역은 본문과 겹치지 않도록 별도 행으로 재배치할 수 있다.
 - 모달은 아트보드 확대·축소를 상속하지 않도록 portal로 렌더링하고 실제 viewport 기준으로 `max-height`와 스크롤을 설정한다.
@@ -676,8 +527,7 @@ src/
       SettingsDialog.tsx
       ConfirmDialog.tsx
   styles/
-    globals.css             # shadcn semantic tokens
-    vn-ui.css               # texture, frame, scene-specific styles
+    globals.css             # shadcn semantic tokens and Tailwind v4 theme
   lib/
     game/
       dialogue.ts
