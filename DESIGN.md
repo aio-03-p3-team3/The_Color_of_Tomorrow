@@ -1,20 +1,20 @@
-# DESIGN.md — 조선풍 로맨스 비주얼 노벨 UI
+# 디자인 방향 — 조선풍 로맨스 비주얼 노벨 UI
 
 > **현대적으로 재해석한 조선, 한지 위에 피어나는 감정.**
 >
-> 이 문서는 기존 UI 목업을 실제 게임 화면으로 구현하기 위한 디자인 계약이다. 디자이너, 프론트엔드 개발자 및 코딩 에이전트는 이 문서를 공통 기준으로 사용한다.
+> 한지와 수묵의 절제된 질감 위에 현대적인 비주얼 노벨 화면을 구성한다.
 
 ## 1. 목표와 범위
 
 - 장르: 한국 조선풍 2D 로맨스 비주얼 노벨.
-- 기술 기준: React + TypeScript + shadcn/ui + Tailwind CSS v4 + Lucide React.
+- 구현 기준: React + TypeScript + Tailwind CSS v4 + Lucide React.
 - 기준 화면: 1920 × 1080, 16:9, PC 우선. 작은 화면에서는 반응형으로 재배치한다.
 - UI 언어: 한국어. 한자, 일본식 장식 및 불필요한 영문 UI를 사용하지 않는다.
 - 구현 대상: 타이틀, 대화, 선택지, 대화 기록, 저장/불러오기, 설정, 확인창.
-- 레퍼런스의 핵심: 밝은 한지 패널, 검은 붓터치 이름표, 창호 모서리, 왼쪽 운문, 오른쪽 매화, 연지색 강조, 상단 기능 버튼.
+- 시각 기준: 밝은 한지 패널, 붓터치 이름표, 창호 모서리, 운문과 매화 장식, 연지색 강조, 간결한 기능 버튼.
 - 추가 요구사항: 대화창 중앙에 조선 국왕의 오조룡보(五爪龍補)를 은은한 워터마크로 배치한다.
 
-shadcn/ui는 접근 가능한 입력·버튼·모달의 기반으로 사용한다. 게임의 대화창, 이름표, 문양과 장식은 별도의 게임 전용 컴포넌트로 제작한다. 기본 shadcn 대시보드의 외형을 그대로 사용하지 않는다.
+게임의 대화창, 이름표, 문양과 장식은 전용 컴포넌트로 제작한다. 컴포넌트·CSS·아이콘 작성 방식은 [디자인 개발 시스템](docs/DESIGN_SYSTEM.md)을 따른다.
 
 ## 2. 아트 디렉션
 
@@ -58,107 +58,15 @@ shadcn/ui는 접근 가능한 입력·버튼·모달의 기반으로 사용한�
 
 담금색·청자색·담묵색은 장식 색상이며 작은 본문 텍스트에는 사용하지 않는다. 활성 상태의 연지색 배경은 `#873D38`로 어둡게 만들어 가독성을 확보한다.
 
-### 3.2 shadcn/ui 테마
+### 3.2 토큰 적용
 
-`components.json`의 `tailwind.cssVariables`는 `true`로 설정한다. Tailwind v4의 `@theme inline` 매핑을 유지하고, 기존 생성 파일의 공통 토큰 값을 다음과 같이 변경한다. 이미 초기화된 프로젝트에서는 import, alias, 애니메이션 설정을 덮어쓰지 않는다.
+색상표의 값을 공통 CSS 변수와 Tailwind 테마에 연결해 여러 화면에서 같은 이름으로 사용한다. 어두운 장면에서도 대화 패널은 밝은 한지색을 유지하며, 시스템 다크 모드에 따라 자동 반전하지 않는다. 컴포넌트와 스타일 파일의 구성 규칙은 [디자인 개발 시스템](docs/DESIGN_SYSTEM.md)을 따른다.
 
-```css
-/* globals.css — 기존 shadcn scaffold에 병합 */
-:root {
-  color-scheme: light;
+### 3.3 구현 값
 
-  --background: #F2EBDD;
-  --foreground: #262522;
-  --card: #F2EBDD;
-  --card-foreground: #262522;
-  --popover: #F2EBDD;
-  --popover-foreground: #262522;
-  --primary: #262522;
-  --primary-foreground: #F2EBDD;
-  --secondary: #E6D8C2;
-  --secondary-foreground: #262522;
-  --muted: #E9DDC9;
-  --muted-foreground: #665D50;
-  --accent: #873D38;
-  --accent-foreground: #F2EBDD;
-  --destructive: #873D38;
-  --destructive-foreground: #F2EBDD;
-  --border: #B5A184;
-  --input: #89775F;
-  --ring: #873D38;
-  --radius: 0.25rem;
-
-  --ink: #262522;
-  --hanji: #F2EBDD;
-  --rouge: #A34B45;
-  --celadon: #718E85;
-  --ornament: #B5A184;
-  --light-ink: #A39E96;
-  --scene-backdrop: #211D19;
-  --opacity-paper-texture: 20%;
-  --opacity-watermark: 8%;
-  --opacity-cloud: 35%;
-  --opacity-plum: 85%;
-  --opacity-ornament-compact: 16%;
-
-  --font-dialogue: "MaruBuri", "Noto Serif KR", serif;
-  --font-interface: "Pretendard", "Noto Sans KR", sans-serif;
-  --font-title: "Nanum Brush Script", "MaruBuri", serif;
-}
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-popover: var(--popover);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-destructive: var(--destructive);
-  --color-destructive-foreground: var(--destructive-foreground);
-  --color-border: var(--border);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
-
-  --color-ink: var(--ink);
-  --color-hanji: var(--hanji);
-  --color-rouge: var(--rouge);
-  --color-celadon: var(--celadon);
-  --color-ornament: var(--ornament);
-  --color-light-ink: var(--light-ink);
-  --color-scene-backdrop: var(--scene-backdrop);
-  --font-sans: var(--font-interface);
-  --font-serif: var(--font-dialogue);
-  --font-brush: var(--font-title);
-
-  /* 대화 화면 전용 레이아웃 토큰: 컴포넌트 className에서 임의 숫자를 반복하지 않는다. */
-  --spacing-stage: min(100%, calc(100dvh * 16 / 9));
-  --spacing-dialogue-paper-tile: 64rem;
-  --tracking-dialogue: -0.015em;
-  --radius-panel: 2px;
-  --shadow-panel: 0 4px 16px rgb(38 37 34 / 14%);
-  --container-game-medium: 90rem;
-  --container-game-compact: 60rem;
-}
-```
-
-기존 shadcn의 radius·sidebar·chart 등 나머지 토큰은 필요에 따라 보존한다. 이 게임은 장면의 밤낮과 UI 테마를 분리한다. 밤 장면에서도 대화창은 밝은 한지를 유지하며, 시스템 다크 모드에 따라 자동 반전하지 않는다.
-
-### 3.3 구현 값과 토큰
-
-- 컴포넌트 `className`에는 색상 코드, 임의의 픽셀·비율·투명도·레이어 값을 직접 반복해서 쓰지 않는다. 기존 shadcn 의미 토큰, Tailwind 기본 유틸리티, 또는 `@theme inline`의 게임 전용 토큰을 우선 사용한다.
-- 반복되거나 디자인 기준을 나타내는 값은 의미 있는 이름으로 한 번 정의하고 `bg-hanji`, `shadow-panel`, `@max-game-compact/stage:`처럼 사용한다. 공통 scale에 없는 값도 필요하면 먼저 토큰으로 등록한다.
-- `break-keep`, `wrap-anywhere`, `size-11`처럼 목적에 맞는 표준 Tailwind 유틸리티가 있으면 임의 속성값보다 이를 사용한다.
-- 아트보드 좌표, 색상표, 폰트 크기표에 정의한 숫자는 디자인 기준값으로 유지한다. 컴포넌트에서 사용할 때는 대응하는 토큰에 연결한다.
-- 16:9 스테이지 안의 일반 여백과 장식 크기는 Tailwind spacing scale을 사용하고, 연속적인 비례 축소가 꼭 필요한 요소에만 `cqw`를 쓴다. 모든 아트보드 좌표를 `cqw`로 바꾸지 않는다.
-- 에셋 경로, 대사, 접근성 라벨처럼 디자인 토큰이 될 수 없는 콘텐츠 문자열은 컴포넌트에서 참조할 수 있다. 단 한 번 쓰이는 예외 값은 별도 토큰을 무조건 만들지 말고, 의미와 재사용 가능성을 먼저 판단한다.
+- 반복되는 색상, 간격, 그림자, 투명도는 의미 있는 토큰으로 정의한다. 일회성 장식 수치는 화면 구성에 필요한 경우에만 사용한다.
+- 16:9 스테이지의 크기와 간격은 디자인 좌표와 공통 간격 scale을 따른다. 비례 축소가 필요한 요소에만 컨테이너 단위를 사용한다.
+- 대사·접근성 라벨·에셋 경로는 콘텐츠 값으로 관리하고 디자인 토큰으로 만들지 않는다.
 
 ### 3.4 글꼴
 
@@ -217,7 +125,7 @@ shadcn/ui는 접근 가능한 입력·버튼·모달의 기반으로 사용한�
 
 붓터치 에셋은 원본 알파와 붓결을 보존한다. 이름표와 선택지에는 수평 일자형을 기본 사용한다. 휘어진 붓획은 별도의 장식이 필요할 때만 사용한다. 색이 필요한 상태는 에셋을 복제해 색칠하지 않고 CSS mask로 단색을 입힌다. 예를 들어 선택 강조에는 `bg-rouge`를 사용하고 `mask-image`에 `sumi-brush-stroke-straight.png`를 지정한다.
 
-**라이선스:** 박물관 및 문화포털 이미지의 권리 조건을 개별 확인한다. 상업 이용과 수정이 모두 허용되는 자료만 사용하고, 출처 표시 조건과 게임 내 크레딧을 `ASSET_LICENSES.md`에 기록한다. 원본 사진 자체를 허가 없이 패키징하지 않는다.
+**라이선스:** 박물관 및 문화포털 이미지의 권리 조건을 개별 확인한다. 상업 이용과 수정이 모두 허용되는 자료만 사용하고, 출처 표시 조건과 게임 내 크레딧을 [`docs/ASSET_LICENSES.md`](docs/ASSET_LICENSES.md)에 기록한다. 원본 사진 자체를 허가 없이 패키징하지 않는다.
 
 ## 5. 대화 화면 — 핵심 레이아웃
 
@@ -233,10 +141,10 @@ shadcn/ui는 접근 가능한 입력·버튼·모달의 기반으로 사용한�
 │                 배경 일러스트 / 캐릭터 스프라이트              │
 │                                                                │
 │                                                                │
-│  [매화 · 도윤 / 검은 붓터치 이름표]                            │
+│  [매화 · A / 검은 붓터치 이름표]                               │
 │ ╔════════════════════════════════════════════════════════════╗ │
 │ ║       조금 더, 이대로 머물고 싶군요.                       ║ │
-│ ║ 운문   아직은 그대와 헤어지고 싶지 않습니다.          매화 ║ │
+│ ║ 운문   전하, 앉으세요. 코트를 들고 계시면 소매가 젖어요. ║ │
 │ ║              (중앙 오조룡보 워터마크)             ∨        ║ │
 │ ╚════════════════════════════════════════════════════════════╝ │
 └────────────────────────────────────────────────────────────────┘
@@ -272,7 +180,7 @@ shadcn/ui는 접근 가능한 입력·버튼·모달의 기반으로 사용한�
 | 34 | 이름표 | 대화창 상단을 넘어 나오도록 배치 |
 | 40 | 상단 기능 버튼 | 장면 내 입력 가능 영역 |
 | 50 | 선택지·선택지 배경 | 활성 시 다음 대사 입력 잠금 |
-| 모달 | 기록·저장·설정 | shadcn Dialog portal, 장면 위 |
+| 모달 | 기록·저장·설정 | 장면 위에 표시하고 포커스를 관리 |
 | 알림 | 저장 완료 등 | 모달과 충돌하지 않는 위치 |
 
 문양과 텍스처에는 `pointer-events: none`, `aria-hidden="true"`, 장식 이미지에는 `alt=""`를 사용한다. 대화창 프레임은 중앙을 늘려도 모서리 장식의 형태가 변형되지 않도록 9-slice 또는 분리된 네 모서리 방식으로 구현한다.
@@ -287,31 +195,25 @@ shadcn/ui는 접근 가능한 입력·버튼·모달의 기반으로 사용한�
 - 운문: 선 형태, opacity 25–40%. 매화: 수묵화에 가까운 색채와 작은 붉은 꽃, opacity 70–90%.
 - 프레임: 가는 이중선, 창호 장식은 모서리 한정. 문양을 전체 테두리에 반복하지 않는다.
 
-## 6. shadcn 컴포넌트 매핑
-
-기존 프로젝트의 shadcn 프리미티브(Base UI 또는 Radix UI)를 유지한다. 서로 다른 프리미티브를 혼용하지 않는다. 새 프로젝트 예시 설치 명령:
-
-```bash
-pnpm dlx shadcn@latest add button dialog alert-dialog card tabs slider switch radio-group scroll-area separator tooltip
-```
+## 6. 공용 UI 컴포넌트
 
 | 게임 컴포넌트 | 기반 | 구현 규칙 |
 | --- | --- | --- |
 | `GameStage` | 커스텀 | 장면, 스프라이트, 입력과 UI 오버레이의 컨테이너 |
-| `HanjiPanel` | 커스텀 또는 Card 래퍼 | 종이, 프레임, 장식 슬롯. Card 기본 radius/padding/shadow 재설정 |
-| `DialogueBox` | HanjiPanel + 실제 텍스트 | 대사, 페이지, 화자, 다음 표시. Dialog 모달을 사용하지 않음 |
+| `HanjiPanel` | 커스텀 | 종이, 프레임, 장식 슬롯 |
+| `DialogueBox` | HanjiPanel + 실제 텍스트 | 대사, 페이지, 화자, 다음 표시. 대화창 자체는 모달로 만들지 않음 |
 | `BrushNameplate` | 커스텀 | 붓 이미지 + 실제 한글 이름 |
 | `RoyalWatermark` | 커스텀 | 중앙 장식, 포인터·접근성 트리에서 제외 |
-| `QuickMenu` | Button + Tooltip | 기록, 자동, 넘기기, 저장, 설정 |
-| `ChoiceList` / `ChoiceButton` | Button | 세로 목록, 단일 실행형 선택. 키보드 포커스 지원 |
-| `TitleMenu` | Button | 이어서 하기, 처음부터, 불러오기, 설정, 게임 종료(지원 환경만) |
-| `SaveLoadDialog` | Dialog + Tabs + Card | 저장/불러오기 슬롯 |
-| `HistoryDialog` | Dialog + ScrollArea | 화자와 대사 기록 |
-| `SettingsDialog` | Dialog + Tabs + Slider + Switch + RadioGroup | 탭·슬라이더·토글·라디오 |
-| `ConfirmDialog` | AlertDialog | 덮어쓰기, 삭제, 타이틀 복귀 확인 |
-| `NextIndicator` | Button | 다음 대사 진행, 명확한 접근성 이름 |
+| `QuickMenu` | 재사용 버튼 | 기록, 자동, 넘기기, 저장, 설정 |
+| `ChoiceList` / `ChoiceButton` | 재사용 버튼 | 세로 목록, 단일 선택, 키보드 포커스 |
+| `TitleMenu` | 재사용 버튼 | 시작하기, 이어하기, 설정, 나가기 |
+| `SaveLoadDialog` | 모달·탭·목록 | 저장 및 스냅샷 불러오기 |
+| `HistoryDialog` | 대화 기록 패널 | 화자와 대사 기록 |
+| `SettingsDialog` | 모달·폼 컨트롤 | 탭·슬라이더·토글·라디오 |
+| `ConfirmDialog` | 확인 모달 | 덮어쓰기, 삭제, 타이틀 복귀 확인 |
+| `NextIndicator` | 재사용 버튼 | 다음 대사 진행, 명확한 접근성 이름 |
 
-Button은 `variant`를 확장하거나 전용 래퍼에서 `cn()`으로 스타일을 정의한다. JSX마다 색상과 테두리를 반복 작성하지 않는다.
+색상, 테두리, 간격을 각 화면에 반복해서 직접 지정하지 않는다. 공통 모양과 동작은 재사용 컴포넌트에서 관리한다.
 
 ### 6.1 버튼 상태
 
@@ -323,24 +225,22 @@ Button은 `variant`를 확장하거나 전용 래퍼에서 `cn()`으로 스타�
 | 주요 확인 | 먹색 표면, 한지 글자 | 더 진한 먹색 | pressed 표현 | 상태 명시 |
 | 위험 확인 | `#873D38`, 밝은 글자 | 더 진한 연지 | 처리 중 중복 실행 차단 | 상태 명시 |
 
-아이콘: Lucide의 `BookOpen`, `Play`, `FastForward`, `Save`, `FolderOpen`, `Settings`, `ChevronDown`, `Volume2`, `X` 등. 기준 24px, 스트로크 1.5–2px. 아이콘 옆에 한글 라벨을 표시하며, 장식 아이콘은 읽기 대상에서 제외한다.
+아이콘은 Lucide를 사용하고 24px, 스트로크 1.5–2px를 기준으로 한다. 아이콘과 접근성 이름의 세부 규칙은 [디자인 개발 시스템](docs/DESIGN_SYSTEM.md#lucide-아이콘)을 따른다.
 
 ## 7. 화면별 정의
 
 ### 7.1 타이틀 화면
 
-- 한옥 처마, 매화, 먼 산 등 기존 목업의 서정적인 배경. 좌측 여백 또는 중앙 좌측에 큰 붓글씨 타이틀.
-- 타이틀 문구 예시: **그대와, 이 계절에**. 실제 게임명 확정 전 임시 텍스트다.
-- 세로 메뉴: 이어서 하기 / 처음부터 / 불러오기 / 설정 / 게임 종료.
-- 버튼 기준 너비 400px, 높이 60px, 간격 12px. 마지막 저장이 없는 경우 '이어서 하기' 비활성.
-- 게임 종료는 데스크톱 실행 환경에서만 제공. 일반 웹에서는 숨기거나 타이틀로 돌아가기 기능으로 대체한다.
+- 게임 로고와 궁궐·매화 배경을 사용한다. 로고와 세로 메뉴는 서로 겹치지 않도록 배치한다.
+- 기존 게임 로고와 배경 아트를 사용하고, 세로 메뉴는 시작하기 / 이어하기 / 설정 / 나가기로 구성한다.
+- 시작하기를 가장 눈에 띄게 표시하고 나머지는 밝은 한지색 계열로 통일한다. 이어할 데이터가 없으면 이어하기를 비활성화한다.
+- 웹 환경의 나가기는 브라우저를 강제로 닫지 않는다. 지원되지 않는 종료 동작 대신 안내를 표시한다.
 
 ### 7.2 대화 화면
 
 - 챕터 이름과 기능 메뉴는 상단, 대화창은 하단.
 - 화자는 이름표, 대사는 밝은 패널, 장식은 주변부에 배치한다.
-- 예시 화자: 도윤.
-- 예시 대사: “……조금 더, 이대로 머물고 싶군요. 아직은 그대와 헤어지고 싶지 않습니다.”
+- 화자는 황태자 또는 시나리오에 등장하는 히로인으로 표시한다.
 - 화자가 없는 내레이션은 이름표를 숨기고 대사 영역을 유지한다.
 - 타이핑 중 다음 입력은 현재 대사를 즉시 표시. 표시 완료 후 다음 입력이 다음 대사로 이동.
 - 자동·넘기기는 현재 상태를 시각적으로 표시하고 선택지 또는 모달에서 정지한다.
@@ -350,7 +250,7 @@ Button은 `variant`를 확장하거나 전용 래퍼에서 `cn()`으로 스타�
 - 장면 위 중앙에 너비 720px, 높이 76px의 선택지 2–4개. 간격 16px.
 - 뒤쪽 장면에 약 30–45% 어두운 오버레이를 사용하여 시선을 집중시킨다.
 - 선택지 기본은 한지와 얇은 프레임. 활성은 연지색 붓터치, 한지색 텍스트.
-- 선택지 예시: “조금 더 함께 걷자고 말한다.” / “말없이 그의 곁에 머문다.” / “이만 돌아가자고 말한다.”
+- 일반 결정 지점은 세 가지 선택지를 제공한다. 최종 고백 지점은 고백 대상 세 명과 고백하지 않기를 포함해 네 가지를 제공한다.
 - 호버되지 않은 선택지는 강조하지 않는다. 키보드 포커스 시 동일한 상태를 제공한다.
 - 하나의 선택만 실행하며, 선택 확정 중 버튼을 잠근다. 일반 대사 진행은 차단한다.
 
@@ -358,132 +258,30 @@ Button은 `variant`를 확장하거나 전용 래퍼에서 `cn()`으로 스타�
 
 - 한지 패널을 사용하는 모달. 1920 기준 약 1120×740px, 실제 뷰포트 안에서 스크롤 가능.
 - 좌측 탭: 저장하기 / 불러오기. 작은 화면에서는 상단 탭으로 전환.
-- 우측 슬롯 목록: 번호, 장면 썸네일(16:9), 챕터명, 저장 시각, 대사 일부.
-- 빈 슬롯: 희미한 창호 패턴, “비어 있음”. 불러오기에서는 선택 불가.
-- 저장 덮어쓰기 및 삭제는 AlertDialog로 확인한다.
+- 목록 항목에는 장면 썸네일(16:9), 챕터명, 저장 시각, 대사 일부를 표시한다.
+- 저장 데이터가 없으면 빈 상태를 설명하고 불러오기 동작을 비활성화한다.
+- 기존 데이터를 덮어쓰거나 삭제할 때는 확인 단계를 둔다.
 - 저장 완료 메시지는 간결한 한글 텍스트로 표시한다.
 
 ### 7.5 설정
 
 - 저장 화면과 같은 패널·프레임 규칙, 좌측 카테고리 / 우측 제어부.
 - 카테고리: 기본 설정 / 음향 설정 / 텍스트 설정.
-- 기본: 읽은 대사 넘기기, 선택지 확인창, 화면 모드(지원 시).
-- 텍스트: 표시 속도, 자동 진행 대기, 글자 크기, 모션 감소.
-- 음향: 전체 음량, 배경 음악, 효과음, 음성(있는 경우).
+- 기본: 자동 진행과 전체 화면 전환.
+- 텍스트: 대사 글자 크기와 대사창 투명도.
+- 음향: 전체 음량과 음소거.
 - Slider: 얇은 담금색 트랙 + 연지색 채움, thumb은 한지색 바탕과 연지색 테두리.
 - Switch: OFF는 담금색 계열, ON은 어두운 연지색. 색 외에도 상태를 알 수 있게 한다.
 - 모든 제어에 보이는 라벨, 키보드 조작과 값 표시를 제공한다.
 
 ### 7.6 대화 기록
 
-- Dialog + ScrollArea, 한지 배경. 제목은 “대화 기록”.
+- 한지 패널과 스크롤 가능한 대화 목록. 제목은 “대화 기록”.
 - 이름은 굵은 명조체, 대사는 일반 명조체. 각 발화 사이 16–24px 간격.
 - 가장 최근 기록으로 초기 스크롤. 기록에는 아직 읽지 않은 내용이 나타나지 않게 한다.
 - 모달이 열린 동안 자동 진행과 게임 단축키를 중단한다. 닫으면 열기 버튼으로 포커스를 복귀시킨다.
 
-## 8. 구현 예시 — DialogueBox
-
-아래는 구조와 Tailwind 스타일링 예시다. 실제 프로젝트의 상태 모델 및 파일 구조에 맞게 연결한다. 타이핑 엔진이나 저장 로직까지 포함한 완성 코드가 아니다. 장면과 대화창 스타일은 별도 CSS 선택자 없이 React 컴포넌트의 `className`으로 작성한다.
-
-```tsx
-import { ChevronDown } from "lucide-react"
-import { Button } from "@/components/ui/button"
-
-const UI = "/assets/ui"
-
-type DialogueBoxProps = {
-  speaker?: string
-  text: string
-  ready: boolean
-  onAdvance: () => void
-}
-
-export function DialogueBox({
-  speaker, text, ready, onAdvance,
-}: DialogueBoxProps) {
-  return (
-    <section
-      className="absolute inset-x-10 bottom-8 z-30 isolate min-h-72 rounded-panel bg-hanji text-ink shadow-panel @max-game-medium/stage:min-h-56 @max-game-compact/stage:min-h-40"
-      aria-label="대화"
-    >
-      <div
-        className="pointer-events-none absolute inset-0 z-0 select-none rounded-panel bg-[url('/assets/ui/textures/hanji.png')] bg-repeat bg-size-(--spacing-dialogue-paper-tile) opacity-[var(--opacity-paper-texture)] mix-blend-multiply"
-        aria-hidden="true"
-      />
-      <img
-        className="pointer-events-none absolute left-1/2 top-1/2 z-10 size-60 -translate-x-1/2 -translate-y-1/2 select-none object-contain opacity-[var(--opacity-watermark)] @max-game-medium/stage:size-48 @max-game-compact/stage:size-44"
-        src={UI + "/ornaments/royal-dragon.svg"}
-        alt=""
-        aria-hidden="true"
-      />
-      <div
-        className="pointer-events-none absolute inset-0 z-20 select-none border border-ornament before:absolute before:inset-1.5 before:border before:border-ornament before:opacity-80 before:content-['']"
-        aria-hidden="true"
-      />
-      {/* 실제 구현에서는 lattice-corner.svg 4개를 각 모서리에 배치한다. */}
-      <img className="pointer-events-none absolute bottom-4 left-5 z-20 w-56 select-none opacity-[var(--opacity-cloud)] @max-game-medium/stage:bottom-3 @max-game-medium/stage:left-3 @max-game-medium/stage:w-40 @max-game-compact/stage:bottom-2 @max-game-compact/stage:w-32 @max-game-compact/stage:opacity-[var(--opacity-ornament-compact)]"
-        src={UI + "/ornaments/cloud-left.svg"}
-        alt="" aria-hidden="true" />
-      <img className="pointer-events-none absolute right-3 bottom-2 z-20 w-56 select-none opacity-[var(--opacity-plum)] @max-game-medium/stage:right-2 @max-game-medium/stage:w-40 @max-game-compact/stage:w-32 @max-game-compact/stage:opacity-[var(--opacity-ornament-compact)]"
-        src={UI + "/ornaments/plum-branch.png"}
-        alt="" aria-hidden="true" />
-
-      {speaker && (
-        <div className="absolute -top-12 left-14 z-40 grid min-h-20 w-100 place-items-center px-12 font-serif text-3xl font-bold text-hanji @max-game-medium/stage:-top-9 @max-game-medium/stage:left-10 @max-game-medium/stage:min-h-14 @max-game-medium/stage:w-72 @max-game-medium/stage:px-8 @max-game-medium/stage:text-2xl @max-game-compact/stage:-top-6 @max-game-compact/stage:left-8 @max-game-compact/stage:min-h-11 @max-game-compact/stage:w-48 @max-game-compact/stage:px-6 @max-game-compact/stage:text-lg">
-          <img className="pointer-events-none absolute inset-0 z-0 size-full select-none object-fill"
-            src={UI + "/brushes/sumi-brush-stroke-straight.png"}
-            alt="" aria-hidden="true" />
-          <img className="pointer-events-none absolute -left-3 -top-2 z-10 w-18 select-none @max-game-medium/stage:-left-2 @max-game-medium/stage:-top-1 @max-game-medium/stage:w-12 @max-game-compact/stage:w-10"
-            src={UI + "/ornaments/plum-flower.png"}
-            alt="" aria-hidden="true" />
-          <span className="relative z-20">{speaker}</span>
-        </div>
-      )}
-
-      <div className="relative z-20 px-64 pt-15 pb-10 @max-game-medium/stage:px-40 @max-game-medium/stage:pt-10 @max-game-medium/stage:pb-8 @max-game-compact/stage:px-8 @max-game-compact/stage:pt-8 @max-game-compact/stage:pb-12">
-        <p className="relative z-30 m-0 font-serif text-4xl leading-14 font-normal tracking-dialogue whitespace-pre-wrap break-keep wrap-anywhere @max-game-medium/stage:text-3xl @max-game-medium/stage:leading-12 @max-game-compact/stage:text-xl @max-game-compact/stage:leading-9">
-          {text}
-        </p>
-      </div>
-
-      <Button
-        type="button"
-        variant="ghost"
-        className="absolute right-69 bottom-4 z-30 flex size-11 items-center justify-center text-accent @max-game-medium/stage:right-48 @max-game-medium/stage:bottom-3 @max-game-compact/stage:right-3 @max-game-compact/stage:bottom-1"
-        onClick={onAdvance}
-        aria-label={ready ? "다음 대사" : "대사 전체 표시"}
-      >
-        <ChevronDown className="size-8 @max-game-medium/stage:size-7 @max-game-compact/stage:size-5" aria-hidden="true" />
-      </Button>
-    </section>
-  )
-}
-```
-
-```tsx
-import type { ReactNode } from "react"
-
-export function GameStage({ children }: { children: ReactNode }) {
-  return (
-    <main className="relative mx-auto aspect-video w-stage @container/stage isolate overflow-hidden bg-scene-backdrop">
-      {children}
-    </main>
-  )
-}
-```
-
-연지색 선택지 붓터치는 같은 알파를 마스크로 재사용한다.
-
-```tsx
-<span
-  className="pointer-events-none absolute inset-0 bg-rouge [mask-image:url('/assets/ui/brushes/sumi-brush-stroke-straight.png')] [mask-position:center] [mask-repeat:no-repeat] [mask-size:100%_100%]"
-  aria-hidden="true"
-/>
-```
-
-`GameStage`는 크기 기준이 되는 `stage` 컨테이너를 제공한다. 구현 시 Tailwind 클래스와 실제 한지·프레임 에셋을 함께 검수한다. 모서리 4종, 이름표의 가로 길이, 다음 버튼과 대사의 겹침을 확인하고 긴 화자명과 큰 글자 설정에서 레이아웃을 조정한다. 에셋이 누락된 개발 환경에서는 단색 fallback을 사용하되 배포 전에 교체한다.
-
-## 9. 반응형 및 입력
+## 8. 반응형 및 입력
 
 - PC 기본: 1920×1080 레이아웃. 1280×720 및 1366×768에서 일관된 축소.
 - 데스크톱의 비율이 16:9가 아니면 장면 밖을 먹색 여백으로 처리한다. 캐릭터와 배경을 강제로 늘리지 않는다.
@@ -498,12 +296,12 @@ export function GameStage({ children }: { children: ReactNode }) {
 | Space / Enter | 선택지·모달·입력 필드가 없고 일반 대화 상태일 때 진행 |
 | Tab / Shift+Tab | 조작 요소 순차 탐색 |
 | Enter / Space | 현재 포커스된 버튼의 기본 활성화 |
-| Esc | 최상위 모달 닫기. 모달이 없으면 일시정지 메뉴 |
-| 화살표 | 슬라이더·라디오 등 해당 shadcn 프리미티브의 기본 조작 |
+| Esc | 최상위 모달 닫기 |
+| 화살표 | 슬라이더·라디오 등 현재 포커스된 조작 요소의 기본 조작 |
 
 전역 키 핸들러는 `event.defaultPrevented`, modifier, 입력 요소 및 포커스된 버튼을 확인한다. 버튼 자체의 키보드 활성화와 대사 진행이 중복 실행되지 않도록 한다.
 
-## 10. 애니메이션
+## 9. 애니메이션
 
 | 효과 | 시간 | 구현 |
 | --- | --- | --- |
@@ -519,7 +317,7 @@ export function GameStage({ children }: { children: ReactNode }) {
 
 `prefers-reduced-motion: reduce` 또는 게임 내 모션 감소가 켜졌다면 비필수 파티클, 반복 이동, 먹 번짐을 끄고 짧은 페이드로 대체한다. 타이핑은 즉시 표시 설정을 지원한다.
 
-## 11. 접근성·성능
+## 10. 접근성·성능
 
 - WCAG AA 기준: 일반 텍스트 4.5:1, 큰 텍스트 3:1, 조작 요소의 경계와 상태 표시 3:1 목표. 실제 질감과 장식이 합성된 상태에서 검증한다.
 - 텍스트 크기 130% 및 키보드만으로 모든 핵심 화면을 조작할 수 있어야 한다.
@@ -530,52 +328,30 @@ export function GameStage({ children }: { children: ReactNode }) {
 - 대형 사진은 WebP/AVIF, 붓과 매화는 투명 PNG 또는 무손실 WebP, 단순 문양은 SVG 우선.
 - 애니메이션은 가능한 한 opacity/transform 위주로 구현한다. 대형 blur, 전체 화면 필터, 프레임마다 새 텍스처 생성은 피한다.
 
-## 12. 권장 파일 구조
+## 11. 프런트엔드 파일 배치
 
 ```text
 DESIGN.md
-ASSET_LICENSES.md
-public/
-  assets/
-    ui/
-      textures/
-      brushes/
-      frames/
-      ornaments/
-      icons/
-      fonts/
-    scenes/
-    characters/
-src/
-  components/
-    ui/                     # shadcn primitive
-    game/
-      GameStage.tsx
-      HanjiPanel.tsx
-      RoyalWatermark.tsx
-      BrushNameplate.tsx
-      DialogueBox.tsx
-      QuickMenu.tsx
-      ChoiceList.tsx
-      TitleMenu.tsx
-      SaveLoadDialog.tsx
-      HistoryDialog.tsx
-      SettingsDialog.tsx
-      ConfirmDialog.tsx
-  styles/
-    globals.css             # shadcn semantic tokens and Tailwind v4 theme
-  lib/
-    game/
-      dialogue.ts
-      save.ts
-      settings.ts
+docs/
+  DESIGN_SYSTEM.md
+  ASSET_LICENSES.md
+frontend/
+  public/assets/
+  src/
+    features/<기능>/
+      <Component>.tsx
+      <Component>.css
+      <Component>.stories.tsx
+  .storybook/
 ```
 
-## 13. 구현 순서 및 완료 기준
+화면 컴포넌트와 스타일, 스토리는 기능 폴더에 나란히 둔다. 공용 디자인·Storybook 규칙은 [디자인 개발 시스템](docs/DESIGN_SYSTEM.md)을 따른다.
+
+## 12. 구현 순서 및 완료 기준
 
 ### P0 — 대화 화면
 
-- [ ] shadcn 테마 토큰과 한글 폰트 설정.
+- [ ] 공통 색상·타이포그래피 토큰과 한글 폰트 설정.
 - [ ] 한지, 창호 모서리, 검은 붓터치, 운문, 매화, 오조룡보 에셋 제작 및 라이선스 기록.
 - [ ] GameStage, HanjiPanel, DialogueBox, BrushNameplate, RoyalWatermark 구현.
 - [ ] 1920×1080 레퍼런스와 대화창 위치, 색상, 이름표 형태, 문양 밀도 비교.
@@ -597,16 +373,12 @@ src/
 - [ ] 에셋 누락, 로딩 중 오류, 긴 텍스트, 빈 저장 슬롯 테스트.
 - [ ] 배경과 캐릭터가 UI에 가려지는 구도 및 장면별 가독성 검수.
 - [ ] 화면 전환과 모달에서 대사 진행 입력이 중복 실행되지 않는지 검증.
-- [ ] 상업 이용·수정 가능 여부 및 크레딧 최종 확인.
+- [ ] 에셋의 이용 조건과 크레딧을 확인하고 [에셋 라이선스](docs/ASSET_LICENSES.md)에 기록.
 
-## 14. 참고 자료와 전제
+## 13. 참고 자료와 전제
 
-- [shadcn/ui Theming](https://ui.shadcn.com/docs/theming)
-- [shadcn/ui Tailwind v4](https://ui.shadcn.com/docs/tailwind-v4)
-- [shadcn/ui components.json](https://ui.shadcn.com/docs/components-json)
-- [shadcn/ui Dialog](https://ui.shadcn.com/docs/components/base/dialog)
 - [Lucide Icons](https://lucide.dev/)
 - [문화포털](https://www.culture.go.kr/)
 - [공공누리](https://www.kogl.or.kr/)
 
-**전제 및 제한:** 실제 프로젝트 저장소와 에셋 원본은 제공되지 않았으므로 React/TypeScript, Tailwind v4, PC 16:9를 기준으로 설계했다. 구체 좌표·폰트 크기·애니메이션 수치는 목업의 비례를 재현하기 위한 설계안이지 원본에서 추출한 정확한 수치가 아니다. 코드 예시는 통합 및 브라우저 렌더링 테스트를 거치지 않았고, 이 문서에는 실제 에셋 파일이 포함되지 않는다. 오조룡보 원본을 선정하고 라이선스를 검증한 후 최종 디자인에 적용해야 한다.
+**적용 범위:** 이 문서는 대화·선택·저장·설정 화면의 목표 디자인을 정의한다. 실제 구현은 기능이 준비되는 순서에 따라 진행하며, 좌표와 수치는 1920×1080 기준의 출발점으로 사용해 다양한 화면과 글자 크기에서 조정한다. 에셋 권리는 [에셋 라이선스 문서](docs/ASSET_LICENSES.md)에 기록한다.
