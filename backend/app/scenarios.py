@@ -1,4 +1,4 @@
-"""Register and validate fixed scenarios before publishing them."""
+"""Register and validate scenarios before publishing them."""
 
 import argparse
 from collections.abc import Iterable
@@ -17,6 +17,7 @@ from app.scenario_content import (
     DraftEvent,
     EndingStep,
     Expression,
+    GenerateDialogue,
     ScenarioDraft,
     StoryEvent,
 )
@@ -157,7 +158,17 @@ def _check_story_events(draft: ScenarioDraft) -> None:
 
 
 def _check_step_references(event: DraftEvent, events: dict[str, DraftEvent]) -> None:
-    for step in event.content.steps:
+    content = event.content
+    has_generated_dialogue = any(isinstance(step, GenerateDialogue) for step in content.steps)
+    if (content.mode == "generated") != has_generated_dialogue:
+        message = f"{event.name}: generated mode requires a generate_dialogue step and vice versa"
+        raise InvalidScenarioError(message)
+    if has_generated_dialogue:
+        if not content.character_ids:
+            message = f"{event.name}: generated dialogue requires a scene cast"
+            raise InvalidScenarioError(message)
+        _unique(content.character_ids, f"{event.name}: duplicate character in generated scene cast")
+    for step in content.steps:
         if isinstance(step, EndingStep):
             _check_ending(event, step, events)
         if isinstance(step, ChoiceRequest):

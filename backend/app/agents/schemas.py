@@ -1,0 +1,167 @@
+"""Inputs and uncommitted proposals for the generated-scene agents."""
+
+from datetime import date
+from typing import Annotated, Literal, Self
+from uuid import UUID
+
+from pydantic import Field, StringConstraints, model_validator
+
+from app.scenario_content import AssetCatalog, ContentModel, Name, Option
+
+AgentText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+PositiveTurns = Annotated[int, Field(strict=True, gt=0)]
+
+
+class ScenePlanInput(ContentModel):
+    """Author-supplied constraints for the Director's scene plan."""
+
+    scene_id: Name
+    game_date: date
+    objective: AgentText
+    character_ids: list[Name]
+    required_events: list[Name]
+    turn_limit: PositiveTurns
+
+
+class ScenePlanProposal(ContentModel):
+    """The Director's proposed scene goal and staging guidance."""
+
+    objective: AgentText
+    guidance: AgentText
+    required_events: list[Name]
+    turn_limit: PositiveTurns
+
+
+class KnownEvent(ContentModel):
+    """A confirmed fact that the calling code has authorized the agent to see."""
+
+    event_id: UUID
+    known_fact: AgentText
+
+
+class DialogueBlockInput(ContentModel):
+    """Confirmed scene context for the Director's next dialogue block."""
+
+    scene_id: Name
+    objective: AgentText
+    character_ids: list[Name]
+    remaining_turns: PositiveTurns
+    recent_events: list[KnownEvent]
+    choice_id: Name | None = None
+
+
+class DialogueBlockProposal(ContentModel):
+    """The proposed cast, first speaker and turn budget for one block."""
+
+    objective: AgentText
+    guidance: AgentText
+    participants: Annotated[list[Name], Field(min_length=1)]
+    first_speaker: Name
+    max_turns: Annotated[int, Field(strict=True, ge=1, le=6)]
+
+    @model_validator(mode="after")
+    def check_participants(self) -> Self:
+        """Require unique participants and a first speaker from that group."""
+        if len(set(self.participants)) != len(self.participants):
+            message = "Dialogue block participants must be unique"
+            raise ValueError(message)
+        if self.first_speaker not in self.participants:
+            message = "The first speaker must be a block participant"
+            raise ValueError(message)
+        return self
+
+
+class SceneDraftInput(ContentModel):
+    """An approved scene plan and registered media for the Screenwriter."""
+
+    scene_id: Name
+    plan: ScenePlanProposal
+    catalog: AssetCatalog
+
+
+class DecisionProposal(ContentModel):
+    """Three uniquely named options for an ordinary decision point."""
+
+    name: Name
+    prompt: AgentText
+    choices: Annotated[list[Option], Field(min_length=3, max_length=3)]
+
+    @model_validator(mode="after")
+    def check_choice_names(self) -> Self:
+        """Require distinct IDs so each choice can be addressed unambiguously."""
+        if len({choice.name for choice in self.choices}) != len(self.choices):
+            message = "Decision options must have unique names"
+            raise ValueError(message)
+        return self
+
+
+class SceneDraftProposal(ContentModel):
+    """A Screenwriter draft awaiting scene and asset validation."""
+
+    narration: AgentText
+    background_id: Name | None = None
+    bgm_id: Name | None = None
+    decision: DecisionProposal | None = None
+
+
+class Emotion(ContentModel):
+    """A character's emotion and intensity under the game rules."""
+
+    kind: Literal["neutral", "happy", "curious", "uneasy", "sad", "angry"]
+    intensity: Annotated[int, Field(strict=True, ge=0, le=3)]
+
+    @model_validator(mode="after")
+    def check_intensity(self) -> Self:
+        """Require zero intensity for neutral and positive intensity otherwise."""
+        if (self.kind == "neutral") != (self.intensity == 0):
+            message = "Only a neutral emotion has zero intensity"
+            raise ValueError(message)
+        return self
+
+
+class EmotionProposal(Emotion):
+    """An Actor's proposed emotion with an event the engine can check."""
+
+    trigger_event_id: UUID
+
+
+class ActorInput(ContentModel):
+    """The active Actor's persona, state and scoped observations and memories."""
+
+    character_id: Name
+    persona: AgentText
+    block: DialogueBlockProposal
+    emotion: Emotion
+    hidden_affection: float
+    recent_events: list[KnownEvent]
+    memories: list[KnownEvent]
+
+
+class ActorProposal(ContentModel):
+    """One proposed turn from the Actor already selected by the router."""
+
+    dialogue: AgentText
+    action: AgentText | None = None
+    expression: Name | None = None
+    next_speaker: Name | None = None
+    end_block: Annotated[bool, Field(strict=True)] = False
+    emotion_proposal: EmotionProposal | None = None
+
+
+class AnalysisInput(ContentModel):
+    """One confirmed player choice and its confirmed reaction block."""
+
+    choice_id: Name
+    choice_label: AgentText
+    choice_event_id: UUID
+    reaction_events: list[KnownEvent]
+
+
+class AnalysisProposal(ContentModel):
+    """Suggested relationship deltas and memory importance for engine validation."""
+
+    choice_id: Name
+    affection_delta_proposal: dict[Name, Annotated[int, Field(strict=True)]]
+    memory_importance: Annotated[float, Field(strict=True, ge=0, le=1)]
+    event_id: UUID
+    reason: AgentText

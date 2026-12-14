@@ -1,9 +1,9 @@
-"""Data format for authored fixed scenarios and their publication catalog."""
+"""Data format for authored scenarios and their publication catalog."""
 
 from datetime import date
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.story import Ending
 
@@ -105,8 +105,15 @@ class EndingStep(ContentModel):
     matched: EndingText | None = None
 
 
+class GenerateDialogue(ContentModel):
+    """An authored objective for a generated dialogue block."""
+
+    type: Literal["generate_dialogue"]
+    objective: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+
+
 ContentStep = Annotated[
-    Narration | Dialogue | Expression | ChoiceRequest | StoryEvent | EndingStep,
+    Narration | Dialogue | Expression | ChoiceRequest | StoryEvent | EndingStep | GenerateDialogue,
     Field(discriminator="type"),
 ]
 
@@ -114,7 +121,7 @@ ContentStep = Annotated[
 class EventContent(ContentModel):
     """A scene's media, cast, and ordered steps."""
 
-    mode: Literal["fixed"] = "fixed"
+    mode: Literal["fixed", "generated"] = "fixed"
     title: Text
     character_ids: list[Name] = Field(default_factory=list)
     background_id: Name | None = None

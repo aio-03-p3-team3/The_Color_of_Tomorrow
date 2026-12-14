@@ -44,6 +44,14 @@ def _not_found() -> HTTPException:
     return session_error(HTTPStatus.NOT_FOUND, "SESSION_NOT_FOUND", "게임 세션을 찾을 수 없습니다.")
 
 
+def _move_error(error: MoveError) -> HTTPException:
+    status = {
+        MoveError.INVALID_CHOICE: HTTPStatus.UNPROCESSABLE_ENTITY,
+        MoveError.GENERATED_DIALOGUE_UNAVAILABLE: HTTPStatus.SERVICE_UNAVAILABLE,
+    }.get(error, HTTPStatus.CONFLICT)
+    return session_error(status, error.name, error.value)
+
+
 def _move_legacy(state: GameState, choice: str | None) -> GameState:
     if choice is None:
         next_step = NEXT_STEP.get(state.step)
@@ -164,7 +172,10 @@ class SessionStore:
                     "게시된 시나리오를 찾을 수 없습니다.",
                 )
             timeline = Timeline.load(connection, pinned_id)
-            opening = timeline.start()
+            try:
+                opening = timeline.start()
+            except InvalidMoveError as exc:
+                raise _move_error(exc.error) from exc
         saved = SavedSession(uuid4(), 0, pinned_id, opening.cursor)
         with self.engine.begin() as connection:
             if not insert_session(connection, saved, request_id, owner):
@@ -226,9 +237,4 @@ class SessionStore:
                 )
                 return view
         except InvalidMoveError as exc:
-            status = (
-                HTTPStatus.UNPROCESSABLE_ENTITY
-                if exc.error == MoveError.INVALID_CHOICE
-                else HTTPStatus.CONFLICT
-            )
-            raise session_error(status, exc.error.name, exc.error.value) from exc
+            raise _move_error(exc.error) from exc

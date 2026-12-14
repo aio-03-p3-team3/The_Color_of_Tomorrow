@@ -16,6 +16,7 @@ from app.scenario_content import (
     EndingStep,
     EventContent,
     Expression,
+    GenerateDialogue,
     Narration,
     StoryEvent,
 )
@@ -29,6 +30,7 @@ class MoveError(Enum):
     CANNOT_ADVANCE = "현재 장면은 다음 장면으로 넘길 수 없습니다."
     CHOICE_NOT_PENDING = "현재 선택을 기다리는 장면이 아닙니다."
     INVALID_CHOICE = "현재 장면의 선택지가 아닙니다."
+    GENERATED_DIALOGUE_UNAVAILABLE = "현재 생성 대화 구간을 진행할 수 없습니다."
 
 
 class InvalidMoveError(Exception):
@@ -157,6 +159,8 @@ class Timeline:
         while True:
             for offset in range(index, len(event.content.steps)):
                 step = event.content.steps[offset]
+                if isinstance(step, GenerateDialogue):
+                    raise InvalidMoveError(MoveError.GENERATED_DIALOGUE_UNAVAILABLE)
                 reached.append(Position(event, offset))
                 if not isinstance(step, (Expression, StoryEvent)):
                     return Transition(

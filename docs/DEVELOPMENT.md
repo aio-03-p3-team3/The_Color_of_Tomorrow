@@ -39,6 +39,7 @@ Biome 검사 범위와 예외는 [frontend/biome.json](../frontend/biome.json)�
 | 백엔드 | Python 3.12 이상, uv, FastAPI, Uvicorn, Pydantic Settings | 고정 시나리오의 세션 생성·조회, 장면 진행, 선택 제출 API |
 | 인증 | Argon2id, PyJWT, HS256 | 이메일·비밀번호 로그인과 게임 API의 Bearer 인증 |
 | DB | PostgreSQL 17, psycopg 3, SQLAlchemy 2, Alembic, SQLite | Compose는 PostgreSQL, 단독 로컬 실행은 기본적으로 SQLite에 세션 저장 |
+| 모델 연동 | LangChain, `langchain-openai` | 생성 장면의 구조화된 에이전트 제안과 모델 응답 검증 |
 | 개발 도구 | Docker Compose, Make, Biome, Ruff, Vitest, pytest | 로컬 실행, 린트·포맷, 테스트 도구. 일부 기존 백엔드 테스트는 삭제된 기능을 참조함 |
 
 ### 채택 및 구현 예정
@@ -46,7 +47,6 @@ Biome 검사 범위와 예외는 [frontend/biome.json](../frontend/biome.json)�
 | 영역 | 기술 | 적용 범위 |
 | --- | --- | --- |
 | 에이전트 실행 | LangGraph `StateGraph` | Director·Screenwriter·Actor·Analysis 실행, 플레이어 선택 대기와 진행 재개 |
-| 모델 연동 | LangChain | 모델 호출, 프롬프트 구성, 구조화된 출력, 기억용 임베딩 인터페이스에 사용 |
 | 캐릭터 기억 검색 | PostgreSQL + pgvector | 세션과 캐릭터로 조회 범위를 제한하고, 관련 장기 기억을 찾아 다음 발화에 제공 |
 | 시나리오와 저장 | PostgreSQL, JSONB, Alembic | 시나리오 버전과 이벤트, 대사·선택지 단계, 캐릭터 상태와 기억, 수동 스냅샷 저장 |
 | 개발용 호출 모니터 | SSE(Server-Sent Events), FastAPI, React | 선택한 세션의 에이전트 호출 시작·완료·실패를 개발용 패널에 실시간 전달 |
@@ -54,7 +54,7 @@ Biome 검사 범위와 예외는 [frontend/biome.json](../frontend/biome.json)�
 
 #### 모델 연동
 
-애플리케이션의 모델 호출은 [LangChain의 모델 인터페이스](https://docs.langchain.com/oss/python/langchain/models)를 통해 구현한다. OpenAI 모델을 사용할 경우 [`langchain-openai` 연동](https://docs.langchain.com/oss/python/integrations/chat/openai)을 사용한다. 모델 공급자와 대화·임베딩 모델은 구현 시 확정한다. 현재 매니페스트에 남은 직접 `openai` 의존성은 LangChain 연동을 적용할 때 정리한다.
+생성 장면의 모델 인터페이스는 `OPENAI_API_KEY`와 `OPENAI_MODEL`로 [ChatOpenAI](https://docs.langchain.com/oss/python/integrations/chat/openai)를 구성한다. Director, Screenwriter, Actor, Analysis의 응답을 Pydantic 제안 스키마로 검증한다. 두 환경변수는 생성 모델을 구성할 때 필요하다. 고정 시나리오 재생과 시나리오 게시는 모델 설정 없이 실행할 수 있다.
 
 #### SSE와 인증
 
@@ -107,6 +107,8 @@ uv run --project backend --env-file .env uvicorn app.main:app --reload
 ```sh
 uv run --project backend --env-file .env python -m app.scenarios path/to/scenario.json
 ```
+
+생성 장면은 이벤트 본문에 `mode: "generated"`와 등록된 `character_ids`를 지정하고, `steps`의 생성 위치에 `{"type": "generate_dialogue", "objective": "다음 만남을 정한다."}`를 넣는다. 고정 장면은 `mode`를 생략할 수 있다. 실행 그래프가 연결되기 전에는 생성 지점에서 API가 `503 GENERATED_DIALOGUE_UNAVAILABLE`을 반환하며 직전 커밋 위치에서 다시 조회할 수 있다.
 
 `make test-backend`는 SQLite API 테스트를 실행한다. 마이그레이션을 적용한 별도 PostgreSQL 테스트 DB를 `TEST_DATABASE_URL`로 지정하면 시나리오와 스냅샷 통합 테스트를 PostgreSQL에서도 실행한다.
 
