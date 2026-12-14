@@ -1,8 +1,8 @@
 # 시스템 아키텍처
 
-고정 시나리오, 캐릭터 상태와 기억, 저장·복원을 구현하기 위한 DB 설계안이다. 사용자 기능은 [PRD](../PRD.md), 에이전트 실행 흐름은 [게임 시스템 설계](game_system.md), 구현 도구는 [기술 스택](DEVELOPMENT.md#기술-스택), 미디어 형식은 [에셋 관리 구조](ASSET_MANAGEMENT.md)를 기준으로 한다.
+고정 시나리오, 캐릭터 상태와 기억, 저장·복원의 DB 설계다. 사용자 기능은 [PRD](../PRD.md), 에이전트 실행 흐름은 [게임 시스템 설계](game_system.md), 구현 도구는 [기술 스택](DEVELOPMENT.md#기술-스택), 미디어 형식은 [에셋 관리 구조](ASSET_MANAGEMENT.md)를 기준으로 한다.
 
-현재 백엔드는 고정 예제 시나리오를 코드에서 읽고 `game.visual_novel_sessions`에 세션 ID, 요청 ID, `revision`, 진행 상태 JSON을 저장한다. 아래의 콘텐츠 등록과 추가 테이블은 다음 구현을 위한 설계안이다. [현재 세션 마이그레이션](../backend/migrations/versions/20261214_game_sessions.py)
+백엔드는 계정별 진행 위치와 게시 시나리오 버전을 저장한다. 고정 시나리오의 공개 사건, 캐릭터 상태와 관찰·기억도 같은 세션에 기록한다. 실행 중 생성하는 시나리오와 에이전트 호출 모니터는 아래의 설계에 포함된다. [게임 API](DEVELOPMENT.md#게임-api)
 
 ## 1. 고정 시나리오와 생성 시나리오
 
@@ -133,7 +133,7 @@
 
 ### 현재 구현과 신규 스키마
 
-현재 적용된 마이그레이션은 `visual_novel_sessions`의 `id UUID`, `client_request_id UUID UNIQUE`, `revision INTEGER`, `state JSON`이다. 기존 코드는 `state`에 `step`, `invited_character_id`, `confession_target_id`를 저장하며, 뒤의 두 값은 현재 데모에서 사용하는 문자열 캐릭터 이름이다. 기존 세이브의 읽기 형식을 유지한다.
+최초 세션 마이그레이션은 `visual_novel_sessions`의 `id UUID`, `client_request_id UUID UNIQUE`, `revision INTEGER`, `state JSON`으로 시작했다. 데모 세션은 `state`에 `step`, `invited_character_id`, `confession_target_id`를 저장하며, 뒤의 두 값은 현재 데모에서 사용하는 문자열 캐릭터 이름이다. 기존 세이브의 읽기 형식을 유지한다.
 
 아래는 신규 기능에 적용할 스키마다. **모든 테이블의 PK는 `id UUID` 한 컬럼이며 모든 FK도 UUID**다. 신규 ID는 애플리케이션에서 UUIDv4를 발급한다. 복합 `UNIQUE`는 이름·순번·중복 적용을 제한하는 데 사용한다. `name`은 제작자용 문자열, `title`과 `label`은 표시 문구다. 기존 카탈로그의 문자열 `background_id`, `bgm_id`, `character_id`는 외부 콘텐츠 키다. DB 컬럼에서 이를 참조하는 경우 `background_name`, `bgm_name`, 캐릭터 `name`으로 표기한다. JSON의 기존 API 필드 `choice_id`는 제작자용 선택 키를 받는 호환 필드로 유지하고, 신규 저장 스키마에서는 `choice_name`으로 구분한다.
 
@@ -143,7 +143,7 @@
 | 게임 내 날짜 | `DATE` | SQLAlchemy `Date`가 저장하는 ISO 날짜 문자열 |
 | 실제 저장 시각 | `TIMESTAMPTZ` | UTC 오프셋이 포함된 ISO 8601 문자열 |
 | 버전·순서·리비전 | `INTEGER` | `INTEGER` |
-| 상태·이벤트 본문·스냅샷 | 신규 필드 `JSONB`, 기존 `state`는 전환 전까지 `JSON` | SQLAlchemy `JSON` |
+| 상태·이벤트 본문·스냅샷 | `JSONB` | SQLAlchemy `JSON` |
 | 이름·표시 문구·상태 코드 | `TEXT` | `TEXT` |
 | 평가 수치 | `NUMERIC` | SQLAlchemy `Numeric`. 정확한 수치와 제약은 PostgreSQL에서도 확인한다. |
 
@@ -180,7 +180,8 @@ SQLite 연결마다 외래 키 검사를 활성화한다. 로컬 호환 형식�
 | | `client_request_id` | UUID | 불가 | 없음 | 계정 도입 시 `UNIQUE(account_id, client_request_id)`로 전환 |
 | | `revision` | INTEGER | 불가 | `0` | 기존 초기값을 앱에서 적용 |
 | | `scenario_id` | UUID | 허용 | 없음 | FK → `scenario_metadata.id`. 기존 데모 세이브만 비어 있을 수 있다. |
-| | `state` | JSON → JSONB | 불가 | 없음 | 대사·선택지 커서, 레거시 진행 값 |
+| | `state` | JSONB | 불가 | 없음 | 대사·선택지 커서, 레거시 진행 값 |
+| | `updated_at` | TIMESTAMPTZ | 이전 세이브 허용 | 현재 UTC | 마지막 확정 지점의 시각 |
 | `scene_runs` | `id` | UUID | 불가 | UUID 발급 | PK, 실행된 장면 한 건 |
 | | `session_id`, `scenario_event_id` | UUID | 불가 | 없음 | 각각 세션 및 시나리오 이벤트 FK. 이벤트는 세션의 고정 버전에 속해야 한다. |
 | | `background_name`, `bgm_name` | TEXT | 허용 | 없음 | 실제 사용한 에셋 카탈로그 키 |
@@ -189,6 +190,7 @@ SQLite 연결마다 외래 키 검사를 활성화한다. 로컬 호환 형식�
 | | `sequence` | INTEGER | 불가 | 없음 | 양수, `UNIQUE(session_id, sequence)` |
 | | `type`, `payload` | TEXT, JSONB | 불가 | 없음 | 발화·선택 요청·선택 확정·사건 결과의 종류와 내용 |
 | | `decision_event_id` | UUID | 허용 | 없음 | 선택 확정에서만 사용. 같은 세션의 선택 요청 사건 FK, UNIQUE로 중복 확정 방지 |
+| | `reported_event_id` | UUID | 허용 | 없음 | 전달 사건이 인용하는 같은 세션의 원본 사건 FK |
 
 **캐릭터 상태와 저장**
 

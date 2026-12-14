@@ -37,7 +37,7 @@ Biome 검사 범위와 예외는 [frontend/biome.json](../frontend/biome.json)�
 | --- | --- | --- |
 | 프런트엔드 | React 19, TypeScript, Vite, Tailwind CSS v4, Node.js 24, npm | 데스크톱 웹 화면과 로컬 개발·빌드 |
 | 백엔드 | Python 3.12 이상, uv, FastAPI, Uvicorn, Pydantic Settings | 고정 시나리오의 세션 생성·조회, 장면 진행, 선택 제출 API |
-| 인증 | PyJWT, HS256 | 고정 키의 JWT 교환과 게임 API의 Bearer 인증 |
+| 인증 | Argon2id, PyJWT, HS256 | 이메일·비밀번호 로그인과 게임 API의 Bearer 인증 |
 | DB | PostgreSQL 17, psycopg 3, SQLAlchemy 2, Alembic, SQLite | Compose는 PostgreSQL, 단독 로컬 실행은 기본적으로 SQLite에 세션 저장 |
 | 개발 도구 | Docker Compose, Make, Biome, Ruff, Vitest, pytest | 로컬 실행, 린트·포맷, 테스트 도구. 일부 기존 백엔드 테스트는 삭제된 기능을 참조함 |
 
@@ -74,33 +74,43 @@ Biome 검사 범위와 예외는 [frontend/biome.json](../frontend/biome.json)�
 
 ## 게임 API
 
-Python 3.12 이상과 uv를 준비한다. 루트의 `.env.example`을 `.env`로 복사하고 `API_ACCESS_KEY`와 `JWT_SECRET_KEY`에 서로 다른 값을 설정한다. 두 값은 각각 `openssl rand -hex 32`로 생성할 수 있으며, JWT 서명 키는 최소 32바이트여야 한다. 별도 DB 설정 없이 실행하면 진행 상태는 로컬 `game-sessions.db`에 저장된다.
+Python 3.12 이상과 uv를 준비한다. 루트의 `.env.example`을 `.env`로 복사하고 `JWT_SECRET_KEY`를 설정한다. 서명 키는 최소 32바이트이며 `openssl rand -hex 32`로 생성할 수 있다. 이전 데모 세이브를 열려면 별도의 `API_ACCESS_KEY`도 설정한다. 별도 DB 설정 없이 실행하면 API가 로컬 `game-sessions.db`를 마이그레이션한다.
 
 ```sh
 make install-backend
 uv run --project backend --env-file .env uvicorn app.main:app --reload
 ```
 
-[Swagger UI](http://127.0.0.1:8000/docs)에서 요청과 응답 형식을 확인할 수 있다. Compose로 실행할 때는 같은 `.env`를 두고 `make dev-up`을 실행한다. Compose는 PostgreSQL에 세션 테이블을 마이그레이션한 다음 서비스를 시작한다.
+[Swagger UI](http://127.0.0.1:8000/docs)에서 요청과 응답을 확인할 수 있다. Compose에서는 `make dev-up`으로 PostgreSQL 마이그레이션과 서비스 시작을 함께 실행한다. 마이그레이션은 프롤로그를 포함한 첫 번째 시나리오 버전을 게시한다.
 
 | 메서드와 경로 | 동작 |
 | --- | --- |
 | `GET /api/health` | API 상태 확인 |
-| `POST /api/auth/token` | `{"key":"<API_ACCESS_KEY>"}`를 보내 JWT 발급 |
-| `POST /api/game/sessions` | 새 게임 생성. 재시도에는 같은 UUID `client_request_id`를 사용 |
-| `GET /api/game/sessions/{session_id}` | 현재 장면과 선택지 또는 엔딩 조회 |
-| `POST /api/game/sessions/{session_id}/advance` | 현재 `revision`을 보내 다음 장면으로 이동 |
-| `POST /api/game/sessions/{session_id}/choices` | 현재 `revision`과 선택지의 `choice_id`를 보내 결과 조회 |
+| `POST /api/auth/register` | `email`과 `password`로 가입. 비밀번호는 8~128자 |
+| `POST /api/auth/login` | `email`과 `password`로 계정 JWT 발급 |
+| `POST /api/auth/token` | `key`를 보내 기존 데모 세이브 전용 JWT 발급 |
+| `POST /api/game/sessions` | 새 게임 생성. 같은 계정에서 재시도할 때 같은 UUID `client_request_id` 사용. `scenario_id`를 생략하면 기본 시나리오의 최신 게시 버전 사용 |
+| `GET /api/game/sessions/latest` | 계정에서 가장 최근에 확정한 지점으로 이어하기 |
+| `GET /api/game/sessions/{session_id}` | 지정한 세션의 현재 대사, 선택지 또는 엔딩 조회 |
+| `POST /api/game/sessions/{session_id}/advance` | 현재 `revision`을 보내 다음 대사나 선택지로 이동 |
+| `POST /api/game/sessions/{session_id}/choices` | 현재 `revision`과 `choice_id`를 보내 선택 확정 |
+| `POST /api/game/sessions/{session_id}/snapshots` | 현재 `revision`의 진행 위치, 사건, 캐릭터 상태와 기억 저장 |
+| `GET /api/game/snapshots` | 계정의 스냅샷 목록 조회. 저장 시각, 게임 내 날짜와 장면 포함 |
+| `POST /api/game/snapshots/{snapshot_id}/restore` | 스냅샷을 같은 계정의 새 세션으로 복원. 재시도에 같은 UUID `client_request_id` 사용 |
 
-게임 API에는 발급 응답의 `access_token`을 `Authorization: Bearer <access_token>` 헤더로 보낸다. Swagger에서는 **Authorize**를 열고 토큰 값만 붙여 넣는다. `JWT_EXPIRE_SECONDS` 기본값은 3600초이며, 만료되면 같은 키로 토큰을 다시 발급받는다. `JWT_SECRET_KEY`는 서버 설정에만 둔다.
+게임 API에는 `Authorization: Bearer <access_token>` 헤더를 보낸다. 만료되면 다시 로그인한다. 응답의 `status`가 `reading`이면 다음 대사를 요청하고, `awaiting_choice`면 `scene.choices`에서 고른 항목을 제출한다. 이전 `revision`으로 진행이나 수동 저장을 요청하면 `409`가 반환되므로 현재 세션을 다시 조회한다.
 
-프런트엔드는 새 게임 응답의 `id`를 저장해 이어하기에 사용한다. 응답의 `status`는 `reading`, `awaiting_choice`, `ended` 중 하나다. `reading`이면 대사를 다 읽은 뒤 다음 장면을 요청하고, `awaiting_choice`면 `scene.choices`에서 고른 항목을 제출한다. 이미 반영된 요청을 같은 `revision`으로 다시 보내면 `409`가 반환되므로 현재 세션을 다시 조회한다.
+### 시나리오 게시와 테스트
 
-현재 인증은 고정 키를 사용하는 단일 플레이어용이다. 카페에서 정한 데이트 상대와 크리스마스 고백 대상으로 커플·거절·싱글 엔딩을 확인할 수 있다. 기존 백엔드 테스트는 삭제된 메신저·캘린더 모듈을 참조한다.
+새 버전은 [프롤로그 등록 파일](../backend/app/content/prologue_v1.json)의 형식을 따라 작성한다. 버전별 에셋 카탈로그와 이벤트의 날짜·순서·조건·분기 대상을 포함한다. 도구는 참조를 검증한 뒤 새 버전을 등록하고 게시한다.
 
-## 계정 인증 환경변수 (구현 예정)
+```sh
+uv run --project backend --env-file .env python -m app.scenarios path/to/scenario.json
+```
 
-계정 인증이 적용되면 아래 서버 환경변수를 사용한다. 이메일은 로그인 ID로만 사용하므로 SMTP, 발신 주소, 이메일 인증 토큰 관련 환경변수는 필요 없다.
+`make test-backend`는 SQLite API 테스트를 실행한다. 마이그레이션을 적용한 별도 PostgreSQL 테스트 DB를 `TEST_DATABASE_URL`로 지정하면 시나리오와 스냅샷 통합 테스트를 PostgreSQL에서도 실행한다.
+
+## 계정 인증 환경변수
 
 | 환경변수 | 용도 | 값 또는 기본 동작 |
 | --- | --- | --- |

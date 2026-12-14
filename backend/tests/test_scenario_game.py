@@ -10,18 +10,21 @@ from secrets import token_urlsafe
 from uuid import UUID, uuid4
 
 import pytest
-from httpx2 import AsyncClient, Response
+from httpx2 import ASGITransport, AsyncClient, Response
 from pydantic import SecretStr
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
 from app.main import app
-from app.scenarios import InvalidScenarioError, prologue_v1, validate_draft
+from app.scenario_content import Narration
+from app.scenarios import InvalidScenarioError, prologue_v1, register_and_publish, validate_draft
 from app.schema import (
     character_memories,
     character_states,
     event_observers,
     game_events,
+    game_sessions,
+    save_snapshots,
     scene_runs,
 )
 from app.settings import Settings
@@ -230,3 +233,178 @@ async def test_history_rejects_cross_session_references(client: AsyncClient) -> 
             .where(game_events.c.session_id == first)
             .values(scene_run_id=foreign_run)
         )
+
+
+async def _save_snapshot(client: AsyncClient, headers: dict[str, str], response: Response) -> dict:
+    state = response.json()
+    saved = await client.post(
+        f"{ROOT}/{state['id']}/snapshots", headers=headers, json={"revision": state["revision"]}
+    )
+    assert saved.status_code == HTTPStatus.CREATED, saved.text
+    return saved.json()
+
+
+def _assert_restored_history(snapshot_id: UUID, restored_id: UUID) -> None:
+    with app.state.session_store.engine.connect() as connection:
+        source = connection.execute(
+            select(save_snapshots.c.payload).where(save_snapshots.c.id == snapshot_id)
+        ).scalar_one()
+        restored_cursor = connection.execute(
+            select(game_sessions.c.state).where(game_sessions.c.id == restored_id)
+        ).scalar_one()
+        new_log = connection.execute(
+            select(game_events).where(game_events.c.session_id == restored_id)
+        ).all()
+        new_scene_runs = connection.execute(
+            select(scene_runs).where(scene_runs.c.session_id == restored_id)
+        ).all()
+    old_log = {row["id"]: row for row in source["history"]["game_events"]}
+    old_scenes = {row["id"]: row for row in source["history"]["scene_runs"]}
+    new_by_id = {row.id: row for row in new_log}
+    new_by_sequence = {row.sequence: row for row in new_log}
+    assert len(old_log) == len(new_log)
+    assert set(old_log).isdisjoint(str(row.id) for row in new_log)
+    assert set(old_scenes).isdisjoint(str(row.id) for row in new_scene_runs)
+    assert {row["scenario_event_id"] for row in old_scenes.values()} == {
+        str(row.scenario_event_id) for row in new_scene_runs
+    }
+    for row in old_log.values():
+        clone = new_by_sequence[row["sequence"]]
+        assert clone.payload == row["payload"]
+        for reference in ("decision_event_id", "reported_event_id"):
+            target = row[reference]
+            clone_target = getattr(clone, reference)
+            if target is not None:
+                assert new_by_id[clone_target].sequence == old_log[target]["sequence"]
+            else:
+                assert clone_target is None
+    assert restored_cursor["current_event_id"] == str(
+        new_by_sequence[old_log[source["cursor"]["current_event_id"]]["sequence"]].id
+    )
+    assert restored_cursor["scene_run_id"] == str(
+        new_by_id[UUID(restored_cursor["current_event_id"])].scene_run_id
+    )
+
+
+async def test_snapshot_end_to_end(client: AsyncClient) -> None:  # noqa: PLR0915
+    """Resume a choice, restore the saved graph, and finish under the original version."""
+    headers = await account_headers(client, f"{uuid4().hex}@example.com")
+    stranger = await account_headers(client, f"{uuid4().hex}@example.com")
+    first = await start_game(client, headers)
+    invitation, _ = await play_to_stop(client, headers, first)
+    pending = invitation.json()
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://testserver"
+    ) as restarted:
+        resumed = await restarted.get(f"{ROOT}/latest", headers=headers)
+    assert resumed.status_code == HTTPStatus.OK, resumed.text
+    assert resumed.json() == pending
+
+    at_invitation = await _save_snapshot(client, headers, invitation)
+    assert at_invitation["game_date"] == "2026-12-10"
+    assert at_invitation["scene_name"] == "cafe_invitation"
+    choice_restore = await client.post(
+        f"/api/game/snapshots/{at_invitation['id']}/restore",
+        headers=headers,
+        json={"client_request_id": str(uuid4())},
+    )
+    assert choice_restore.status_code == HTTPStatus.CREATED, choice_restore.text
+    assert choice_restore.json()["status"] == "awaiting_choice"
+    assert choice_restore.json()["scene"] == pending["scene"]
+    assert choice_restore.json()["id"] != pending["id"]
+    chosen = await choose(client, headers, choice_restore, "invite_heroine_a")
+    assert chosen.status_code == HTTPStatus.OK, chosen.text
+    confession, _ = await play_to_stop(client, headers, chosen)
+    at_confession = await _save_snapshot(client, headers, confession)
+    assert at_confession["game_date"] == "2026-12-25"
+
+    listing = await client.get("/api/game/snapshots", headers=headers)
+    assert listing.json() == [at_confession, at_invitation]
+    assert (await client.get("/api/game/snapshots", headers=stranger)).json() == []
+    assert (
+        await client.post(
+            f"{ROOT}/{at_confession['session_id']}/snapshots",
+            headers=stranger,
+            json={"revision": at_confession["source_revision"]},
+        )
+    ).status_code == HTTPStatus.NOT_FOUND
+
+    path = f"/api/game/snapshots/{at_confession['id']}/restore"
+    request = {"client_request_id": str(uuid4())}
+    assert (
+        await client.post(path, headers=stranger, json=request)
+    ).status_code == HTTPStatus.NOT_FOUND
+
+    draft = prologue_v1()
+    draft.name = f"copy_{uuid4().hex}"
+    draft.version += 1
+    with app.state.session_store.engine.begin() as connection:
+        newer_id = register_and_publish(connection, draft)
+    other_scenario = await client.post(
+        ROOT,
+        headers=headers,
+        json={"client_request_id": str(uuid4()), "scenario_id": str(newer_id)},
+    )
+    assert other_scenario.status_code == HTTPStatus.CREATED, other_scenario.text
+    assert other_scenario.json()["scenario_id"] == str(newer_id)
+
+    source_ending = await choose(client, headers, confession, "no_confession")
+    assert source_ending.json()["ending"]["outcome"] == "single"
+    latest = await client.get(f"{ROOT}/latest", headers=headers)
+    assert latest.json() == source_ending.json()
+    restored = await client.post(path, headers=headers, json=request)
+    assert restored.status_code == HTTPStatus.CREATED, restored.text
+    state = restored.json()
+    assert state["id"] != at_confession["session_id"]
+    assert state["scenario_id"] == at_confession["scenario_id"] != str(newer_id)
+    assert state["scene"] == confession.json()["scene"]
+    assert state["revision"] == at_confession["source_revision"]
+    assert (await client.post(path, headers=headers, json=request)).json() == state
+
+    restored_id = UUID(state["id"])
+    _assert_restored_history(UUID(at_confession["id"]), restored_id)
+    memories = _memory_rows(restored_id)
+    assert set(memories) == {"heroine_a", "heroine_b", "heroine_c"}
+    assert memories["heroine_c"].reported_event_id == memories["heroine_a"].event_id
+    assert (
+        memories["heroine_a"].event_id
+        != _memory_rows(UUID(at_confession["session_id"]))["heroine_a"].event_id
+    )
+
+    ending = await choose(client, headers, restored, "confess_heroine_a")
+    assert ending.status_code == HTTPStatus.OK, ending.text
+    assert ending.json()["ending"] == {"outcome": "couple", "target_id": "heroine_a"}
+    assert _memory_rows(restored_id) == memories
+
+
+async def test_resume_dialogue_after_a_choice(client: AsyncClient) -> None:
+    """Keep the next line in the same scene before executing a selected jump."""
+    draft = prologue_v1()
+    draft.name = f"dialogue_{uuid4().hex}"
+    after_choice = Narration(type="narration", text="황태자는 대답을 기다렸다.")
+    draft.events[1].content.steps.append(after_choice)
+    with app.state.session_store.engine.begin() as connection:
+        scenario = register_and_publish(connection, draft)
+    headers = await account_headers(client, f"{uuid4().hex}@example.com")
+    start = await client.post(
+        ROOT,
+        json={"client_request_id": str(uuid4()), "scenario_id": str(scenario)},
+        headers=headers,
+    )
+    assert start.status_code == HTTPStatus.CREATED, start.text
+    pending, _ = await play_to_stop(client, headers, start)
+    chosen = await choose(client, headers, pending, "invite_heroine_b")
+    assert chosen.status_code == HTTPStatus.OK, chosen.text
+    scene = chosen.json()["scene"]
+    assert scene["id"] == "cafe_invitation"
+    assert scene["lines"][0]["text"] == after_choice.text
+    snapshot = await _save_snapshot(client, headers, chosen)
+    restored = await client.post(
+        f"/api/game/snapshots/{snapshot['id']}/restore",
+        json={"client_request_id": str(uuid4())},
+        headers=headers,
+    )
+    assert restored.status_code == HTTPStatus.CREATED, restored.text
+    assert restored.json()["scene"] == scene
+    _, scenes = await play_to_stop(client, headers, restored)
+    assert scenes == {"cafe_invitation", "cafe_reaction_b", "date_b", "christmas_confession"}

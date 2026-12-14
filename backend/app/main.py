@@ -9,10 +9,11 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, FastAPI
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.api.auth import Owner, require_token
+from app.api.auth import AccountOwner, Owner, require_token
 from app.api.auth import router as auth_router
 from app.api.dependencies import Store
 from app.api.errors import Error, error_responses, register_error_handlers
+from app.api.snapshots import router as snapshots_router
 from app.database import database_url, game_engine
 from app.sessions import SessionStore
 from app.settings import get_settings
@@ -78,6 +79,12 @@ def create_session(command: CreateSession, store: Store, owner: Owner) -> Sessio
     return store.create(command.client_request_id, owner, command.scenario_id)
 
 
+@game_router.get("/latest")
+def resume_latest(owner: AccountOwner, store: Store) -> SessionView:
+    """Resume the most recently committed game for the current account."""
+    return store.latest(owner)
+
+
 @game_router.get("/{session_id}")
 def read_session(session_id: UUID, store: Store, owner: Owner) -> SessionView:
     """Resume at the current scene, choice, or ending."""
@@ -101,3 +108,4 @@ def submit_choice(
 
 
 app.include_router(game_router)
+app.include_router(snapshots_router)

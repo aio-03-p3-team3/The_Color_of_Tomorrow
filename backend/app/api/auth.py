@@ -193,3 +193,13 @@ async def require_token(credentials: BearerCredentials, settings: RuntimeSetting
 
 
 Owner = Annotated[UUID | None, Depends(require_token)]
+
+
+async def require_account(owner: Owner) -> UUID:
+    """Require an account token for account-wide save operations."""
+    if owner is None:
+        raise ApiError(Error.ACCOUNT_REQUIRED)
+    return owner
+
+
+AccountOwner = Annotated[UUID, Depends(require_account)]

@@ -109,7 +109,6 @@ ContentStep = Annotated[
     Narration | Dialogue | Expression | ChoiceRequest | StoryEvent | EndingStep,
     Field(discriminator="type"),
 ]
-VisibleStep = Narration | Dialogue | ChoiceRequest | EndingStep
 
 
 class EventContent(ContentModel):

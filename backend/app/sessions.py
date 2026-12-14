@@ -1,6 +1,7 @@
 """Persistent sessions and atomic changes to their story revision."""
 
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from http import HTTPStatus
 from uuid import UUID, uuid4
 
@@ -34,14 +35,13 @@ class SavedSession:
         return cls(row.id, row.revision, row.scenario_id, state_type.model_validate(row.state))
 
 
-def _session_error(status: HTTPStatus, code: str, message: str) -> HTTPException:
+def session_error(status: HTTPStatus, code: str, message: str) -> HTTPException:
+    """Build the game API error envelope."""
     return HTTPException(status, detail={"code": code, "message": message})
 
 
 def _not_found() -> HTTPException:
-    return _session_error(
-        HTTPStatus.NOT_FOUND, "SESSION_NOT_FOUND", "게임 세션을 찾을 수 없습니다."
-    )
+    return session_error(HTTPStatus.NOT_FOUND, "SESSION_NOT_FOUND", "게임 세션을 찾을 수 없습니다.")
 
 
 def _move_legacy(state: GameState, choice: str | None) -> GameState:
@@ -58,11 +58,68 @@ def _move_legacy(state: GameState, choice: str | None) -> GameState:
     return next_state
 
 
-def _session_view(connection: Connection, saved: SavedSession) -> SessionView:
+def session_view(connection: Connection, saved: SavedSession) -> SessionView:
+    """Render a saved legacy or published session at its committed cursor."""
     if isinstance(saved.state, GameState):
         return present(saved.id, saved.revision, saved.state)
     return Timeline.load(connection, saved.scenario_id).present(
         saved.id, saved.scenario_id, saved.revision, saved.state
+    )
+
+
+def session_request(connection: Connection, request_id: UUID, owner: UUID | None) -> Row | None:
+    """Look up the session associated with an owner's creation request."""
+    return connection.execute(
+        select(game_sessions).where(
+            game_sessions.c.account_id == owner, game_sessions.c.client_request_id == request_id
+        )
+    ).one_or_none()
+
+
+def insert_session(
+    connection: Connection, saved: SavedSession, request_id: UUID, owner: UUID
+) -> bool:
+    """Reserve a session ID unless the owner already used this creation key."""
+    insert = sqlite_insert if connection.dialect.name == "sqlite" else pg_insert
+    statement = (
+        insert(game_sessions)
+        .values(
+            id=saved.id,
+            account_id=owner,
+            client_request_id=request_id,
+            scenario_id=saved.scenario_id,
+            revision=saved.revision,
+            state=saved.state.model_dump(mode="json"),
+            updated_at=datetime.now(UTC),
+        )
+        .on_conflict_do_nothing(index_elements=["account_id", "client_request_id"])
+        .returning(game_sessions.c.id)
+    )
+    return connection.execute(statement).scalar_one_or_none() is not None
+
+
+def lock_session(
+    connection: Connection,
+    session_id: UUID,
+    owner: UUID | None,
+    expected: int,
+    *,
+    advance_revision: bool = False,
+) -> SavedSession:
+    """Acquire the writer lock while verifying ownership and the expected revision."""
+    scope = (game_sessions.c.id == session_id) & (game_sessions.c.account_id == owner)
+    row = connection.execute(
+        update(game_sessions)
+        .where(scope, game_sessions.c.revision == expected)
+        .values(revision=expected + int(advance_revision))
+        .returning(game_sessions)
+    ).one_or_none()
+    if row is not None:
+        return SavedSession.from_row(row)
+    if connection.execute(select(game_sessions.c.id).where(scope)).scalar_one_or_none() is None:
+        raise _not_found()
+    raise session_error(
+        HTTPStatus.CONFLICT, "STALE_REVISION", "게임 상태가 바뀌었습니다. 다시 조회해 주세요."
     )
 
 
@@ -78,15 +135,12 @@ class SessionStore:
 
     def create(self, request_id: UUID, owner: UUID | None, scenario_id: UUID | None) -> SessionView:
         """Create a game pinned to a published version or recover an existing request."""
-        request_scope = (game_sessions.c.account_id == owner) & (
-            game_sessions.c.client_request_id == request_id
-        )
         with self.engine.connect() as connection:
-            existing = connection.execute(select(game_sessions).where(request_scope)).one_or_none()
+            existing = session_request(connection, request_id, owner)
             if existing is not None:
-                return _session_view(connection, SavedSession.from_row(existing))
+                return session_view(connection, SavedSession.from_row(existing))
             if owner is None:
-                raise _session_error(
+                raise session_error(
                     HTTPStatus.FORBIDDEN,
                     "ACCOUNT_REQUIRED",
                     "새 게임을 시작하려면 로그인해 주세요.",
@@ -104,38 +158,38 @@ class SessionStore:
                 published = published.where(scenario_metadata.c.id == scenario_id)
             pinned_id = connection.execute(published).scalar_one_or_none()
             if pinned_id is None:
-                raise _session_error(
+                raise session_error(
                     HTTPStatus.NOT_FOUND,
                     "SCENARIO_NOT_FOUND",
                     "게시된 시나리오를 찾을 수 없습니다.",
                 )
             timeline = Timeline.load(connection, pinned_id)
             opening = timeline.start()
-        insert = sqlite_insert if self.engine.dialect.name == "sqlite" else pg_insert
+        saved = SavedSession(uuid4(), 0, pinned_id, opening.cursor)
         with self.engine.begin() as connection:
-            row = connection.execute(
-                insert(game_sessions)
-                .values(
-                    id=uuid4(),
-                    account_id=owner,
-                    client_request_id=request_id,
-                    scenario_id=pinned_id,
-                    revision=0,
-                    state=opening.cursor.model_dump(mode="json"),
-                )
-                .on_conflict_do_nothing(index_elements=["account_id", "client_request_id"])
-                .returning(game_sessions)
-            ).one_or_none()
-            if row is None:
-                existing = connection.execute(select(game_sessions).where(request_scope)).one()
-                return _session_view(connection, SavedSession.from_row(existing))
-            cursor = HistoryWriter(connection, row.id).record(opening)
+            if not insert_session(connection, saved, request_id, owner):
+                existing = session_request(connection, request_id, owner)
+                return session_view(connection, SavedSession.from_row(existing))
+            cursor = HistoryWriter(connection, saved.id).record(opening)
             connection.execute(
                 update(game_sessions)
-                .where(game_sessions.c.id == row.id)
+                .where(game_sessions.c.id == saved.id)
                 .values(state=cursor.model_dump(mode="json"))
             )
-            return timeline.present(row.id, pinned_id, row.revision, cursor)
+            return timeline.present(saved.id, pinned_id, saved.revision, cursor)
+
+    def latest(self, owner: UUID) -> SessionView:
+        """Resume the account's most recently committed session."""
+        with self.engine.connect() as connection:
+            row = connection.execute(
+                select(game_sessions)
+                .where(game_sessions.c.account_id == owner)
+                .order_by(game_sessions.c.updated_at.desc().nulls_last(), game_sessions.c.id)
+                .limit(1)
+            ).one_or_none()
+            if row is None:
+                raise _not_found()
+            return session_view(connection, SavedSession.from_row(row))
 
     def read(self, session_id: UUID, owner: UUID | None) -> SessionView:
         """Resume a session at its current committed point."""
@@ -147,35 +201,15 @@ class SessionStore:
             ).one_or_none()
             if row is None:
                 raise _not_found()
-            return _session_view(connection, SavedSession.from_row(row))
+            return session_view(connection, SavedSession.from_row(row))
 
     def move(
         self, session_id: UUID, owner: UUID | None, revision: int, choice: str | None = None
     ) -> SessionView:
         """Advance or submit a choice once, with an atomic revision check."""
-        scope = (game_sessions.c.id == session_id) & (game_sessions.c.account_id == owner)
         try:
             with self.engine.begin() as connection:
-                row = connection.execute(
-                    update(game_sessions)
-                    .where(scope, game_sessions.c.revision == revision)
-                    .values(revision=revision + 1)
-                    .returning(game_sessions)
-                ).one_or_none()
-                if row is None:
-                    if (
-                        connection.execute(
-                            select(game_sessions.c.id).where(scope)
-                        ).scalar_one_or_none()
-                        is None
-                    ):
-                        raise _not_found()
-                    raise _session_error(
-                        HTTPStatus.CONFLICT,
-                        "STALE_REVISION",
-                        "게임 상태가 바뀌었습니다. 다시 조회해 주세요.",
-                    )
-                saved = SavedSession.from_row(row)
+                saved = lock_session(connection, session_id, owner, revision, advance_revision=True)
                 if isinstance(saved.state, GameState):
                     state = _move_legacy(saved.state, choice)
                     view = present(session_id, saved.revision, state)
@@ -186,7 +220,9 @@ class SessionStore:
                     state = writer.record(timeline.move(previous, choice), previous, choice)
                     view = timeline.present(session_id, saved.scenario_id, saved.revision, state)
                 connection.execute(
-                    update(game_sessions).where(scope).values(state=state.model_dump(mode="json"))
+                    update(game_sessions)
+                    .where(game_sessions.c.id == saved.id)
+                    .values(state=state.model_dump(mode="json"), updated_at=datetime.now(UTC))
                 )
                 return view
         except InvalidMoveError as exc:
@@ -195,4 +231,4 @@ class SessionStore:
                 if exc.error == MoveError.INVALID_CHOICE
                 else HTTPStatus.CONFLICT
             )
-            raise _session_error(status, exc.error.name, exc.error.value) from exc
+            raise session_error(status, exc.error.name, exc.error.value) from exc

@@ -88,6 +88,8 @@ game_sessions = sa.Table(
     sa.Column(
         "scenario_id", sa.Uuid, sa.ForeignKey("scenario_metadata.id", name="fk_sessions_scenario")
     ),
+    sa.Column("updated_at", UTCDateTime()),
+    sa.Index("ix_sessions_account_updated", "account_id", "updated_at"),
     sa.UniqueConstraint("account_id", "client_request_id", name="uq_sessions_account_request"),
 )
 sa.Index(
@@ -212,4 +214,17 @@ character_memories = sa.Table(
     sa.Column("emotion_at_event", json_document),
     sa.Column("importance", sa.Numeric),
     sa.CheckConstraint("importance BETWEEN 0 AND 1", name="ck_character_memories_importance"),
+)
+
+save_snapshots = sa.Table(
+    "save_snapshots",
+    metadata,
+    sa.Column("id", sa.Uuid, primary_key=True),
+    sa.Column("session_id", sa.Uuid, sa.ForeignKey("visual_novel_sessions.id"), nullable=False),
+    sa.Column("scenario_id", sa.Uuid, sa.ForeignKey("scenario_metadata.id"), nullable=False),
+    sa.Column("source_revision", sa.Integer, nullable=False),
+    sa.Column("saved_at", UTCDateTime(), nullable=False),
+    sa.Column("payload", json_document, nullable=False),
+    sa.CheckConstraint("source_revision >= 0", name="ck_save_snapshots_revision"),
+    sa.Index("ix_save_snapshots_session", "session_id"),
 )

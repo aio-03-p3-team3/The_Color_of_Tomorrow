@@ -15,6 +15,7 @@ class Error(Enum):
     """Public codes and messages for authentication failures."""
 
     AUTH_REQUIRED = HTTPStatus.UNAUTHORIZED, "Bearer 토큰이 필요합니다."
+    ACCOUNT_REQUIRED = HTTPStatus.FORBIDDEN, "계정 로그인이 필요합니다."
     INVALID_API_KEY = HTTPStatus.UNAUTHORIZED, "고정 키가 올바르지 않습니다."
     INVALID_CREDENTIALS = HTTPStatus.UNAUTHORIZED, "이메일 또는 비밀번호가 올바르지 않습니다."
     EMAIL_ALREADY_REGISTERED = HTTPStatus.CONFLICT, "이미 가입된 이메일입니다."

@@ -50,6 +50,7 @@ class Cursor(BaseModel):
     ended: bool = False
     scene_run_id: UUID | None = None
     current_event_id: UUID | None = None
+    restored_from_snapshot_id: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -196,11 +197,12 @@ class Timeline:
         event = self.by_id[cursor.event_id]
         content = event.content
         step = content.steps[cursor.step_index]
-        expressions = {
-            cue.character_id: cue.expression
-            for cue in content.steps[: cursor.step_index]
-            if isinstance(cue, Expression)
-        }
+        expressions = {}
+        for cue in content.steps[: cursor.step_index]:
+            if isinstance(cue, Expression):
+                expressions[cue.character_id] = cue.expression
+            elif isinstance(cue, Dialogue) and cue.expression is not None:
+                expressions[cue.speaker_id] = cue.expression
         choices = []
         ending = None
         if isinstance(step, Dialogue):

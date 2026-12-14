@@ -17,8 +17,15 @@ def upgrade() -> None:
     postgres = op.get_context().dialect.name == "postgresql"
     schema = "game" if postgres else None
     old_unique = f"{TABLE}_client_request_id_key" if postgres else f"uq_{TABLE}_client_request_id"
+    # Some pre-Alembic SQLite files use inline uniqueness that batch reflection
+    # does not carry forward into the table created by the preceding revision.
+    has_old_unique = postgres or any(
+        unique["column_names"] == ["client_request_id"]
+        for unique in sa.inspect(op.get_bind()).get_unique_constraints(TABLE)
+    )
     with op.batch_alter_table(TABLE, schema=schema, naming_convention=SQLITE_UNIQUE) as batch:
-        batch.drop_constraint(old_unique, type_="unique")
+        if has_old_unique:
+            batch.drop_constraint(old_unique, type_="unique")
         batch.create_unique_constraint(
             "uq_sessions_account_request", ["account_id", "client_request_id"]
         )
