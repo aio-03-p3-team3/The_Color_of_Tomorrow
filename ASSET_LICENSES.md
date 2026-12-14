@@ -13,3 +13,16 @@
 | 변경 사항 | 파일명과 저장 위치만 변경. 이미지 픽셀은 수정하지 않음 |
 
 LivePBR은 이 텍스처를 CC0 1.0으로 배포하며 상업적·비상업적 사용과 수정이 가능하고 출처 표기를 요구하지 않는다. 출처를 확인할 수 있도록 제공처와 원본 다운로드 링크를 기록한다.
+
+## UI 붓터치
+
+| 항목 | 내용 |
+| --- | --- |
+| 파일 | `frontend/public/assets/ui/brushes/sumi-brush-stroke.png` |
+| 에셋 | Sumi Brush Stroke Dry Streak Sweep |
+| 제공처 | [Free Game 3D Assets](https://3d.freegameui.net/en/decals/sumi-brush-stroke-dry-streak-black-restaurant-overlay-130611) |
+| 원본 다운로드 | [투명 PNG, 1024 × 512](https://3d-api.freegameui.net/files/decals/sumi-brush-stroke-dry-streak-black-restaurant-overlay-130611/801f75494644/image.png?dl=1) |
+| 라이선스 | [CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/) |
+| 변경 사항 | 파일명과 저장 위치만 변경. 이미지 픽셀은 수정하지 않음 |
+
+제공처는 이 에셋을 CC0 1.0으로 배포하며 상업적 이용, 수정, 재배포를 허용하고 출처 표기를 요구하지 않는다. 게임에서는 검은 원본을 이름표·제목 장식에 사용하고 CSS mask를 통해 선택 상태에 연지색을 입힌다.

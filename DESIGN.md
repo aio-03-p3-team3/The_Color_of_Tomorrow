@@ -191,15 +191,13 @@ shadcn/ui는 접근 가능한 입력·버튼·모달의 기반으로 사용한�
 
 ## 4. 에셋 제작 명세
 
-모든 경로는 `public/assets/ui/` 기준이다. 아래 파일명은 구현 계약이며 실제 파일을 제공하거나 수집한 상태를 뜻하지 않는다.
+모든 경로는 `public/assets/ui/` 기준이다. 미수급 항목은 제작 계약이며, 실제 파일의 포함 여부는 저장소에서 확인한다.
 
 | 파일명 | 형식 / 원본 크기 | 제작 및 사용 |
 | --- | --- | --- |
 | `textures/hanji.png` | PNG, 2048² | 닥나무 한지 베이스 컬러. CC0, 심리스 반복 가능 |
 | `textures/ink-reveal.png` | PNG, 1024² | 회색조 먹 번짐 마스크, 알파 또는 명도 기준 명시 |
-| `brushes/nameplate.png` | 투명 PNG, 1024×256 | 검은 가로 붓터치, 글자 없음 |
-| `brushes/choice-active.png` | 투명 PNG, 1024×192 | 연지색 붓터치, 글자 없음 |
-| `brushes/heading.png` | 투명 PNG, 1024×256 | 제목 장식용 검은 붓터치 |
+| `brushes/sumi-brush-stroke.png` | 투명 PNG, 1024×512 | CC0 검은 수묵 붓획. 이름표·제목 장식에 재사용하고 선택 강조는 알파 마스크에 연지색을 입혀 사용 |
 | `frames/dialogue-frame.svg` | SVG, viewBox 1840×280 | 이중 외곽선과 절제된 창호 모서리 |
 | `frames/panel-frame.svg` | SVG | 메뉴 및 모달 프레임, 반응형 테두리 |
 | `ornaments/lattice-corner.svg` | SVG, viewBox 0 0 96 96 | 모서리 장식, 회전·반전하여 재사용 |
@@ -215,6 +213,8 @@ shadcn/ui는 접근 가능한 입력·버튼·모달의 기반으로 사용한�
 **SVG 규칙:** viewBox 포함, 불필요한 metadata 제거, 스크립트·외부 리소스 금지, 의미 없는 clipping 제거. 단색 벡터는 편집 가능한 path 기반으로 제작한다. 외부 `<img>`로 쓰는 SVG의 색상은 파일에 지정하거나 CSS mask로 적용한다(`currentColor`가 부모에서 전달된다고 가정하지 않는다).
 
 **PNG 규칙:** 투명 배경, sRGB, 흰색 헤일로 제거, 그림자와 글자 미포함. 수묵 및 붓결은 억지로 벡터화하지 않는다.
+
+붓터치 에셋은 원본 알파와 붓결을 보존한다. 색이 필요한 상태는 에셋을 복제해 색칠하지 않고 CSS mask로 단색을 입힌다. 예를 들어 선택 강조에는 `bg-rouge`를 사용하고 `mask-image`에 `sumi-brush-stroke.png`를 지정한다.
 
 **라이선스:** 박물관 및 문화포털 이미지의 권리 조건을 개별 확인한다. 상업 이용과 수정이 모두 허용되는 자료만 사용하고, 출처 표시 조건과 게임 내 크레딧을 `ASSET_LICENSES.md`에 기록한다. 원본 사진 자체를 허가 없이 패키징하지 않는다.
 
@@ -430,7 +430,7 @@ export function DialogueBox({
       {speaker && (
         <div className="absolute -top-12 left-14 z-40 grid min-h-20 w-100 place-items-center px-12 font-serif text-3xl font-bold text-hanji @max-game-medium/stage:-top-9 @max-game-medium/stage:left-10 @max-game-medium/stage:min-h-14 @max-game-medium/stage:w-72 @max-game-medium/stage:px-8 @max-game-medium/stage:text-2xl @max-game-compact/stage:-top-6 @max-game-compact/stage:left-8 @max-game-compact/stage:min-h-11 @max-game-compact/stage:w-48 @max-game-compact/stage:px-6 @max-game-compact/stage:text-lg">
           <img className="pointer-events-none absolute inset-0 z-0 size-full select-none object-fill"
-            src={UI + "/brushes/nameplate.png"}
+            src={UI + "/brushes/sumi-brush-stroke.png"}
             alt="" aria-hidden="true" />
           <img className="pointer-events-none absolute -left-3 -top-2 z-10 w-18 select-none @max-game-medium/stage:-left-2 @max-game-medium/stage:-top-1 @max-game-medium/stage:w-12 @max-game-compact/stage:w-10"
             src={UI + "/ornaments/plum-flower.png"}
@@ -469,6 +469,15 @@ export function GameStage({ children }: { children: ReactNode }) {
     </main>
   )
 }
+```
+
+연지색 선택지 붓터치는 같은 알파를 마스크로 재사용한다.
+
+```tsx
+<span
+  className="pointer-events-none absolute inset-0 bg-rouge [mask-image:url('/assets/ui/brushes/sumi-brush-stroke.png')] [mask-position:center] [mask-repeat:no-repeat] [mask-size:100%_100%]"
+  aria-hidden="true"
+/>
 ```
 
 `GameStage`는 크기 기준이 되는 `stage` 컨테이너를 제공한다. 구현 시 Tailwind 클래스와 실제 한지·프레임 에셋을 함께 검수한다. 모서리 4종, 이름표의 가로 길이, 다음 버튼과 대사의 겹침을 확인하고 긴 화자명과 큰 글자 설정에서 레이아웃을 조정한다. 에셋이 누락된 개발 환경에서는 단색 fallback을 사용하되 배포 전에 교체한다.
