@@ -21,4 +21,5 @@
 | 경로 | 내용 |
 |---|---|
 | `docs/DEVELOPMENT.md` | 로컬 프런트엔드 실행, 검사, 빌드 안내 |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 고정 시나리오, 캐릭터 상태와 기억, 저장·복원 DB 설계 |
 | `docs/deploy.md` | 기존 배포 계획 문서. 현재 실행 구성과 맞지 않을 수 있습니다. |

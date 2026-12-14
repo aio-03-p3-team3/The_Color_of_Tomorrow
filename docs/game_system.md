@@ -46,7 +46,7 @@ Director는 서사와 대화 블록의 진행 방향을 결정하고, Screenwrit
 
 ## 03. 일일 시나리오 및 장면 구성
 
-매일 Director가 일일 계획을 작성하고 Screenwriter가 장면별 반정형 시나리오를 구체화한다. 고정 대사는 필수가 아니다.
+Director가 그날 진행할 장면을 정하고 Screenwriter가 생성 구간의 반정형 시나리오를 구체화한다. 미리 작성한 고정 장면은 등록된 대사, 분기, 배경 및 BGM으로 진행한다. 장면 등록과 DB 저장 방식은 [시스템 아키텍처](ARCHITECTURE.md#1-고정-시나리오와-생성-시나리오)를 참고한다.
 
 ```mermaid
 flowchart TD
