@@ -35,7 +35,7 @@ Biome 검사 범위와 예외는 [frontend/biome.json](../frontend/biome.json)�
 
 | 영역 | 기술 | 적용 범위 |
 | --- | --- | --- |
-| 프런트엔드 | React 19, TypeScript, Vite, Tailwind CSS v4, Node.js 24, npm | 데스크톱 웹 화면과 로컬 개발·빌드 |
+| 프런트엔드 | React 19, TypeScript, Vite, Tailwind CSS v4, Lucide React, Node.js 24, npm | 데스크톱 웹 화면과 로컬 개발·빌드 |
 | 백엔드 | Python 3.12 이상, uv, FastAPI, Uvicorn, Pydantic Settings | 고정 시나리오의 세션 생성·조회, 장면 진행, 선택 제출 API |
 | 인증 | Argon2id, PyJWT, HS256 | 이메일·비밀번호 로그인과 게임 API의 Bearer 인증 |
 | DB | PostgreSQL 17, psycopg 3, SQLAlchemy 2, Alembic, SQLite | Compose는 PostgreSQL, 단독 로컬 실행은 기본적으로 SQLite에 세션 저장 |
