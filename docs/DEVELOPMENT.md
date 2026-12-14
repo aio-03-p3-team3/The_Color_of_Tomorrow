@@ -15,6 +15,12 @@ npm run dev --prefix frontend
 
 [http://127.0.0.1:5173](http://127.0.0.1:5173)에서 기본 화면을 확인한다. 이 절차에는 Docker나 루트 `.env`가 필요 없다.
 
+### Storybook
+
+저장소 루트에서 `npm run storybook --prefix frontend`를 실행하고 [http://127.0.0.1:6006](http://127.0.0.1:6006)을 연다. 백엔드 없이 기존 시작 화면을 전체 화면 스토리로 미리 볼 수 있다. 새 스토리는 해당 컴포넌트 옆에 `*.stories.tsx`로 작성한다.
+
+`npm run build-storybook --prefix frontend`는 정적 미리보기를 `frontend/storybook-static/`에 생성한다.
+
 ## 프런트엔드 검사와 빌드
 
 저장소 루트에서 명령을 실행한다.
