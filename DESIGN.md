@@ -197,7 +197,8 @@ shadcn/ui는 접근 가능한 입력·버튼·모달의 기반으로 사용한�
 | --- | --- | --- |
 | `textures/hanji.png` | PNG, 2048² | 닥나무 한지 베이스 컬러. CC0, 심리스 반복 가능 |
 | `textures/ink-reveal.png` | PNG, 1024² | 회색조 먹 번짐 마스크, 알파 또는 명도 기준 명시 |
-| `brushes/sumi-brush-stroke.png` | 투명 PNG, 1024×512 | CC0 검은 수묵 붓획. 이름표·제목 장식에 재사용하고 선택 강조는 알파 마스크에 연지색을 입혀 사용 |
+| `brushes/sumi-brush-stroke-straight.png` | 투명 PNG, 1024×512 | CC0 수평 평붓 획. 이름표와 선택지 배경의 기본 붓터치 |
+| `brushes/sumi-brush-stroke.png` | 투명 PNG, 1024×512 | CC0 휘어진 수묵 붓획. 장면이나 제목의 선택적 장식. 이름표 기본형으로 사용하지 않음 |
 | `frames/dialogue-frame.svg` | SVG, viewBox 1840×280 | 이중 외곽선과 절제된 창호 모서리 |
 | `frames/panel-frame.svg` | SVG | 메뉴 및 모달 프레임, 반응형 테두리 |
 | `ornaments/lattice-corner.svg` | SVG, viewBox 0 0 96 96 | 모서리 장식, 회전·반전하여 재사용 |
@@ -214,7 +215,7 @@ shadcn/ui는 접근 가능한 입력·버튼·모달의 기반으로 사용한�
 
 **PNG 규칙:** 투명 배경, sRGB, 흰색 헤일로 제거, 그림자와 글자 미포함. 수묵 및 붓결은 억지로 벡터화하지 않는다.
 
-붓터치 에셋은 원본 알파와 붓결을 보존한다. 색이 필요한 상태는 에셋을 복제해 색칠하지 않고 CSS mask로 단색을 입힌다. 예를 들어 선택 강조에는 `bg-rouge`를 사용하고 `mask-image`에 `sumi-brush-stroke.png`를 지정한다.
+붓터치 에셋은 원본 알파와 붓결을 보존한다. 이름표와 선택지에는 수평 일자형을 기본 사용한다. 휘어진 붓획은 별도의 장식이 필요할 때만 사용한다. 색이 필요한 상태는 에셋을 복제해 색칠하지 않고 CSS mask로 단색을 입힌다. 예를 들어 선택 강조에는 `bg-rouge`를 사용하고 `mask-image`에 `sumi-brush-stroke-straight.png`를 지정한다.
 
 **라이선스:** 박물관 및 문화포털 이미지의 권리 조건을 개별 확인한다. 상업 이용과 수정이 모두 허용되는 자료만 사용하고, 출처 표시 조건과 게임 내 크레딧을 `ASSET_LICENSES.md`에 기록한다. 원본 사진 자체를 허가 없이 패키징하지 않는다.
 
@@ -430,7 +431,7 @@ export function DialogueBox({
       {speaker && (
         <div className="absolute -top-12 left-14 z-40 grid min-h-20 w-100 place-items-center px-12 font-serif text-3xl font-bold text-hanji @max-game-medium/stage:-top-9 @max-game-medium/stage:left-10 @max-game-medium/stage:min-h-14 @max-game-medium/stage:w-72 @max-game-medium/stage:px-8 @max-game-medium/stage:text-2xl @max-game-compact/stage:-top-6 @max-game-compact/stage:left-8 @max-game-compact/stage:min-h-11 @max-game-compact/stage:w-48 @max-game-compact/stage:px-6 @max-game-compact/stage:text-lg">
           <img className="pointer-events-none absolute inset-0 z-0 size-full select-none object-fill"
-            src={UI + "/brushes/sumi-brush-stroke.png"}
+            src={UI + "/brushes/sumi-brush-stroke-straight.png"}
             alt="" aria-hidden="true" />
           <img className="pointer-events-none absolute -left-3 -top-2 z-10 w-18 select-none @max-game-medium/stage:-left-2 @max-game-medium/stage:-top-1 @max-game-medium/stage:w-12 @max-game-compact/stage:w-10"
             src={UI + "/ornaments/plum-flower.png"}
@@ -475,7 +476,7 @@ export function GameStage({ children }: { children: ReactNode }) {
 
 ```tsx
 <span
-  className="pointer-events-none absolute inset-0 bg-rouge [mask-image:url('/assets/ui/brushes/sumi-brush-stroke.png')] [mask-position:center] [mask-repeat:no-repeat] [mask-size:100%_100%]"
+  className="pointer-events-none absolute inset-0 bg-rouge [mask-image:url('/assets/ui/brushes/sumi-brush-stroke-straight.png')] [mask-position:center] [mask-repeat:no-repeat] [mask-size:100%_100%]"
   aria-hidden="true"
 />
 ```
