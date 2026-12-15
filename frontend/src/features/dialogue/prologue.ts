@@ -26,7 +26,7 @@ export const cafeArt = {
   portraits: [
     { speaker: 'A', path: 'characters/heroine_a/date/neutral.png' },
     { speaker: 'B', path: 'characters/heroine_b/date/neutral.png' },
-    { speaker: 'C', path: 'characters/heroine_c/date/surprised.png' },
+    { speaker: 'C', path: 'characters/heroine_c/default/neutral_03.png' },
   ],
 } as const;
 

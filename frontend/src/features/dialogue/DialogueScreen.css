@@ -114,6 +114,8 @@
   margin-block-end: -3%;
   object-fit: contain;
   object-position: bottom;
+  transform: scale(1.08);
+  transform-origin: center bottom;
   filter: brightness(.8) drop-shadow(0 6px 14px rgb(33 29 25 / 42%));
 }
 
