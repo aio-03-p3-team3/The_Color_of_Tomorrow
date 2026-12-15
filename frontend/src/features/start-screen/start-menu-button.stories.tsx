@@ -29,7 +29,6 @@ const meta = {
 
 type Story = StoryObj<typeof meta>;
 
-// biome-ignore lint/style/noDefaultExport: Storybook reads the story metadata from the default export.
 export default meta;
 
 export const Default: Story = { name: '기본' };
