@@ -1,5 +1,16 @@
 {
-  "background": [],
+  "background": [
+    {
+      "background_id": "cafe_023",
+      "location": "cafe",
+      "time": "evening",
+      "weather": "snow",
+      "description": "한옥 카페 창밖으로 눈이 내리는 겨울 저녁",
+      "season": "winter",
+      "mood": ["warm", "romantic"],
+      "path": "backgrounds/cafe/evening/snow/cafe_023.webp"
+    }
+  ],
   "character": [
     {
       "character_id": "heroine_a",

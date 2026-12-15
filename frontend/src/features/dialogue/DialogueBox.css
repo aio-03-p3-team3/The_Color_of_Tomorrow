@@ -1,0 +1,142 @@
+.dialogue-box {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  align-content: space-between;
+  gap: 4px;
+  min-block-size: clamp(184px, 14.6cqw, 280px);
+  margin: 0 clamp(12px, 2.08cqw, 40px) max(clamp(12px, 1.67cqw, 32px), env(safe-area-inset-bottom));
+  padding: clamp(27px, 2.75cqw, 53px) clamp(22px, 12cqw, 230px) clamp(10px, 1.2cqw, 23px);
+  border: 1px solid var(--vn-gold);
+  background: var(--vn-paper);
+  color: var(--vn-ink);
+  box-shadow: 0 4px 16px rgb(38 37 34 / 14%);
+}
+
+.dialogue-box::before {
+  position: absolute;
+  z-index: -2;
+  inset: 0;
+  background: url('/assets/ui/textures/hanji.png') center / 640px repeat;
+  mix-blend-mode: multiply;
+  opacity: .19;
+  pointer-events: none;
+  content: '';
+}
+
+.dialogue-box__frame {
+  position: absolute;
+  z-index: -1;
+  inset: 6px;
+  border: 1px solid rgb(137 119 95 / 55%);
+  pointer-events: none;
+}
+
+.dialogue-box__corner {
+  --corner-size: clamp(19px, 3cqw, 58px);
+  position: absolute;
+  inline-size: var(--corner-size);
+  block-size: var(--corner-size);
+  color: var(--vn-gold);
+  background:
+    linear-gradient(currentColor, currentColor) 0 0 / 72% 1px,
+    linear-gradient(currentColor, currentColor) 0 0 / 1px 72%,
+    linear-gradient(currentColor, currentColor) 35% 40% / 60% 1px,
+    linear-gradient(currentColor, currentColor) 40% 35% / 1px 60%,
+    repeating-linear-gradient(90deg, transparent 0 28%, currentColor 28% 31%, transparent 31% 33%) 0 0 / 70% 40%,
+    repeating-linear-gradient(0deg, transparent 0 28%, currentColor 28% 31%, transparent 31% 33%) 0 100% / 40% 100%;
+  background-repeat: no-repeat;
+}
+
+.dialogue-box__corner:nth-child(1) { inset: 4px auto auto 4px; }
+.dialogue-box__corner:nth-child(2) { inset: 4px 4px auto auto; transform: scaleX(-1); }
+.dialogue-box__corner:nth-child(3) { inset: auto auto 4px 4px; transform: scaleY(-1); }
+.dialogue-box__corner:nth-child(4) { inset: auto 4px 4px auto; transform: scale(-1); }
+
+.dialogue-box__watermark {
+  position: absolute;
+  z-index: -1;
+  inset: 50% auto auto 50%;
+  inline-size: min(78%, 12.5cqw, 240px);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  background: var(--vn-gold);
+  mask: url('/assets/ui/ornaments/royal-dragon.webp') center / contain no-repeat;
+  mix-blend-mode: multiply;
+  opacity: .1;
+  pointer-events: none;
+}
+
+.dialogue-box__name {
+  position: absolute;
+  inset: 0 auto auto clamp(8px, 2.5cqw, 48px);
+  transform: translateY(-57%);
+  display: grid;
+  place-items: center start;
+  min-inline-size: clamp(116px, 15cqw, 288px);
+  max-inline-size: calc(100% - 24px);
+  min-block-size: clamp(43px, 4.2cqw, 80px);
+  padding: 6px clamp(27px, 3.2cqw, 61px);
+  isolation: isolate;
+  color: var(--vn-paper);
+  font-size: clamp(20px, 1.78cqw, 34px);
+  font-weight: 700;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.dialogue-box__name::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: var(--vn-ink);
+  mask: url('/assets/ui/brushes/sumi-brush-stroke-straight.png') center / 110% 325% no-repeat;
+  content: '';
+}
+
+.dialogue-box__text {
+  display: grid;
+  font-size: clamp(20px, 1.98cqw, 38px);
+  line-height: 1.58;
+  letter-spacing: -.015em;
+  white-space: pre-wrap;
+}
+
+.dialogue-box__text > * { grid-area: 1 / 1; }
+.dialogue-box__measure { visibility: hidden; }
+
+.dialogue-box__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--vn-muted);
+  font: 500 clamp(13px, 1cqw, 19px) / 1.4 var(--vn-interface);
+}
+
+.dialogue-box__page {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.dialogue-box__advance {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-block-size: 44px;
+  min-inline-size: 44px;
+  padding-inline: 8px;
+  color: var(--vn-rouge);
+  font-weight: 700;
+  text-align: end;
+  cursor: pointer;
+}
+
+.dialogue-box__advance:hover { background: var(--vn-hover); }
+.dialogue-box__advance:focus-visible { outline: 2px solid var(--vn-rouge); outline-offset: 2px; }
+
+@media (max-width: 700px) and (orientation: portrait) {
+  .dialogue-box { padding-inline: 24px; }
+  .dialogue-box__watermark { inline-size: min(132px, 40%); }
+}

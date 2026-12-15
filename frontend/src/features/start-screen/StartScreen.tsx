@@ -6,23 +6,13 @@ import './StartScreen.css';
 
 const menuItems = [
   { label: '시작하기', icon: 'play' },
-  { label: '이어하기', icon: 'folder' },
-  { label: '설정', icon: 'settings' },
-  { label: '나가기', icon: 'exit' },
+  { label: '이어하기', icon: 'folder', message: '이어할 기록이 없습니다.' },
+  { label: '설정', icon: 'settings', message: '설정 화면은 다음 단계에서 연결됩니다.' },
+  { label: '나가기', icon: 'exit', message: '나가려면 이 창을 닫아 주세요.' },
 ] as const;
 
-export function StartScreen() {
+export function StartScreen({ onStart }: { onStart: () => void }) {
   const [message, setMessage] = useState('');
-
-  function handleMenu(label: string) {
-    const messages: Record<string, string> = {
-      시작하기: '새로운 이야기를 시작합니다.',
-      이어하기: '이어할 기록이 없습니다.',
-      설정: '설정 화면은 다음 단계에서 연결됩니다.',
-      나가기: '나가려면 이 창을 닫아 주세요.',
-    };
-    setMessage(messages[label]);
-  }
 
   return (
     <main
@@ -51,7 +41,7 @@ export function StartScreen() {
               key={item.label}
               icon={item.icon}
               emphasized={index === 0}
-              onClick={() => handleMenu(item.label)}
+              onClick={'message' in item ? () => setMessage(item.message) : onStart}
             >
               {item.label}
             </StartMenuButton>

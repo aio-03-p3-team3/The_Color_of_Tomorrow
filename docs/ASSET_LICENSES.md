@@ -1,5 +1,12 @@
 # 에셋 라이선스
 
+## 대화 화면 에셋
+
+| 파일 | 출처 및 처리 |
+| --- | --- |
+| `frontend/public/assets/backgrounds/cafe/evening/snow/cafe_023.webp` | 프로젝트의 겨울 카페 장면을 위해 OpenAI 이미지 생성으로 제작한 배경. WebP로 변환하여 사용. |
+| `frontend/public/assets/ui/ornaments/royal-dragon.webp` | 프로젝트에서 제공한 `Antique Gold Imperial Dragon Emblem.png`의 투명 WebP 축소본. 대화창에서 단색 CSS 마스크로 사용. |
+
 ## UI 한지 텍스처
 
 | 항목 | 내용 |

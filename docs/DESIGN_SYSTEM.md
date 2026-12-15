@@ -107,6 +107,7 @@ export const Emphasized: Story = {
 | --- | --- |
 | **게임 → 메뉴 버튼** | `Docs`에서 props 설명을 읽고, `기본`의 `Controls`에서 라벨·아이콘·강조 여부를 바꿔 본다. `강조`에서 주 동작의 모양을 확인하고 `키보드 활성화`의 `Interactions`에서 Tab으로 포커스한 버튼이 Space로 활성화되는지 확인한다. [버튼 스토리](../frontend/src/features/start-screen/start-menu-button.stories.tsx) |
 | **게임 → 시작 화면** | `기본`에서 전체 배치를, `모바일`에서 좁은 화면의 로고와 메뉴를 확인한다. `키보드 메뉴 선택`의 `Interactions`에서 메뉴 간 포커스 이동과 Enter 입력 후 상태 메시지를 확인한다. [화면 스토리](../frontend/src/features/start-screen/start-screen.stories.tsx) |
+| **게임 → 대화 화면** | `인물 대사`에서 이름표와 워터마크를, `내레이션`에서 이름표가 없는 상태를 확인한다. `모바일`에서는 긴 문장이 조작 영역과 겹치지 않는지 확인한다. `키보드 진행과 대화 기록`은 Enter 진행과 기록 창 닫기 후 포커스 복귀를 검증한다. [대화 화면 스토리](../frontend/src/features/dialogue/dialogue-screen.stories.tsx) |
 
 변경한 스토리에서 `Accessibility` 패널을 실행하고, Tab 이동 순서와 보이는 포커스 표시를 직접 확인한다. 반응형 UI는 모바일 폭에서 텍스트나 조작 요소가 잘리거나 가로 스크롤이 생기는지 확인한다. 스크린 리더가 상태를 읽어야 하는 화면에서는 상태 영역이 선택 결과를 전달하는지도 확인한다. [Storybook 접근성 테스트](https://storybook.js.org/docs/writing-tests/accessibility-testing)
 

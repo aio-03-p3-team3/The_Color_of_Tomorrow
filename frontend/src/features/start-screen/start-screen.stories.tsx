@@ -1,17 +1,18 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect } from 'storybook/test';
+import { expect, fn } from 'storybook/test';
 import { StartScreen } from './StartScreen';
 
 const meta = {
   title: '게임/시작 화면',
   component: StartScreen,
   tags: ['autodocs'],
+  args: { onStart: fn() },
+  argTypes: { onStart: { control: false, description: '프롤로그를 열 때 호출하는 함수' } },
   parameters: {
     layout: 'fullscreen',
     docs: {
       description: {
-        component:
-          '게임 타이틀과 시작 메뉴를 표시합니다. 선택 결과는 메뉴 아래 상태 영역에 표시합니다.',
+        component: '게임 타이틀과 시작 메뉴를 표시합니다. 시작을 선택하면 프롤로그를 엽니다.',
       },
     },
   },
@@ -31,7 +32,7 @@ export const Mobile: Story = {
 
 export const MenuFeedback: Story = {
   name: '키보드 메뉴 선택',
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ args, canvas, userEvent }) => {
     const startButton = canvas.getByRole('button', { name: '시작하기' });
     const resumeButton = canvas.getByRole('button', { name: '이어하기' });
     const status = canvas.getByRole('status');
@@ -39,7 +40,7 @@ export const MenuFeedback: Story = {
     await userEvent.tab();
     await expect(startButton).toHaveFocus();
     await userEvent.keyboard('{Enter}');
-    await expect(status).toHaveTextContent('새로운 이야기를 시작합니다.');
+    await expect(args.onStart).toHaveBeenCalledTimes(1);
 
     await userEvent.tab();
     await expect(resumeButton).toHaveFocus();
