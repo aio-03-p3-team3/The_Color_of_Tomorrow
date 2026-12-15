@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { FolderOpen, LogOut, Play, Settings, type LucideIcon } from 'lucide-react';
+import { FolderOpen, LogOut, type LucideIcon, Play, Settings } from 'lucide-react';
+import './StartMenuButton.css';
 
 type MenuIcon = 'play' | 'folder' | 'settings' | 'exit';
 
@@ -17,7 +18,12 @@ const icons: Record<MenuIcon, LucideIcon> = {
   exit: LogOut,
 };
 
-export function StartMenuButton({ children, icon, emphasized = false, onClick }: StartMenuButtonProps) {
+export function StartMenuButton({
+  children,
+  icon,
+  emphasized = false,
+  onClick,
+}: StartMenuButtonProps) {
   const Icon = icons[icon];
 
   return (

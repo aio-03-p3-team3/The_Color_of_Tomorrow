@@ -4,20 +4,25 @@ import { App } from '../src/App.tsx';
 
 afterEach(cleanup);
 
-it('renders the start screen and validates the player name', () => {
+it('renders the start menu and updates the status for each selection', () => {
   render(<App />);
 
-  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
-    '황태자 전하의 고백공격은자동 재시도 됩니다',
-  );
+  expect(
+    screen.getByRole('img', { name: '황태자 전하의 고백공격은 자동 재시도 됩니다' }),
+  ).toBeTruthy();
 
-  fireEvent.click(screen.getByRole('button', { name: '시작' }));
-  expect(screen.getByText('이름을 입력해 주세요.')).toBeTruthy();
-  expect(screen.getByRole('textbox', { name: '플레이어 이름' })).toBe(document.activeElement);
+  const status = screen.getByRole('status');
+  expect(status.textContent).toBe('');
 
-  fireEvent.change(screen.getByRole('textbox', { name: '플레이어 이름' }), {
-    target: { value: '서연' },
-  });
-  fireEvent.click(screen.getByRole('button', { name: '시작' }));
-  expect(screen.getByText('서연님, 시작할 준비가 되었습니다.')).toBeTruthy();
+  const menuFeedback = [
+    ['시작하기', '새로운 이야기를 시작합니다.'],
+    ['이어하기', '이어할 기록이 없습니다.'],
+    ['설정', '설정 화면은 다음 단계에서 연결됩니다.'],
+    ['나가기', '나가려면 이 창을 닫아 주세요.'],
+  ];
+
+  for (const [label, message] of menuFeedback) {
+    fireEvent.click(screen.getByRole('button', { name: label }));
+    expect(status.textContent).toBe(message);
+  }
 });

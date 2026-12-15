@@ -25,11 +25,26 @@ export function StartScreen() {
   }
 
   return (
-    <main className="start-screen" aria-label="황태자 전하의 고백공격은 자동 재시도 됩니다 시작 화면">
-      <img className="start-screen__background" src={background} alt="벚꽃이 핀 궁궐의 황금빛 전각" />
+    <main
+      className="start-screen"
+      aria-label="황태자 전하의 고백공격은 자동 재시도 됩니다 시작 화면"
+    >
+      <img
+        className="start-screen__background"
+        src={background}
+        alt=""
+        width={2560}
+        height={1440}
+      />
       <div className="start-screen__veil" aria-hidden="true" />
       <section className="start-screen__content" aria-label="게임 시작 메뉴">
-        <img className="start-screen__logo" src={logo} alt="황태자 전하의 고백공격은 자동 재시도 됩니다" />
+        <img
+          className="start-screen__logo"
+          src={logo}
+          alt="황태자 전하의 고백공격은 자동 재시도 됩니다"
+          width={1536}
+          height={1024}
+        />
         <nav className="start-screen__menu" aria-label="시작 화면 메뉴">
           {menuItems.map((item, index) => (
             <StartMenuButton
@@ -42,7 +57,9 @@ export function StartScreen() {
             </StartMenuButton>
           ))}
         </nav>
-        <p className="start-screen__message" aria-live="polite">{message}</p>
+        <p className="start-screen__message" role="status">
+          {message}
+        </p>
       </section>
     </main>
   );

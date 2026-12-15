@@ -1,5 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@500;600;700&display=swap');
-
 .start-screen {
   position: relative;
   display: flex;
@@ -9,7 +7,7 @@
   isolation: isolate;
   background: #f8d9df;
   color: #422526;
-  font-family: 'Noto Serif KR', 'AppleMyungjo', serif;
+  font-family: var(--font-game-title);
 }
 
 .start-screen *, .start-screen *::before, .start-screen *::after { box-sizing: border-box; }
@@ -22,29 +20,6 @@
 .start-screen__content { width: min(36vw, 500px); min-width: 330px; margin-left: clamp(32px, 6.2vw, 112px); padding: 28px 0; }
 .start-screen__logo { display: block; width: 100%; height: auto; margin: 0 0 24px; filter: drop-shadow(0 5px 12px rgba(100, 38, 50, .16)); }
 .start-screen__menu { display: grid; gap: 11px; width: min(82%, 365px); margin-left: 5%; }
-.start-menu-button {
-  position: relative;
-  display: flex;
-  min-height: 56px;
-  align-items: center;
-  gap: 17px;
-  padding: 0 23px;
-  border: 1px solid #c99050;
-  border-radius: 999px;
-  background: linear-gradient(180deg, #fffdf8, #fff3df);
-  box-shadow: inset 0 0 0 3px rgba(255,255,255,.9), inset 0 0 0 4px rgba(210,157,89,.35), 0 4px 10px rgba(105, 48, 45, .14);
-  color: #4b2d2a;
-  font: inherit;
-  font-size: clamp(16px, 1.3vw, 20px);
-  font-weight: 700;
-  letter-spacing: .12em;
-  cursor: pointer;
-  transition: transform .18s ease, box-shadow .18s ease, filter .18s ease;
-}
-.start-menu-button__icon { width: 23px; height: 23px; flex: 0 0 auto; }
-.start-menu-button:hover, .start-menu-button:focus-visible { z-index: 1; transform: translateX(5px); box-shadow: inset 0 0 0 3px #fff, inset 0 0 0 4px #d29d59, 0 7px 16px rgba(105,48,45,.22); outline: none; }
-.start-menu-button--emphasized { border-color: #d5ae67; background: linear-gradient(180deg, #367c61, #1e5b46); color: #fff7df; box-shadow: inset 0 0 0 3px rgba(255,255,255,.18), inset 0 0 0 4px rgba(239,203,125,.8), 0 5px 12px rgba(27,75,57,.3); }
-.start-menu-button--emphasized:hover, .start-menu-button--emphasized:focus-visible { box-shadow: inset 0 0 0 3px rgba(255,255,255,.3), inset 0 0 0 4px #f3d58f, 0 8px 18px rgba(27,75,57,.36); }
 .start-screen__message { min-height: 24px; margin: 13px 0 0 8%; color: #673c40; font-size: 13px; font-weight: 600; }
 
 @media (max-width: 700px) {
@@ -54,8 +29,5 @@
   .start-screen__content { width: min(88vw, 390px); min-width: 0; margin: 0 auto; padding: 24px 0 max(26px, env(safe-area-inset-bottom)); }
   .start-screen__logo { width: 92%; margin: 0 auto 12px; }
   .start-screen__menu { width: 90%; gap: 9px; margin: 0 auto; }
-  .start-menu-button { min-height: 49px; }
   .start-screen__message { margin-left: 6%; }
 }
-
-@media (prefers-reduced-motion: reduce) { .start-menu-button { transition: none; } }
