@@ -1,0 +1,221 @@
+{
+  "background": [],
+  "character": [
+    {
+      "character_id": "heroine_a",
+      "outfits": [
+        {
+          "outfit": "default",
+          "expressions": [
+            {
+              "expression": "neutral",
+              "path": "characters/heroine_a/default/neutral.png"
+            },
+            {
+              "expression": "neutral",
+              "path": "characters/heroine_a/default/neutral_02.png"
+            },
+            {
+              "expression": "smile",
+              "path": "characters/heroine_a/default/smile.png"
+            },
+            {
+              "expression": "neutral",
+              "path": "characters/heroine_a/default/neutral_03.png"
+            },
+            {
+              "expression": "neutral",
+              "path": "characters/heroine_a/default/neutral_04.png"
+            },
+            {
+              "expression": "neutral",
+              "path": "characters/heroine_a/default/neutral_05.png"
+            },
+            {
+              "expression": "neutral",
+              "path": "characters/heroine_a/default/neutral_06.png"
+            },
+            {
+              "expression": "neutral",
+              "path": "characters/heroine_a/default/neutral_07.png"
+            },
+            {
+              "expression": "surprised",
+              "path": "characters/heroine_a/default/surprised.png"
+            },
+            {
+              "expression": "sad",
+              "path": "characters/heroine_a/default/sad.png"
+            },
+            {
+              "expression": "surprised",
+              "path": "characters/heroine_a/default/surprised_02.png"
+            }
+          ]
+        },
+        {
+          "outfit": "date",
+          "expressions": [
+            {
+              "expression": "neutral",
+              "path": "characters/heroine_a/date/neutral.png"
+            },
+            {
+              "expression": "surprised",
+              "path": "characters/heroine_a/date/surprised.png"
+            },
+            {
+              "expression": "sad",
+              "path": "characters/heroine_a/date/sad.png"
+            },
+            {
+              "expression": "angry",
+              "path": "characters/heroine_a/date/angry.png"
+            },
+            {
+              "expression": "smile",
+              "path": "characters/heroine_a/date/smile.png"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "character_id": "heroine_b",
+      "outfits": [
+        {
+          "outfit": "default",
+          "expressions": [
+            {
+              "expression": "neutral",
+              "path": "characters/heroine_b/default/neutral.png"
+            },
+            {
+              "expression": "neutral",
+              "path": "characters/heroine_b/default/neutral_02.png"
+            },
+            {
+              "expression": "neutral",
+              "path": "characters/heroine_b/default/neutral_03.png"
+            },
+            {
+              "expression": "sad",
+              "path": "characters/heroine_b/default/sad.png"
+            },
+            {
+              "expression": "surprised",
+              "path": "characters/heroine_b/default/surprised.png"
+            }
+          ]
+        },
+        {
+          "outfit": "date",
+          "expressions": [
+            {
+              "expression": "neutral",
+              "path": "characters/heroine_b/date/neutral.png"
+            },
+            {
+              "expression": "angry",
+              "path": "characters/heroine_b/date/angry.png"
+            },
+            {
+              "expression": "smile",
+              "path": "characters/heroine_b/date/smile.png"
+            },
+            {
+              "expression": "sad",
+              "path": "characters/heroine_b/date/sad.png"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "character_id": "heroine_c",
+      "outfits": [
+        {
+          "outfit": "default",
+          "expressions": [
+            {
+              "expression": "neutral",
+              "path": "characters/heroine_c/default/neutral.png"
+            },
+            {
+              "expression": "sad",
+              "path": "characters/heroine_c/default/sad.png"
+            },
+            {
+              "expression": "surprised",
+              "path": "characters/heroine_c/default/surprised.png"
+            },
+            {
+              "expression": "neutral",
+              "path": "characters/heroine_c/default/neutral_02.png"
+            },
+            {
+              "expression": "angry",
+              "path": "characters/heroine_c/default/angry.png"
+            },
+            {
+              "expression": "neutral",
+              "path": "characters/heroine_c/default/neutral_03.png"
+            },
+            {
+              "expression": "angry",
+              "path": "characters/heroine_c/default/angry_02.png"
+            },
+            {
+              "expression": "smile",
+              "path": "characters/heroine_c/default/smile.png"
+            },
+            {
+              "expression": "sad",
+              "path": "characters/heroine_c/default/sad_02.png"
+            }
+          ]
+        },
+        {
+          "outfit": "date",
+          "expressions": [
+            {
+              "expression": "surprised",
+              "path": "characters/heroine_c/date/surprised.png"
+            },
+            {
+              "expression": "surprised",
+              "path": "characters/heroine_c/date/surprised_02.png"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "character_id": "prince",
+      "outfits": [
+        {
+          "outfit": "date",
+          "expressions": [
+            {
+              "expression": "angry",
+              "path": "characters/prince/date/angry.png"
+            },
+            {
+              "expression": "surprised",
+              "path": "characters/prince/date/surprised.png"
+            },
+            {
+              "expression": "sad",
+              "path": "characters/prince/date/sad.png"
+            },
+            {
+              "expression": "smile",
+              "path": "characters/prince/date/smile.png"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "music": []
+}
