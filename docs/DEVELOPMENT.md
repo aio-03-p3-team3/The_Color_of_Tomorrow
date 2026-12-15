@@ -17,7 +17,7 @@ npm run dev --prefix frontend
 
 ### Storybook
 
-`make dev-up`은 앱 개발 스택과 Storybook을 함께 실행한다. 앱은 [http://127.0.0.1:5173](http://127.0.0.1:5173), Storybook은 [http://127.0.0.1:6006](http://127.0.0.1:6006)에서 확인한다. `make dev-down`은 둘 다 종료한다. Storybook만 실행하려면 `make storybook`을 사용한다.
+`make dev-up`은 앱 개발 스택과 Storybook을 함께 실행한다. Storybook 의존성이 호스트에 없으면 자동으로 설치한다. 앱은 [http://127.0.0.1:5173](http://127.0.0.1:5173), Storybook은 [http://127.0.0.1:6006](http://127.0.0.1:6006)에서 확인한다. `make dev-down`은 둘 다 종료한다. Storybook만 실행하려면 `make storybook`을 사용한다.
 
 컴포넌트 스토리 작성과 정적 빌드 방법은 [디자인 시스템의 Storybook 안내](DESIGN_SYSTEM.md#storybook)를 참고한다.
 

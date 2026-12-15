@@ -8,7 +8,7 @@ STORYBOOK_PID_FILE ?= /tmp/$(COMPOSE_PROJECT)-storybook.pid
 STORYBOOK_LOG_FILE ?= /tmp/$(COMPOSE_PROJECT)-storybook.log
 
 .PHONY: help install install-frontend install-backend \
-	dev-up storybook dev-build dev-down dev-logs dev-ps dev-config db-upgrade \
+	dev-up storybook ensure-storybook-deps dev-build dev-down dev-logs dev-ps dev-config db-upgrade \
 	lint lint-frontend lint-backend lint-fix lint-fix-frontend lint-fix-backend \
 	format format-frontend format-backend format-check format-check-frontend format-check-backend \
 	typecheck typecheck-frontend test test-frontend test-backend check
@@ -24,7 +24,7 @@ install-frontend: ## Install frontend dependencies from the lockfile
 install-backend: ## Install backend dependencies, including development tools
 	uv sync --project backend
 
-dev-up: db-upgrade ## Build and start the local Compose development stack
+dev-up: db-upgrade ensure-storybook-deps ## Build and start the local Compose development stack
 	$(COMPOSE) up --build --detach --wait
 	@if [ -f "$(STORYBOOK_PID_FILE)" ] && kill -0 "$$(cat "$(STORYBOOK_PID_FILE)")" 2>/dev/null; then \
 		echo "Storybook is already running (http://127.0.0.1:6006)"; \
@@ -39,8 +39,11 @@ dev-up: db-upgrade ## Build and start the local Compose development stack
 		echo "Storybook started at http://127.0.0.1:6006 (log: $(STORYBOOK_LOG_FILE))"; \
 	fi
 
-storybook: ## Run the local Storybook development server
+storybook: ensure-storybook-deps ## Run the local Storybook development server
 	npm run storybook --prefix frontend
+
+ensure-storybook-deps: ## Install frontend dependencies when Storybook is unavailable
+	@if [ ! -x frontend/node_modules/.bin/storybook ]; then npm ci --prefix frontend; fi
 
 db-upgrade: ## Apply database migrations once before starting the API
 	$(COMPOSE) up --detach --wait db
