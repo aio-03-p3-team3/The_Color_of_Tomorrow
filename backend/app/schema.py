@@ -96,6 +96,7 @@ game_sessions = sa.Table(
         "scenario_id", sa.Uuid, sa.ForeignKey("scenario_metadata.id", name="fk_sessions_scenario")
     ),
     sa.Column("updated_at", UTCDateTime()),
+    sa.Column("player_name", sa.String(12)),
     sa.Index("ix_sessions_account_updated", "account_id", "updated_at"),
     sa.UniqueConstraint("account_id", "client_request_id", name="uq_sessions_account_request"),
 )

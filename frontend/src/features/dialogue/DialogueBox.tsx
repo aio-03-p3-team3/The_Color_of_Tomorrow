@@ -1,4 +1,5 @@
 import { ChevronDown, CornerUpLeft } from 'lucide-react';
+import type { ReactNode } from 'react';
 import './DialogueBox.css';
 
 interface DialogueBoxProps {
@@ -9,6 +10,10 @@ interface DialogueBoxProps {
   pageCount: number;
   action: 'reveal' | 'next' | 'return';
   onAdvance: () => void;
+  advanceDisabled?: boolean;
+  children?: ReactNode;
+  /** Replaces the line text, e.g. the free chat input written directly in the box. */
+  editor?: ReactNode;
 }
 
 const actionLabels = {
@@ -25,6 +30,9 @@ export function DialogueBox({
   pageCount,
   action,
   onAdvance,
+  advanceDisabled = false,
+  children,
+  editor,
 }: DialogueBoxProps) {
   const ActionIcon = action === 'return' ? CornerUpLeft : ChevronDown;
 
@@ -42,10 +50,12 @@ export function DialogueBox({
           {speaker}
         </span>
       )}
-      <div className="dialogue-box__text" aria-hidden="true">
-        <span className="dialogue-box__measure">{text}</span>
-        <p>{visibleText}</p>
-      </div>
+      {editor ?? (
+        <div className="dialogue-box__text" aria-hidden="true">
+          <span className="dialogue-box__measure">{text}</span>
+          <p>{visibleText}</p>
+        </div>
+      )}
       <p className="sr-only" role="status">
         {speaker ? `${speaker}, ` : ''}
         {text}
@@ -59,11 +69,17 @@ export function DialogueBox({
             전체 {pageCount}개 대사 중 {page}번째
           </span>
         </span>
-        <button className="dialogue-box__advance" type="button" onClick={onAdvance}>
+        <button
+          className="dialogue-box__advance"
+          type="button"
+          disabled={advanceDisabled}
+          onClick={onAdvance}
+        >
           {actionLabels[action]}
           <ActionIcon size={20} strokeWidth={1.8} aria-hidden="true" />
         </button>
       </footer>
+      {children}
     </section>
   );
 }

@@ -1,0 +1,18 @@
+{
+  "_comment": "의상 규칙. 그날 첫 장면 배경의 장소 묶음으로 하루 의상이 정해지고, 날짜가 바뀌기 전까지 유지된다. 운동하는 장면(sports 장소 배경)에서만 운동복(sportswear)으로 갈아입는다. 운동 장소에서 하루를 시작해도 하루 의상은 평상복이다.",
+  "locations": {
+    "everyday": ["palace_office", "classroom", "study_room"],
+    "date": ["cafe", "market", "riverside_park", "palace_street"],
+    "sports": ["gym_track", "fitness_gym"]
+  },
+  "outfits": {
+    "player": {"everyday": "smart_casual", "date": "date", "sports": "smart_casual"},
+    "heroine_a": {"everyday": "default", "date": "date", "sports": "default"},
+    "heroine_b": {"everyday": "default", "date": "date", "sports": "default"},
+    "heroine_c": {"everyday": "default", "date": "default", "sports": "default"}
+  },
+  "sportswear": {
+    "player": ["sportswear", "under_armour"],
+    "heroine_c": ["sportswear"]
+  }
+}

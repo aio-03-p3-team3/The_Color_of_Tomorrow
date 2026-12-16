@@ -30,14 +30,14 @@
 
 ## Lucide 아이콘
 
-아이콘은 `lucide-react`에서 컴포넌트로 가져온다. 이 저장소의 메뉴 버튼은 `Play`, `FolderOpen`, `Settings`, `LogOut`을 사용한다.
+아이콘은 `lucide-react`에서 컴포넌트로 가져온다. 이 저장소의 메뉴 버튼은 `Play`, `FolderOpen`, `Bookmark`, `Settings`, `Power`를 사용한다.
 
 ```tsx
 import { Play } from 'lucide-react';
 
 <button type="button">
   <Play aria-hidden="true" />
-  시작하기
+  처음부터
 </button>
 ```
 
@@ -97,7 +97,7 @@ export const Default: Story = { name: '기본' };
 
 export const Emphasized: Story = {
   name: '강조',
-  args: { children: '시작하기', icon: 'play', emphasized: true },
+  args: { children: '처음부터', icon: 'play', emphasized: true },
 };
 ```
 

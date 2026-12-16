@@ -13,20 +13,28 @@ from pydantic import BaseModel, ValidationError
 
 from app.affection import MAJOR_CHANGE
 from app.agents.dialogue_block import DialogueCharacter
-from app.agents.scene_graph import GeneratedSceneGraph, SceneThreadError
+from app.agents.scene_graph import (
+    CAST_RULE,
+    PLACE_RULE,
+    PLAN_INSTRUCTIONS,
+    GeneratedSceneGraph,
+    SceneThreadError,
+)
 from app.agents.scene_state import GeneratedSceneInput, SceneChoice
 from app.agents.schemas import (
     ActorInput,
     ActorProposal,
     AnalysisInput,
     AnalysisProposal,
+    DialogueBlockInput,
     DialogueBlockProposal,
     Emotion,
     SceneDraftProposal,
     ScenePlanInput,
     ScenePlanProposal,
+    StagingProposal,
 )
-from app.scenario_content import AssetCatalog, Observation, StoryEvent
+from app.scenario_content import ORDINARY_CHOICE_COUNT, AssetCatalog, Observation, StoryEvent
 from app.story import Ending
 
 THREAD = "test-scene-thread"
@@ -48,7 +56,10 @@ class ScriptedSceneModel:
     def propose(self, instructions: str, context: BaseModel, schema: type[BaseModel]) -> object:
         """Pop the next expected reply for the active node."""
         self.calls.append((instructions, context))
-        response = self.responses[schema].popleft()
+        replies = self.responses.get(schema)
+        if not replies:
+            return None
+        response = replies.popleft()
         return response(context) if callable(response) else response
 
 
@@ -89,7 +100,7 @@ def scene() -> GeneratedSceneInput:
             for name in (A, B, C)
         },
         catalog=AssetCatalog(
-            backgrounds={"cafe", "park"}, music=set(), characters={A: set(), B: set(), C: set()}
+            backgrounds={"cafe", "park"}, music=set(), characters={A: {"smile"}, B: set(), C: set()}
         ),
         fallback=fallback,
         required_facts=[
@@ -140,6 +151,16 @@ def responses(scene: GeneratedSceneInput) -> dict[type[BaseModel], list[object]]
             {"dialogue": "나도 같이 갈게.", "end_block": True},
         ],
         AnalysisProposal: [_valid_analysis],
+        StagingProposal: [
+            {
+                "background_id": "park",
+                "character_cues": {
+                    A: {"expression": "smile", "action": "창밖을 본다"},
+                    B: {"expression": "unregistered"},
+                    "stranger": {"expression": "smile"},
+                },
+            }
+        ],
     }
 
 
@@ -155,7 +176,7 @@ def _valid_analysis(context: AnalysisInput) -> dict[str, object]:
     }
 
 
-def test_scene_resumes_same_thread_and_analyzes_the_whole_reaction_once(
+def test_scene_resumes_same_thread_and_analyzes_the_whole_reaction_once(  # noqa: PLR0915
     scene: GeneratedSceneInput, responses: dict[type[BaseModel], list[object]]
 ) -> None:
     """Persist an interrupt, retry invalid input, then confirm both reactions and one analysis."""
@@ -168,6 +189,22 @@ def test_scene_resumes_same_thread_and_analyzes_the_whole_reaction_once(
     assert started.progress.draft.narration == "따뜻한 카페다."
     assert started.progress.draft.background_id == "cafe"
     assert started.progress.facts[0].observer_ids == [A]
+    directive = started.progress.directive
+    assert directive is not None
+    assert directive.request_id == started.progress.run_id
+    assert directive.objective == "약속을 잡는다"
+    assert directive.stop_point is not None
+    assert len(directive.stop_point.choices) == ORDINARY_CHOICE_COUNT
+    assert directive.staging.background_id == "cafe"
+    staged = directive.staging.character_cues
+    assert staged[A].expression == "smile"
+    assert staged[A].action == "창밖을 본다"
+    assert staged[B].expression is None
+    assert "stranger" not in staged
+    assert not directive.used_fallback
+    blocks = [context for _, context in model.calls if isinstance(context, DialogueBlockInput)]
+    assert blocks
+    assert {block.request_id for block in blocks} == {directive.request_id}
 
     endings = []
 
@@ -214,6 +251,7 @@ def test_scene_resumes_same_thread_and_analyzes_the_whole_reaction_once(
     analyses = [context for _, context in model.calls if isinstance(context, AnalysisInput)]
     assert len(analyses) == 1
     assert analyses[0].choice_event_id == progress.choice.event_id
+    assert analyses[0].request_id == directive.request_id
     assert analyses[0].reaction_events == [turn.known_event() for turn in progress.reaction.turns]
     assert progress.characters[A].hidden_affection == APPROVED_DELTA
     with pytest.raises(SceneThreadError, match="not waiting"):
@@ -257,6 +295,9 @@ def test_r1_uses_the_validated_fallback_after_two_corrections(
     assert "등록된 배경" in attempts[2]
     assert result.progress.used_fallback
     assert result.progress.draft == scene.fallback
+    assert result.progress.directive is not None
+    assert result.progress.directive.used_fallback
+    assert result.progress.directive.narration == scene.fallback.narration
     assert result.pending_choice is not None
 
 
@@ -379,3 +420,12 @@ def test_authored_constraints_and_fallback_are_validated_before_start(
     break_input(data)
     with pytest.raises(ValidationError):
         GeneratedSceneInput.model_validate(data)
+
+
+def test_director_plan_reads_the_story_guide() -> None:
+    """Load the bundled director guide ahead of the scene planning request."""
+    assert PLAN_INSTRUCTIONS.startswith("# 감독 가이드")
+    assert "12/23" in PLAN_INSTRUCTIONS
+    assert "필수 사건 ID와 순서를 유지한다." in PLAN_INSTRUCTIONS
+    assert PLAN_INSTRUCTIONS.endswith(PLACE_RULE)
+    assert CAST_RULE in PLAN_INSTRUCTIONS

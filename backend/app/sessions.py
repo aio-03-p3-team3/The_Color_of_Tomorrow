@@ -1,5 +1,6 @@
 """Persistent sessions and atomic changes to their story revision."""
 
+from concurrent.futures import Executor
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from http import HTTPStatus
@@ -208,7 +209,7 @@ def _record_decision(cursor: Cursor, timeline: Timeline) -> Cursor:
 class SessionStore:
     """Persist sessions with scoped creation keys and compare-and-swap updates."""
 
-    def __init__(
+    def __init__(  # noqa: PLR0913 - store wiring stays keyword-only.
         self,
         engine: Engine,
         graph: GeneratedSceneGraph | None = None,
@@ -216,6 +217,7 @@ class SessionStore:
         monitor: AgentCallMonitor | None = None,
         embeddings: EmbeddingModel | None = None,
         embedding_name: str = "text-embedding-3-small",
+        prefetch: Executor | None = None,
     ) -> None:
         """Migrate local SQLite or use the remotely migrated PostgreSQL schema."""
         self.engine = engine
@@ -227,7 +229,9 @@ class SessionStore:
             if embeddings is not None
             else None
         )
-        self.generation = GenerationService(self.engine, graph, monitor=monitor, memory=memory)
+        self.generation = GenerationService(
+            self.engine, graph, monitor=monitor, memory=memory, prefetch=prefetch
+        )
 
     def create(self, request_id: UUID, owner: UUID | None, scenario_id: UUID | None) -> SessionView:
         """Create a game pinned to a published version or recover an existing request."""
@@ -277,7 +281,9 @@ class SessionStore:
                 .where(game_sessions.c.id == saved.id)
                 .values(state=cursor.model_dump(mode="json"))
             )
-            return _present_published(connection, saved, timeline, cursor)
+            view = _present_published(connection, saved, timeline, cursor)
+        self.generation.write_ahead(saved.id, pinned_id, timeline, cursor)
+        return view
 
     def latest(self, owner: UUID) -> SessionView:
         """Resume the account's most recently committed session."""
@@ -292,6 +298,30 @@ class SessionStore:
                 raise _not_found()
             return session_view(connection, SavedSession.from_row(row))
 
+    def set_player_name(self, session_id: UUID, owner: UUID | None, name: str) -> str:
+        """Save the display name chosen in the prologue for an owned session."""
+        with self.engine.begin() as connection:
+            changed = connection.execute(
+                update(game_sessions)
+                .where(game_sessions.c.id == session_id, game_sessions.c.account_id == owner)
+                .values(player_name=name)
+            ).rowcount
+        if not changed:
+            raise _not_found()
+        return name
+
+    def player_name(self, session_id: UUID, owner: UUID | None) -> str | None:
+        """Return the saved display name, or None before the prologue sets it."""
+        with self.engine.connect() as connection:
+            row = connection.execute(
+                select(game_sessions.c.player_name).where(
+                    game_sessions.c.id == session_id, game_sessions.c.account_id == owner
+                )
+            ).one_or_none()
+        if row is None:
+            raise _not_found()
+        return row.player_name
+
     def read(self, session_id: UUID, owner: UUID | None) -> SessionView:
         """Resume a session at its current committed point."""
         with self.engine.connect() as connection:
@@ -305,7 +335,12 @@ class SessionStore:
             return session_view(connection, SavedSession.from_row(row))
 
     def move(
-        self, session_id: UUID, owner: UUID | None, revision: int, choice: str | None = None
+        self,
+        session_id: UUID,
+        owner: UUID | None,
+        revision: int,
+        choice: str | None = None,
+        chat: str | None = None,
     ) -> SessionView:
         """Advance or submit a choice once, with an atomic revision check."""
         try:
@@ -324,7 +359,9 @@ class SessionStore:
                     Timeline.load(connection, current.scenario_id) if current.scenario_id else None
                 )
             prepared = (
-                self._prepare_move(current, timeline, choice) if timeline is not None else None
+                self._prepare_move(current, timeline, choice, chat)
+                if timeline is not None
+                else None
             )
             with self.engine.begin() as connection:
                 saved = lock_session(connection, session_id, owner, revision, advance_revision=True)
@@ -341,9 +378,39 @@ class SessionStore:
                     .where(game_sessions.c.id == saved.id)
                     .values(state=state.model_dump(mode="json"), updated_at=datetime.now(UTC))
                 )
-                return view
         except InvalidMoveError as exc:
             raise _move_error(exc.error) from exc
+        if timeline is not None:
+            self.generation.write_ahead(session_id, current.scenario_id, timeline, state)
+            if view.status == "reading":
+                self._write_next_turn(session_id, owner, view.revision, timeline)
+        return view
+
+    def _write_next_turn(
+        self, session_id: UUID, owner: UUID | None, revision: int, timeline: Timeline
+    ) -> None:
+        """
+        Prepare the player's next plain advance while they read the current line.
+
+        Not for a choice or chat turn: those wait for the player's input. The result is stored
+        under the same work key the next advance asks for, so that advance finds it ready.
+        """
+
+        def job() -> None:
+            with self.engine.connect() as connection:
+                row = connection.execute(
+                    select(game_sessions).where(
+                        game_sessions.c.id == session_id, game_sessions.c.account_id == owner
+                    )
+                ).one_or_none()
+            if row is None:
+                return
+            saved = SavedSession.from_row(row)
+            if saved.revision != revision or isinstance(saved.state, GameState):
+                return
+            self._prepare_move(saved, timeline, None, None)
+
+        self.generation.write_next_turn(job, uuid5(session_id, f"next-turn:{revision}"))
 
     def _prepare_entry(
         self,
@@ -354,18 +421,34 @@ class SessionStore:
     ) -> PreparedMove:
         after = None
         if not transition.cursor.ended and timeline.marker(transition.cursor) is not None:
+            scores = (
+                {
+                    name: character.hidden_affection
+                    for name, character in before.position.progress.characters.items()
+                }
+                if before is not None
+                else {}
+            )
             after = self.generation.prepare(
                 GenerationRequest(
-                    saved.id, saved.scenario_id, saved.revision, timeline, transition.cursor
+                    saved.id,
+                    saved.scenario_id,
+                    saved.revision,
+                    timeline,
+                    transition.cursor,
+                    scores=scores,
+                    deltas=transition.choice_affection or {},
                 )
             )
         return PreparedMove(transition, before, after)
 
     def _prepare_move(
-        self, saved: SavedSession, timeline: Timeline, choice: str | None
+        self, saved: SavedSession, timeline: Timeline, choice: str | None, chat: str | None = None
     ) -> PreparedMove:
         cursor = saved.state
         if cursor.generated is None:
+            if chat is not None:
+                raise InvalidMoveError(MoveError.CHOICE_NOT_PENDING)
             return self._prepare_entry(saved, timeline, timeline.move(cursor, choice))
         before = self.generation.prepare(
             GenerationRequest(
@@ -375,6 +458,7 @@ class SessionStore:
                 timeline,
                 cursor,
                 choice,
+                chat=chat,
             )
         )
         if not before.position.progress.completed:

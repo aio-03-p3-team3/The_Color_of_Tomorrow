@@ -28,6 +28,11 @@ class ScenePlanInput(ContentModel):
     character_ids: list[Name]
     required_events: list[Name]
     turn_limit: PositiveTurns
+    # The scene's background and every registered background the story may use.
+    background_id: Name | None = None
+    backgrounds: list[Name] = Field(default_factory=list)
+    # The last confirmed lines of the play so far, oldest first (from the game record).
+    recap: list[AgentText] = Field(default_factory=list)
 
 
 class ScenePlanProposal(ContentModel):
@@ -37,6 +42,8 @@ class ScenePlanProposal(ContentModel):
     guidance: AgentText
     required_events: list[Name]
     turn_limit: PositiveTurns
+    # What this scene changes in the story: affection, information or foreshadowing.
+    purpose: AgentText | None = None
 
 
 class KnownEvent(ContentModel):
@@ -50,12 +57,14 @@ class KnownEvent(ContentModel):
 class DialogueBlockInput(ContentModel):
     """Confirmed scene context for the Director's next dialogue block."""
 
+    request_id: UUID | None = None
     scene_id: Name
     objective: AgentText
     character_ids: list[Name]
     remaining_turns: PositiveTurns
     recent_events: list[KnownEvent]
     choice_id: Name | None = None
+    recap: list[AgentText] = Field(default_factory=list)
 
 
 class DialogueBlockProposal(ContentModel):
@@ -88,6 +97,8 @@ class SceneDraftInput(ContentModel):
     character_ids: list[Name] = Field(default_factory=list)
     decision_required: bool = False
     published_decision: "DecisionProposal | None" = None
+    player_input: Literal["choice", "chat", "director"] = "choice"
+    recap: list[AgentText] = Field(default_factory=list)
 
 
 class DecisionProposal(ContentModel):
@@ -115,6 +126,7 @@ class SceneDraftProposal(ContentModel):
     background_id: Name | None = None
     bgm_id: Name | None = None
     decision: DecisionProposal | None = None
+    player_input: Literal["choice", "chat"] = "choice"
 
 
 class Emotion(ContentModel):
@@ -176,6 +188,7 @@ class ActorProposal(ContentModel):
 class AnalysisInput(ContentModel):
     """One confirmed player choice and its confirmed reaction block."""
 
+    request_id: UUID | None = None
     choice_id: Name
     choice_label: AgentText
     choice_event_id: UUID
@@ -191,3 +204,61 @@ class AnalysisProposal(ContentModel):
     memory_importance: Annotated[float, Field(strict=True, ge=0, le=1)]
     event_id: UUID
     reason: AgentText
+
+
+class CharacterCue(ContentModel):
+    """How one character first appears: a registered expression and a short action."""
+
+    expression: Name | None = None
+    action: AgentText | None = None
+    outfit: Name | None = None
+
+
+class SceneStaging(ContentModel):
+    """Registered media and character cues the staging agent chose for the scene."""
+
+    background_id: Name | None = None
+    bgm_id: Name | None = None
+    character_cues: dict[Name, CharacterCue] = Field(default_factory=dict)
+
+
+class SceneDirective(ContentModel):
+    """
+    The Director's hand-off for one scene, shared by every downstream agent.
+
+    Character agents act on the objective, guidance and turn limit; the record agent analyses
+    the stop point's choice; the staging step shows the narration and media. The same
+    ``request_id`` appears in every dialogue block and analysis request for the scene.
+    """
+
+    request_id: UUID
+    scene_id: Name
+    game_date: date
+    objective: AgentText
+    guidance: AgentText
+    character_ids: list[Name]
+    turn_limit: PositiveTurns
+    required_events: list[Name]
+    narration: AgentText
+    stop_point: DecisionProposal | None = None
+    staging: SceneStaging
+    used_fallback: bool = False
+
+
+class StagingInput(ContentModel):
+    """The Director's hand-off plus the registered assets the staging agent may pick from."""
+
+    directive: SceneDirective
+    backgrounds: list[Name]
+    music: list[Name]
+    expressions: dict[Name, list[Name]]
+    # The day's outfit first, then the sportswear the character may change into.
+    outfits: dict[Name, list[Name]] = Field(default_factory=dict)
+
+
+class StagingProposal(ContentModel):
+    """The staging agent's proposed place, music and per-character cues."""
+
+    background_id: Name | None = None
+    bgm_id: Name | None = None
+    character_cues: dict[Name, CharacterCue] = Field(default_factory=dict)

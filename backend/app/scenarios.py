@@ -2,10 +2,12 @@
 
 import argparse
 from collections.abc import Iterable
+from datetime import date
 from importlib.resources import files
 from pathlib import Path
 from uuid import UUID, uuid4
 
+from pydantic import TypeAdapter
 from sqlalchemy import Connection, insert, update
 
 from app.affection import MAJOR_CHANGE, STANDARD_CHANGE
@@ -346,6 +348,142 @@ def prologue_v2() -> ScenarioDraft:
         ending = events[f"christmas_ending_{letter}"].content.steps[-1]
         ending.when = None
         ending.affection_target = heroine
+    return draft
+
+
+def prologue_v3() -> ScenarioDraft:
+    """Open with the 12/1 palace briefing and classroom scene before the existing story."""
+    draft = prologue_v2()
+    draft.version = 3
+    draft.start_date = date(2026, 12, 1)
+    manuscript = files("app").joinpath("content", "prologue_v3_opening.json")
+    opening = TypeAdapter(list[DraftEvent]).validate_json(manuscript.read_bytes())
+    draft.events = [*opening, *draft.events]
+    draft.catalog.backgrounds |= {"palace_office_morning", "classroom_day"}
+    draft.catalog.characters["minjae"] = set()
+    return draft
+
+
+def prologue_v4() -> ScenarioDraft:
+    """Let the Director write the 12/2 and 12/3 first meetings as generated scenes."""
+    draft = prologue_v3()
+    draft.version = 4
+    manuscript = files("app").joinpath("content", "prologue_v4_first_meetings.json")
+    meetings = TypeAdapter(list[DraftEvent]).validate_json(manuscript.read_bytes())
+    draft.events = [*draft.events[:2], *meetings, *draft.events[2:]]
+    draft.catalog.backgrounds |= {"gym_track_evening", "study_room_evening"}
+    return draft
+
+
+def prologue_v5() -> ScenarioDraft:
+    """Drop the old 12/10 cafe manuscript; the 설정집 story stops after 12/3 for now."""
+    draft = prologue_v4()
+    draft.version = 5
+    kept = {
+        "palace_briefing",
+        "classroom_first_signup",
+        "track_first_meeting",
+        "study_first_lesson",
+    }
+    draft.events = [event for event in draft.events if event.name in kept]
+    draft.events.append(
+        DraftEvent.model_validate(
+            {
+                "name": "to_be_continued",
+                "game_date": "2026-12-03",
+                "event_order": 90,
+                "content": {
+                    "title": "다음 장면 준비 중",
+                    "steps": [
+                        {
+                            "type": "narration",
+                            "text": "다음 장면 준비 중입니다. 여기까지 플레이해 주셔서 고마워요.",
+                        }
+                    ],
+                },
+            }
+        )
+    )
+    draft.end_date = date(2026, 12, 3)
+    return draft
+
+
+PLAYER_PERSONA = (
+    "이율(율). 1월 1일 즉위를 앞둔 황태자로, 가명으로 학원·과외·운동을 다니며 정체를 숨긴다. "
+    "기품 있고 여유로우며 조금 거만하게 말하지만, 진심일 때 여유가 흔들린다. "
+    "반말과 존댓말은 상대에 맞춘다. 황태자라는 사실과 궁과의 관계를 "
+    "스스로 밝히지 않는다. 대사는 한두 문장으로 짧게."
+)
+HEROINE_B_PERSONA = (
+    "석도희. 현업 개발자이자 율의 개인 과외 선생님. 도도하고 냉철하며 정확한 말을 원한다. 비유로 "
+    "설명하는 데 능하고, 호감이 생기면 시선을 피하거나 말끝을 흐린다. 존댓말. 율을 부를 때는 "
+    "반드시 '{가명} 씨'라고 쓴다."
+)
+HEROINE_C_PERSONA = (
+    "나달리. 한결생활체육관에서 운동하는 밝고 활발한 사람. 처음 보는 사람에게도 먼저 말을 걸고 "
+    "내기를 좋아한다. 말투는 짧고 장난스럽다. 율을 초보자로 본다. 이름을 알게 되면 '{가명} 씨'라고 "
+    "부른다."
+)
+
+
+def prologue_v6() -> ScenarioDraft:
+    """Play 12/2 and 12/3 as beat loops: progression beats, then a player turn, repeated."""
+    draft = prologue_v5()
+    draft.version = 6
+    manuscript = (
+        files("app")
+        .joinpath("content", "prologue_v6_beat_loop.json")
+        .read_text(encoding="utf-8")
+        .replace("PLAYER_PERSONA", PLAYER_PERSONA)
+        .replace("HEROINE_B_PERSONA", HEROINE_B_PERSONA)
+        .replace("HEROINE_C_PERSONA", HEROINE_C_PERSONA)
+    )
+    meetings = {
+        event.name: event for event in TypeAdapter(list[DraftEvent]).validate_json(manuscript)
+    }
+    draft.events = [meetings.get(event.name, event) for event in draft.events]
+    draft.catalog.characters["player"] = {"smile", "sad", "surprised", "angry"}
+    return draft
+
+
+def prologue_v7() -> ScenarioDraft:
+    """Shorter first meetings: two player turns each, no place change without a new background."""
+    draft = prologue_v6()
+    draft.version = 7
+    manuscript = (
+        files("app")
+        .joinpath("content", "prologue_v7_short_scenes.json")
+        .read_text(encoding="utf-8")
+        .replace("PLAYER_PERSONA", PLAYER_PERSONA)
+        .replace("HEROINE_B_PERSONA", HEROINE_B_PERSONA)
+        .replace("HEROINE_C_PERSONA", HEROINE_C_PERSONA)
+    )
+    meetings = {
+        event.name: event for event in TypeAdapter(list[DraftEvent]).validate_json(manuscript)
+    }
+    draft.events = [meetings.get(event.name, event) for event in draft.events]
+    return draft
+
+
+TRACK_SECOND_OBJECTIVE = (
+    "율의 손목시계에 궁 일정 알림이 울리고, 율이 자꾸 시계를 본다. 달리가 그걸 눈치채고 "
+    '급한 일이 있냐고 묻는다. 율의 대답에 달리는 "그럼 걷죠. 걷지 말란 소리는 안 했잖아요."라며 '
+    "트랙 바깥쪽에서 걸음을 맞추고, 걷기 모임 전단을 건넨다. 율의 정체는 드러나지 않는다. "
+    "달리는 율을 초보자로 기억한다."
+)
+
+
+def prologue_v8() -> ScenarioDraft:
+    """Keep the track scene to its cast: the palace reminder is a watch alarm, not a guard."""
+    draft = prologue_v7()
+    draft.version = 8
+    for event in draft.events:
+        if event.name != "track_first_meeting":
+            continue
+        markers = [step for step in event.content.steps if isinstance(step, GenerateDialogue)]
+        second = markers[1]
+        second.objective = TRACK_SECOND_OBJECTIVE
+        second.fallback_narration = "율의 손목시계가 짧게 진동한다."
     return draft
 
 

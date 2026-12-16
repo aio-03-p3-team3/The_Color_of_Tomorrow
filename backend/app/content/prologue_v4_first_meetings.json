@@ -1,0 +1,68 @@
+[
+  {
+    "name": "track_first_meeting",
+    "game_date": "2026-12-02",
+    "event_order": 10,
+    "content": {
+      "mode": "generated",
+      "title": "트랙 위의 내기",
+      "character_ids": ["heroine_c"],
+      "background_id": "gym_track_evening",
+      "steps": [
+        {"type": "narration", "text": "12월 2일 저녁, 한결생활체육관. 트랙에서 같은 사람에게 두 번째로 따라잡혔다."},
+        {
+          "type": "generate_dialogue",
+          "objective": "율이 트랙에서 달리를 처음 만난다. 달리는 율을 페이스 모르는 초보자로 기억하고, 출구 쪽 경호원의 신호 때문에 율이 멈칫하자 달리기 대신 같이 걷자고 제안한다. 율의 정체는 드러나지 않는다.",
+          "turn_limit": 6,
+          "personas": {
+            "heroine_c": "나달리. 한결생활체육관에서 운동하는 밝고 활발한 사람. 처음 보는 사람에게도 먼저 말을 걸고 내기를 좋아한다. 율을 '초보자'로 본다. 말투는 짧고 장난스럽다."
+          },
+          "fallback_narration": "달리는 트랙 바깥쪽으로 자리를 옮겨 율과 걸음을 맞춘다.",
+          "decision": {
+            "type": "choice_request",
+            "name": "track_pace",
+            "prompt": "달리가 걷자고 한다. 어떻게 할까?",
+            "choices": [
+              {"name": "walk_together", "label": "같이 걷는다."},
+              {"name": "one_more_lap", "label": "한 바퀴만 더 뛰자고 내기를 건다."},
+              {"name": "leave_politely", "label": "일정이 있다며 먼저 나간다."}
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "study_first_lesson",
+    "game_date": "2026-12-03",
+    "event_order": 10,
+    "content": {
+      "mode": "generated",
+      "title": "진동벨이 울리지 않으면",
+      "character_ids": ["heroine_b"],
+      "background_id": "study_room_evening",
+      "steps": [
+        {"type": "narration", "text": "12월 3일 저녁, 스터디룸. 첫 과외 시간에 율은 첫날의 중복 신청 화면을 보여 준다."},
+        {
+          "type": "generate_dialogue",
+          "objective": "도희가 첫 과외에서 율의 중복 신청 화면을 보고 '응답이 없으면 실패를 먼저 확인한다'는 원칙을 카페 진동벨 비유로 가르친다. 도희는 율을 질문이 많은 수강생으로 기억하고, 수업을 카페로 옮겨 주문을 율에게 맡긴다. 율의 정체는 드러나지 않는다.",
+          "turn_limit": 6,
+          "personas": {
+            "heroine_b": "석도희. 현업 개발자이자 율의 개인 과외 선생님. 도도하고 냉철하며 정확한 말을 원한다. 비유로 설명하는 데 능하고, 호감이 생기면 시선을 피하거나 말끝을 흐리는 반전이 있다. 존댓말."
+          },
+          "fallback_narration": "도희는 노트북을 덮고 먼저 일어선다. 오늘 수업은 카페에서 이어진다.",
+          "decision": {
+            "type": "choice_request",
+            "name": "lesson_answer",
+            "prompt": "도희가 '두 번째로 누르기 전에 무엇을 확인했어야 했는지' 묻는다.",
+            "choices": [
+              {"name": "admit_mistake", "label": "확인하지 않았다고 솔직히 인정한다."},
+              {"name": "ask_question", "label": "실패를 어떻게 확인하는지 되묻는다."},
+              {"name": "deflect", "label": "보통은 누가 알려 줬다고 둘러댄다."}
+            ]
+          }
+        }
+      ]
+    }
+  }
+]

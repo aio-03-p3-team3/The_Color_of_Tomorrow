@@ -15,10 +15,26 @@ from pydantic import SecretStr
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
-from app.affection import COUPLE_THRESHOLD, STANDARD_CHANGE
+from app.affection import (
+    COUPLE_THRESHOLD,
+    MAJOR_CHANGE,
+    MAX_AFFECTION,
+    MIN_AFFECTION,
+    STANDARD_CHANGE,
+    STARTING_AFFECTION,
+    apply_affection,
+    qualifies_for_couple,
+)
 from app.main import app
 from app.scenario_content import Narration
-from app.scenarios import InvalidScenarioError, prologue_v1, register_and_publish, validate_draft
+from app.scenario_runtime import Cursor, Timeline
+from app.scenarios import (
+    InvalidScenarioError,
+    prologue_v1,
+    prologue_v8,
+    register_and_publish,
+    validate_draft,
+)
 from app.schema import (
     character_memories,
     character_states,
@@ -33,6 +49,7 @@ from app.settings import Settings
 from tests.test_api_contract import account_headers
 
 pytestmark = pytest.mark.anyio
+SETTING_SCALE = (-2, 10, 8)
 ROOT = "/api/game/sessions"
 MAX_STEPS = 160
 
@@ -52,13 +69,26 @@ def settings(tmp_path: Path, request: pytest.FixtureRequest) -> Settings:
     )
 
 
+FIXED_STORY_VERSION = 3
+
+
+def fixed_story_id() -> UUID:
+    """Pick the last published version whose scenes are all authored."""
+    with app.state.session_store.engine.connect() as connection:
+        return connection.execute(
+            select(scenario_metadata.c.id).where(
+                scenario_metadata.c.name == "winter_confession",
+                scenario_metadata.c.version == FIXED_STORY_VERSION,
+            )
+        ).scalar_one()
+
+
 async def start_game(
     client: AsyncClient, headers: dict[str, str], *, scenario_id: UUID | None = None
 ) -> Response:
-    """Start a published game with a fresh request key."""
+    """Start a published game, by default the authored story without Director scenes."""
     payload = {"client_request_id": str(uuid4())}
-    if scenario_id is not None:
-        payload["scenario_id"] = str(scenario_id)
+    payload["scenario_id"] = str(scenario_id or fixed_story_id())
     created = await client.post(ROOT, json=payload, headers=headers)
     assert created.status_code == HTTPStatus.CREATED, created.text
     UUID(created.json()["scenario_id"])
@@ -97,10 +127,15 @@ async def test_prologue_fixed_branches(client: AsyncClient, letter: str) -> None
     """Play only the selected reaction and date, then the common Christmas scene."""
     headers = await account_headers(client, f"{uuid4().hex}@example.com")
     start = await start_game(client, headers)
-    assert start.json()["scene"]["id"] == "cafe_opening"
-    assert start.json()["scene"]["lines"][0]["text"].startswith("궁 담장을 따라")
+    assert start.json()["scene"]["id"] == "palace_briefing"
+    assert start.json()["scene"]["lines"][0]["text"].startswith("12월 1일 07:10")
     invitation, scenes = await play_to_stop(client, headers, start)
-    assert scenes == {"cafe_opening", "cafe_invitation"}
+    assert scenes == {
+        "palace_briefing",
+        "classroom_first_signup",
+        "cafe_opening",
+        "cafe_invitation",
+    }
     assert invitation.json()["status"] == "awaiting_choice"
 
     before = invitation.json()
@@ -120,7 +155,8 @@ async def test_prologue_fixed_branches(client: AsyncClient, letter: str) -> None
     assert confession.json()["scene"]["date"] == "12-25"
     final = await choose(client, headers, confession, f"confess_heroine_{letter}")
     assert final.status_code == HTTPStatus.OK, final.text
-    assert final.json()["ending"] == {"outcome": "couple", "target_id": f"heroine_{letter}"}
+    # One invitation and one kept promise stay below the couple threshold.
+    assert final.json()["ending"] == {"outcome": "rejected", "target_id": f"heroine_{letter}"}
 
 
 def _affection_for(session_id: UUID) -> dict[str, float]:
@@ -149,9 +185,10 @@ async def test_christmas_confession_reads_the_selected_characters_committed_scor
         "heroine_a": 0,
         "heroine_b": STANDARD_CHANGE,
         "heroine_c": 0,
+        "minjae": 0,
     }
     confession, _ = await play_to_stop(client, headers, accepted)
-    assert _affection_for(session_id)["heroine_b"] == COUPLE_THRESHOLD
+    assert _affection_for(session_id)["heroine_b"] == STANDARD_CHANGE + MAJOR_CHANGE
     with app.state.session_store.engine.begin() as connection:
         connection.execute(
             update(character_states)
@@ -443,7 +480,7 @@ async def test_snapshot_end_to_end(client: AsyncClient) -> None:  # noqa: PLR091
 
     ending = await choose(client, headers, restored, "confess_heroine_a")
     assert ending.status_code == HTTPStatus.OK, ending.text
-    assert ending.json()["ending"] == {"outcome": "couple", "target_id": "heroine_a"}
+    assert ending.json()["ending"] == {"outcome": "rejected", "target_id": "heroine_a"}
     assert _memory_rows(restored_id) == memories
 
 
@@ -478,3 +515,70 @@ async def test_resume_dialogue_after_a_choice(client: AsyncClient) -> None:
     assert restored.json()["scene"] == scene
     _, scenes = await play_to_stop(client, headers, restored)
     assert scenes == {"cafe_invitation", "cafe_reaction_b", "date_b", "christmas_confession"}
+
+
+def test_affection_scale_is_clamped_between_minus_two_and_ten() -> None:
+    """Start at 0, stop at the bounds, and require 8 or more for a couple."""
+    assert STARTING_AFFECTION == 0
+    assert apply_affection(MAX_AFFECTION - 1, MAJOR_CHANGE) == MAX_AFFECTION
+    assert apply_affection(MIN_AFFECTION + 1, -MAJOR_CHANGE) == MIN_AFFECTION
+    assert not qualifies_for_couple(COUPLE_THRESHOLD - 1)
+    assert qualifies_for_couple(COUPLE_THRESHOLD)
+    assert (MIN_AFFECTION, MAX_AFFECTION, COUPLE_THRESHOLD) == SETTING_SCALE
+
+
+async def test_default_story_lets_the_director_write_first_meetings(client: AsyncClient) -> None:
+    """Hand the 12/2 and 12/3 first meetings to the Director, next scene first."""
+    draft = prologue_v8()
+    assert "경호원" not in draft.model_dump_json()
+    validate_draft(draft)
+    assert [event.name for event in draft.events] == [
+        "palace_briefing",
+        "classroom_first_signup",
+        "track_first_meeting",
+        "study_first_lesson",
+        "to_be_continued",
+    ]
+    meetings = {
+        event.name: (str(event.game_date), event.content.character_ids)
+        for event in draft.events
+        if event.content.mode == "generated"
+    }
+    assert meetings == {
+        "track_first_meeting": ("2026-12-02", ["player", "heroine_c"]),
+        "study_first_lesson": ("2026-12-03", ["player", "heroine_b"]),
+    }
+    headers = await account_headers(client, f"{uuid4().hex}@example.com")
+    created = await client.post(ROOT, json={"client_request_id": str(uuid4())}, headers=headers)
+    assert created.status_code == HTTPStatus.CREATED, created.text
+    view = created.json()
+    assert view["scene"]["cast"] == ["minjae"]
+    for _ in range(MAX_STEPS):
+        (line,) = view["scene"]["lines"]
+        if line["input"] == "name":
+            break
+        moved = await client.post(
+            f"{ROOT}/{view['id']}/advance", json={"revision": view["revision"]}, headers=headers
+        )
+        view = moved.json()
+    assert line["text"].startswith("이름을 입력하세요")
+    with app.state.session_store.engine.connect() as connection:
+        timeline = Timeline.load(connection, UUID(view["scenario_id"]))
+        cursor = Cursor.model_validate(
+            connection.execute(
+                select(game_sessions.c.state).where(game_sessions.c.id == UUID(view["id"]))
+            ).scalar_one()
+        )
+    rounds = []
+    upcoming = timeline.next_marker(cursor)
+    while upcoming is not None:
+        marker = timeline.marker(upcoming)
+        rounds.append((timeline.by_id[upcoming.event_id].name, marker.player_input))
+        upcoming = timeline.next_marker(upcoming)
+    # Each meeting loops twice: progression beats, then a player turn.
+    assert rounds == [
+        ("track_first_meeting", "choice"),
+        ("track_first_meeting", "director"),
+        ("study_first_lesson", "choice"),
+        ("study_first_lesson", "chat"),
+    ]

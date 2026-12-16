@@ -1,0 +1,44 @@
+[
+  {
+    "name": "palace_briefing",
+    "game_date": "2026-12-01",
+    "event_order": 10,
+    "content": {
+      "title": "이름 하나를 더 만들다",
+      "character_ids": ["minjae"],
+      "background_id": "palace_office_morning",
+      "steps": [
+        {"type": "narration", "text": "12월 1일 07:10, 서림궁 서쪽 집무실."},
+        {"type": "dialogue", "speaker_id": "minjae", "text": "전하, 오늘은 혼담이 두 건입니다."},
+        {"type": "dialogue", "speaker_id": "player", "text": "어제 세 건이었잖아. 한 집은 나한테 흥미를 잃었나?"},
+        {"type": "dialogue", "speaker_id": "minjae", "text": "한 집은 본인이 직접 거절하고 싶답니다."},
+        {"type": "dialogue", "speaker_id": "player", "text": "그분하고는 얘기가 좀 통하겠는데."},
+        {"type": "dialogue", "speaker_id": "minjae", "text": "그렇게 말씀하실 줄 알고 만나실 자리도 잡아 뒀습니다."},
+        {"type": "dialogue", "speaker_id": "player", "text": "……취소해. 내가 졌어."},
+        {"type": "narration", "text": "이름을 입력하세요. 이 이름은 수업 중 다른 수강생에게 표시됩니다.", "input": "name"},
+        {"type": "narration", "text": "태어나서 처음으로, 내 이름을 정하는 데 내 의견이 들어갔다."}
+      ]
+    }
+  },
+  {
+    "name": "classroom_first_signup",
+    "game_date": "2026-12-01",
+    "event_order": 20,
+    "content": {
+      "title": "402호의 두 번째 신청",
+      "character_ids": ["heroine_a"],
+      "background_id": "classroom_day",
+      "steps": [
+        {"type": "narration", "text": "09:58, SK엔코아 온유 교육관 402호. 화면에 ‘신청 결과를 확인하고 있습니다’가 남아 있다."},
+        {"type": "expression", "character_id": "heroine_a", "expression": "neutral"},
+        {"type": "dialogue", "speaker_id": "heroine_a", "text": "어, 잠깐만요. 지금 한 번 더 누르셨어요?"},
+        {"type": "dialogue", "speaker_id": "player", "text": "네. 대답이 없길래요."},
+        {"type": "dialogue", "speaker_id": "heroine_a", "text": "그럼 실습 명단에 {가명} 님이 두 명인데요."},
+        {"type": "narration", "text": "궁에 한 명. 여기 두 명. 9시 58분인데 벌써 내가 셋이다."},
+        {"type": "expression", "character_id": "heroine_a", "expression": "smile"},
+        {"type": "dialogue", "speaker_id": "heroine_a", "text": "어느 쪽을 지워 드릴까요?"},
+        {"type": "dialogue", "speaker_id": "player", "text": "……늦게 온 쪽으로 부탁합니다."}
+      ]
+    }
+  }
+]

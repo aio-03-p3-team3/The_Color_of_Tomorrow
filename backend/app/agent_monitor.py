@@ -12,12 +12,13 @@ from uuid import UUID, uuid4
 
 from pydantic import BaseModel
 
-type Agent = Literal["director", "screenwriter", "actor", "analysis", "memory"]
+type Agent = Literal["director", "screenwriter", "staging", "actor", "analysis", "memory"]
 type CallStatus = Literal["started", "succeeded", "failed"]
 
 INPUT_SUMMARIES = {
     "plan_scene": "장면 목표와 게시 제약",
     "draft_scene": "장면 계획과 에셋 목록",
+    "stage_scene": "감독 지시서와 등록된 배경·표정 목록",
     "plan_block": "장면 진행과 남은 턴",
     "write_utterance": "캐릭터 상태와 접근 가능한 사건",
     "analyze_choice": "확정 선택과 반응 블록",

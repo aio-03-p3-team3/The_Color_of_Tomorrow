@@ -1,34 +1,77 @@
-type Speaker = 'A' | 'B' | 'C' | '황태자';
+import { narrationPages } from './pages';
+
+type Speaker = '율' | '민재' | '서윤';
+type SceneId = 'palace' | 'classroom';
 
 export interface DialogueLine {
+  scene: SceneId;
   speaker?: Speaker;
   text: string;
+  /** Show an input on this line; the player cannot advance until it is filled. */
+  input?: 'name';
 }
 
-// First exchange from docs/scenarios/prologue.md.
-export const prologueLines: readonly DialogueLine[] = [
-  { text: '궁 담장을 따라 크리스마스 등불을 거는 사람들 위로 첫눈이 내렸다.' },
-  { text: '처마 밑에서 손에 입김을 불다가, 아직 불이 켜진 카페의 문을 밀었다.' },
-  { text: '문 위의 방울이 울렸다. 창가에 앉은 세 사람이 거의 동시에 돌아보았다.' },
-  { speaker: 'B', text: '어서 오세요, 손님. 빈자리는 여기 하나뿐인데요.' },
-  { speaker: '황태자', text: '손님이라고 불러 준 건 네가 처음이네.' },
-  { speaker: 'B', text: '따뜻한 차를 한 잔 사시면 두 번째도 불러 드릴게요.' },
-  { speaker: 'A', text: '전하, 앉으세요. 코트를 들고 계시면 눈 녹은 물이 소매 안으로 들어가요.' },
-  { text: 'A가 제 옆 의자를 당겼다. 의자 등받이에는 마른 수건이 접혀 있었다.' },
-  { speaker: 'C', text: '모자에도 있어요.' },
-  { speaker: '황태자', text: '어디?' },
-  { speaker: 'C', text: '왼쪽이요. 조금만 가만히 계세요.' },
-  { text: 'C가 내 모자 끝에 걸린 눈을 털었다. 눈송이 하나가 식탁에 떨어져 곧장 물방울이 됐다.' },
+export interface SceneArt {
+  /** Requested background id; resolved against catalog.json by resolveBackground. */
+  background: string;
+  portraits: readonly { speaker: Speaker; path: string }[];
+}
+
+export const prologueTitle = '이름 하나를 더 만들다';
+export const prologueDate = '12월 1일';
+
+// Opening scene from the 설정집 (캐릭터·세계관 설정집, 첫 장면).
+const authoredLines: readonly DialogueLine[] = [
+  { scene: 'palace', text: '12월 1일 07:10, 서림궁 서쪽 집무실.' },
+  { scene: 'palace', speaker: '민재', text: '전하, 오늘은 혼담이 두 건입니다.' },
+  { scene: 'palace', speaker: '율', text: '어제 세 건이었잖아. 한 집은 나한테 흥미를 잃었나?' },
+  { scene: 'palace', speaker: '민재', text: '한 집은 본인이 직접 거절하고 싶답니다.' },
+  { scene: 'palace', speaker: '율', text: '그분하고는 얘기가 좀 통하겠는데.' },
+  {
+    scene: 'palace',
+    speaker: '민재',
+    text: '그렇게 말씀하실 줄 알고 만나실 자리도 잡아 뒀습니다.',
+  },
+  { scene: 'palace', speaker: '율', text: '……취소해. 내가 졌어.' },
+  {
+    scene: 'palace',
+    text: '이름을 입력하세요. 이 이름은 수업 중 다른 수강생에게 표시됩니다.',
+    input: 'name',
+  },
+  { scene: 'palace', text: '태어나서 처음으로, 내 이름을 정하는 데 내 의견이 들어갔다.' },
+  {
+    scene: 'classroom',
+    text: '09:58, SK엔코아 온유 교육관 402호. 화면에 ‘신청 결과를 확인하고 있습니다’가 남아 있다.',
+  },
+  { scene: 'classroom', speaker: '서윤', text: '어, 잠깐만요. 지금 한 번 더 누르셨어요?' },
+  { scene: 'classroom', speaker: '율', text: '네. 대답이 없길래요.' },
+  { scene: 'classroom', speaker: '서윤', text: '그럼 실습 명단에 {가명} 님이 두 명인데요.' },
+  { scene: 'classroom', text: '궁에 한 명. 여기 두 명. 9시 58분인데 벌써 내가 셋이다.' },
+  { scene: 'classroom', speaker: '서윤', text: '어느 쪽을 지워 드릴까요?' },
+  { scene: 'classroom', speaker: '율', text: '……늦게 온 쪽으로 부탁합니다.' },
 ];
 
-export const cafeArt = {
-  background: 'backgrounds/cafe/evening/snow/cafe_023.webp',
-  portraits: [
-    { speaker: 'A', path: 'characters/heroine_a/date/neutral.png' },
-    { speaker: 'B', path: 'characters/heroine_b/date/neutral.png' },
-    { speaker: 'C', path: 'characters/heroine_c/default/neutral_03.png' },
-  ],
-} as const;
+// Narration is read one sentence per page; spoken lines and inputs stay whole.
+export const prologueLines: readonly DialogueLine[] = authoredLines.flatMap((line) =>
+  line.speaker || line.input
+    ? [line]
+    : narrationPages(line.text).map((text) => ({ ...line, text })),
+);
+
+// 민재 has no portrait; his lines are voice only.
+export const sceneArt: Record<SceneId, SceneArt> = {
+  palace: {
+    background: 'palace_office_morning',
+    portraits: [{ speaker: '율', path: 'characters/prince/date/smile.png' }],
+  },
+  classroom: {
+    background: 'classroom_day',
+    portraits: [
+      { speaker: '율', path: 'characters/prince/smart_casual/neutral.png' },
+      { speaker: '서윤', path: 'characters/heroine_a/default/neutral.png' },
+    ],
+  },
+};
 
 export function assetUrl(path: string) {
   return `${import.meta.env.BASE_URL}assets/${path}`;

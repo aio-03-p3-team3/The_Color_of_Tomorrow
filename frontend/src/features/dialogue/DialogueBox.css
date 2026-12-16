@@ -2,9 +2,10 @@
   position: relative;
   isolation: isolate;
   display: grid;
-  align-content: space-between;
+  grid-template-rows: minmax(0, 1fr) auto;
   gap: 4px;
-  min-block-size: clamp(184px, 14.6cqw, 280px);
+  /* Fixed height: long lines scroll inside the box instead of covering the background. */
+  block-size: clamp(184px, 14.6cqw, 280px);
   margin: 0 clamp(12px, 2.08cqw, 40px) max(clamp(12px, 1.67cqw, 32px), env(safe-area-inset-bottom));
   padding: clamp(27px, 2.75cqw, 53px) clamp(22px, 12cqw, 230px) clamp(10px, 1.2cqw, 23px);
   border: 1px solid var(--vn-gold);
@@ -96,6 +97,10 @@
 
 .dialogue-box__text {
   display: grid;
+  align-content: start;
+  min-block-size: 0;
+  /* Long text is split into pages that fit (fitText.ts), so the box never scrolls. */
+  overflow: hidden;
   font-size: clamp(20px, 1.98cqw, 38px);
   line-height: 1.58;
   letter-spacing: -.015em;

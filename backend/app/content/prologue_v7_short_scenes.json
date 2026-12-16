@@ -1,0 +1,151 @@
+[
+  {
+    "name": "track_first_meeting",
+    "game_date": "2026-12-02",
+    "event_order": 10,
+    "content": {
+      "mode": "generated",
+      "title": "트랙 위의 내기",
+      "character_ids": [
+        "player",
+        "heroine_c"
+      ],
+      "background_id": "gym_track_evening",
+      "steps": [
+        {
+          "type": "narration",
+          "text": "12월 2일 19:20, 한결생활체육관 트랙. 같은 사람에게 두 번째로 따라잡혔다."
+        },
+        {
+          "type": "generate_dialogue",
+          "objective": "달리가 율을 두 번째로 따라잡으며 페이스를 지적한다(\"그렇게 뛰면 세 바퀴 못 가요\"). 율은 벌써 네 바퀴째라고 받아친다.",
+          "turn_limit": 3,
+          "opening_turns": 2,
+          "reaction_turns": 1,
+          "player_input": "choice",
+          "personas": {
+            "player": "PLAYER_PERSONA",
+            "heroine_c": "HEROINE_C_PERSONA"
+          },
+          "fallback_narration": "달리가 옆 레인으로 다가와 속도를 맞춘다.",
+          "decision": {
+            "type": "choice_request",
+            "name": "track_pace",
+            "prompt": "달리가 페이스를 지적한다. 어떻게 받아칠까?",
+            "choices": [
+              {
+                "name": "laps_bet",
+                "label": "몇 바퀴째인지 내기하자고 한다."
+              },
+              {
+                "name": "ask_tip",
+                "label": "어떻게 뛰어야 하는지 물어본다."
+              },
+              {
+                "name": "keep_cool",
+                "label": "여유로운 척 웃어넘긴다."
+              }
+            ]
+          }
+        },
+        {
+          "type": "generate_dialogue",
+          "objective": "출구 쪽 경호원이 손목시계를 가리키며 그만 뛰라는 신호를 보내고, 달리가 율이 자꾸 출구 쪽을 보는 걸 눈치챈다. 율의 대답에 달리는 \"그럼 걷죠. 걷지 말란 소리는 안 했잖아요.\"라며 트랙 바깥쪽에서 걸음을 맞추고, 걷기 모임 전단을 건넨다. 율의 정체는 드러나지 않는다. 달리는 율을 초보자로 기억한다.",
+          "turn_limit": 3,
+          "opening_turns": 1,
+          "reaction_turns": 2,
+          "player_input": "director",
+          "personas": {
+            "player": "PLAYER_PERSONA",
+            "heroine_c": "HEROINE_C_PERSONA"
+          },
+          "fallback_narration": "출구 쪽에 서 있던 남자가 손목시계를 톡톡 두드린다."
+        }
+      ]
+    }
+  },
+  {
+    "name": "study_first_lesson",
+    "game_date": "2026-12-03",
+    "event_order": 10,
+    "content": {
+      "mode": "generated",
+      "title": "진동벨이 울리지 않으면",
+      "character_ids": [
+        "player",
+        "heroine_b"
+      ],
+      "background_id": "study_room_evening",
+      "steps": [
+        {
+          "type": "narration",
+          "text": "12월 3일 19:00, 스터디룸. 첫 과외 시간, 율은 첫날의 중복 신청 화면을 보여 준다."
+        },
+        {
+          "type": "generate_dialogue",
+          "objective": "도희가 율의 중복 신청 화면을 보고 \"두 번째로 누르기 전에 첫 신청이 실패했는지 확인했어요?\"라고 묻는다.",
+          "turn_limit": 3,
+          "opening_turns": 2,
+          "reaction_turns": 1,
+          "player_input": "choice",
+          "personas": {
+            "player": "PLAYER_PERSONA",
+            "heroine_b": "HEROINE_B_PERSONA"
+          },
+          "fallback_narration": "도희는 노트북 화면을 율 쪽으로 돌린다.",
+          "decision": {
+            "type": "choice_request",
+            "name": "lesson_answer",
+            "prompt": "도희가 무엇을 확인했어야 했는지 묻는다.",
+            "choices": [
+              {
+                "name": "admit_mistake",
+                "label": "확인하지 않았다고 솔직히 인정한다."
+              },
+              {
+                "name": "ask_question",
+                "label": "실패를 어떻게 확인하는지 되묻는다."
+              },
+              {
+                "name": "deflect",
+                "label": "보통은 누가 알려 줬다고 둘러댄다."
+              }
+            ]
+          }
+        },
+        {
+          "type": "generate_dialogue",
+          "objective": "도희가 \"카페 진동벨이 안 울리면 커피를 한 잔 더 주문하세요?\"라는 비유로, 응답이 없으면 먼저 실패했는지 확인해야 한다고 가르친다. 율은 \"보통 누가 가져다줘서요\"라고 무심코 말할 뻔한다. 도희는 오늘 배운 것을 율의 말로 정확하게 설명해 보라고 한다. 수업은 스터디룸에서 끝나고 장소는 바뀌지 않는다. 도희는 율을 질문이 많은 수강생으로 기억한다.",
+          "turn_limit": 4,
+          "opening_turns": 2,
+          "reaction_turns": 1,
+          "player_input": "chat",
+          "personas": {
+            "player": "PLAYER_PERSONA",
+            "heroine_b": "HEROINE_B_PERSONA"
+          },
+          "fallback_narration": "도희가 펜 끝으로 화면의 ‘확인 중’ 문구를 가리킨다.",
+          "decision": {
+            "type": "choice_request",
+            "name": "lesson_summary",
+            "prompt": "도희가 오늘 배운 것을 정확하게 말해 보라고 한다.",
+            "choices": [
+              {
+                "name": "summary_check",
+                "label": "응답이 없으면 먼저 실패했는지 확인한다고 말한다."
+              },
+              {
+                "name": "summary_joke",
+                "label": "진동벨은 제가 들고 기다리겠다고 농담한다."
+              },
+              {
+                "name": "summary_ask",
+                "label": "확인하는 방법을 한 번 더 묻는다."
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+]

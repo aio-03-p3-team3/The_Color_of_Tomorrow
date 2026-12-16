@@ -1,0 +1,242 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
+import type { SessionView } from '../src/api/client';
+import { portraitPath } from '../src/features/game/cast';
+import { GameScreen } from '../src/features/game/GameScreen';
+
+afterEach(cleanup);
+
+function beat(
+  revision: number,
+  line: Partial<SessionView['scene']['lines'][number]>,
+  extra: Partial<SessionView['scene']> = {},
+  status: SessionView['status'] = 'reading',
+): SessionView {
+  return {
+    id: 'session',
+    revision,
+    scenario_id: 'scenario',
+    status,
+    scene: {
+      id: 'classroom_first_signup',
+      date: '12-01',
+      title: '402호의 두 번째 신청',
+      lines: [{ text: '', speaker_id: null, expression: null, ...line }],
+      choices: [],
+      background_id: 'classroom_day',
+      bgm_id: null,
+      character_expressions: {},
+      cast: ['heroine_a'],
+      ...extra,
+    },
+    ending: null,
+  };
+}
+
+it('plays server beats, saves the name, fills it in, and submits a choice', async () => {
+  const views = [
+    beat(1, { text: '그럼 실습 명단에 {가명} 님이 두 명인데요.', speaker_id: 'heroine_a' }),
+    beat(
+      2,
+      { text: '어떻게 할까?' },
+      {
+        choices: [
+          { id: 'a', label: '같이 걷는다.' },
+          { id: 'b', label: '내기를 건다.' },
+          { id: 'c', label: '먼저 나간다.' },
+        ],
+      },
+      'awaiting_choice',
+    ),
+  ];
+  const actions = {
+    advance: vi.fn(async () => views.shift() as SessionView),
+    choose: vi.fn(async () => beat(3, { text: '좋아요.', speaker_id: 'heroine_c' })),
+    saveName: vi.fn(async (name: string) => name),
+    save: vi.fn(async () => ({})),
+    chat: vi.fn(),
+  };
+  render(
+    <GameScreen
+      initialView={beat(0, { text: '이름을 입력하세요.', input: 'name' })}
+      actions={actions}
+      onReturn={() => {}}
+      animateText={false}
+    />,
+  );
+  expect(screen.getByRole('heading', { name: '402호의 두 번째 신청' })).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('궁 밖에서 쓸 이름'), { target: { value: '하준' } });
+  fireEvent.submit(screen.getByLabelText('궁 밖에서 쓸 이름'));
+  await waitFor(() => expect(screen.getAllByRole('status')[0].textContent).toContain('하준 님'));
+  expect(actions.saveName).toHaveBeenCalledWith('하준');
+  expect(screen.getAllByRole('status')[0].textContent).toContain('서윤');
+
+  fireEvent.click(screen.getByRole('button', { name: '다음 대사' }));
+  const choice = await screen.findByRole('button', { name: '내기를 건다.' });
+  fireEvent.click(choice);
+  await waitFor(() => expect(actions.choose).toHaveBeenCalledWith(2, 'b'));
+  // The chosen line is shown once more as 율's line, then the reply follows.
+  expect(screen.getAllByRole('status')[0].textContent).toContain('율, 내기를 건다.');
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: '다음 대사' })).toHaveProperty('disabled', false),
+  );
+  expect(actions.advance).toHaveBeenCalledTimes(2);
+  fireEvent.click(screen.getByRole('button', { name: '다음 대사' }));
+  await waitFor(() => expect(screen.getAllByRole('status')[0].textContent).toContain('좋아요.'));
+  expect(actions.advance).toHaveBeenCalledTimes(2);
+
+  fireEvent.click(screen.getByRole('button', { name: '저장' }));
+  await waitFor(() => expect(actions.save).toHaveBeenCalledWith(3));
+  expect(await screen.findByText(/저장했어요/)).toBeTruthy();
+});
+
+it('continues with the alias saved before', () => {
+  render(
+    <GameScreen
+      initialView={beat(5, {
+        text: '그럼 실습 명단에 {가명} 님이 두 명인데요.',
+        speaker_id: 'heroine_a',
+      })}
+      initialPlayerName="하준"
+      actions={{
+        advance: vi.fn(),
+        choose: vi.fn(),
+        saveName: vi.fn(),
+        save: vi.fn(),
+        chat: vi.fn(),
+      }}
+      onReturn={() => {}}
+      animateText={false}
+    />,
+  );
+  expect(screen.getAllByRole('status')[0].textContent).toContain('하준 님');
+});
+
+it('explains a server error instead of freezing', async () => {
+  const actions = {
+    advance: vi.fn(async () => {
+      throw new Error('현재 생성 대화 구간을 진행할 수 없습니다.');
+    }),
+    choose: vi.fn(),
+    saveName: vi.fn(),
+    save: vi.fn(),
+    chat: vi.fn(),
+  };
+  render(
+    <GameScreen
+      initialView={beat(0, { text: '12월 2일 저녁.' })}
+      actions={actions}
+      onReturn={() => {}}
+      animateText={false}
+    />,
+  );
+  fireEvent.click(screen.getByRole('button', { name: '다음 대사' }));
+  expect((await screen.findByRole('alert')).textContent).toContain('생성 대화');
+});
+
+it('finds portraits by expression and skips characters without images', () => {
+  expect(portraitPath('heroine_a', 'smile')).toBe('characters/heroine_a/default/smile.png');
+  expect(portraitPath('heroine_c', 'unknown')).toBe('characters/heroine_c/default/neutral.png');
+  expect(portraitPath('minjae', 'neutral')).toBeUndefined();
+});
+
+it("lets the player type 율's line straight into the dialogue box", async () => {
+  const actions = {
+    advance: vi.fn(),
+    choose: vi.fn(),
+    saveName: vi.fn(),
+    save: vi.fn(),
+    chat: vi.fn(async () =>
+      beat(8, { text: '정확하네요. {가명} 씨, 합격.', speaker_id: 'heroine_b' }),
+    ),
+  };
+  render(
+    <GameScreen
+      initialView={beat(
+        7,
+        { text: '도희가 오늘 배운 것을 말해 보라고 한다.', speaker_id: 'player', input: 'chat' },
+        { cast: ['player', 'heroine_b'] },
+        'awaiting_choice',
+      )}
+      initialPlayerName="하준"
+      actions={actions}
+      onReturn={() => {}}
+      animateText={false}
+    />,
+  );
+  expect(screen.getByRole('button', { name: '다음 대사' })).toHaveProperty('disabled', true);
+  const box = screen.getByRole('textbox', { name: /율의 대사 입력/ });
+  fireEvent.change(box, { target: { value: '  응답이 없으면   먼저 확인할게요. ' } });
+  fireEvent.keyDown(box, { key: 'Enter' });
+  await waitFor(() =>
+    expect(actions.chat).toHaveBeenCalledWith(7, '응답이 없으면 먼저 확인할게요.'),
+  );
+  // The typed line is shown as 율's line first; the reply comes on the next press.
+  expect(screen.getAllByRole('status')[0].textContent).toContain(
+    '율, 응답이 없으면 먼저 확인할게요.',
+  );
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: '다음 대사' })).toHaveProperty('disabled', false),
+  );
+  fireEvent.click(screen.getByRole('button', { name: '다음 대사' }));
+  await waitFor(() =>
+    expect(screen.getAllByRole('status')[0].textContent).toContain('하준 씨, 합격'),
+  );
+});
+
+it('reads the next line with Space even when focus left the stage', async () => {
+  const actions = {
+    advance: vi.fn(async () => beat(2, { text: '두 번째 대사.', speaker_id: 'heroine_a' })),
+    choose: vi.fn(),
+    saveName: vi.fn(),
+    save: vi.fn(async () => ({})),
+    chat: vi.fn(),
+  };
+  render(
+    <GameScreen
+      initialView={beat(1, { text: '첫 대사.', speaker_id: 'heroine_a' })}
+      initialPlayerName="하준"
+      actions={actions}
+      onReturn={() => {}}
+      animateText={false}
+    />,
+  );
+  // Focus on a menu button that was clicked earlier: Space reads on, it does not save again.
+  const saveButton = screen.getByRole('button', { name: '저장' });
+  saveButton.focus();
+  fireEvent.keyDown(saveButton, { key: ' ' });
+  await waitFor(() => expect(actions.advance).toHaveBeenCalledWith(1));
+  expect(actions.save).not.toHaveBeenCalled();
+
+  // Focus on the page body, as after a choice button disappears.
+  fireEvent.keyDown(document.body, { key: ' ' });
+  await waitFor(() => expect(actions.advance).toHaveBeenCalledWith(2));
+});
+
+it('reads narration one sentence per page before asking the server', () => {
+  const actions = {
+    advance: vi.fn(async () => beat(2, { text: '끝.' })),
+    choose: vi.fn(),
+    saveName: vi.fn(),
+    save: vi.fn(),
+    chat: vi.fn(),
+  };
+  render(
+    <GameScreen
+      initialView={beat(1, { text: '19:20, 한강 트랙. 바람이 차다.' })}
+      initialPlayerName="하준"
+      actions={actions}
+      onReturn={() => {}}
+      animateText={false}
+    />,
+  );
+  expect(screen.getByRole('region', { name: '대화창' }).textContent).toContain('19:20, 한강 트랙.');
+  fireEvent.keyDown(document.body, { key: ' ' });
+  expect(screen.getByRole('region', { name: '대화창' }).textContent).toContain('바람이 차다.');
+  expect(actions.advance).not.toHaveBeenCalled();
+});
+
+it('keeps the outfit the server sends, even for an expression that outfit lacks', () => {
+  expect(portraitPath('heroine_a', 'smile', 'date')).toBe('characters/heroine_a/date/smile.png');
+  expect(portraitPath('prince', 'sad', 'sportswear')).toMatch(/^characters\/prince\/sportswear\//);
+});

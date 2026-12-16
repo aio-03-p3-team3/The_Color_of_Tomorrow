@@ -1,0 +1,24 @@
+.chat-line { display: grid; gap: 4px; }
+
+.chat-line textarea {
+  inline-size: 100%;
+  padding: 0;
+  border: 0;
+  border-block-end: 1px dashed rgb(160 140 120 / 60%);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: clamp(20px, 1.98cqw, 38px);
+  line-height: 1.58;
+  letter-spacing: -.015em;
+  resize: none;
+  outline: none;
+}
+
+.chat-line textarea::placeholder { color: rgb(120 105 90 / 70%); }
+
+.chat-line__count {
+  justify-self: end;
+  font-size: .8em;
+  color: rgb(120 105 90 / 85%);
+}

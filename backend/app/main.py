@@ -1,15 +1,19 @@
 """FastAPI entry point for the visual novel."""
 
+import logging
+import re
 from collections.abc import AsyncIterator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from http import HTTPStatus
 from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, FastAPI
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.agent_monitor import AgentCallMonitor
+from app.agents.scene_graph import CHAT_CHOICE
 from app.api.agent_calls import router as agent_calls_router
 from app.api.auth import AccountOwner, Owner, require_token
 from app.api.auth import router as auth_router
@@ -30,13 +34,17 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     settings = getattr(application.state, "settings", None) or get_settings()
     engine = game_engine(database_url(settings))
     try:
-        with configured_graph(settings, engine.url) as graph:
+        with (
+            configured_graph(settings, engine.url) as graph,
+            ThreadPoolExecutor(max_workers=2, thread_name_prefix="director-prefetch") as prefetch,
+        ):
             application.state.session_store = SessionStore(
                 engine,
                 graph,
                 monitor=getattr(application.state, "agent_monitor", None),
                 embeddings=configured_embeddings(settings) if graph is not None else None,
                 embedding_name=settings.openai_embedding_model,
+                prefetch=prefetch,
             )
             yield
     finally:
@@ -74,6 +82,65 @@ class SubmitChoice(AdvanceSession):
     """A choice offered by the current scene and its revision."""
 
     choice_id: Annotated[str, Field(min_length=1)]
+
+
+CHAT_MAX_LENGTH = 120
+
+
+class SendChat(AdvanceSession):
+    """One free chat line from the player, accepted only when the Director opened chat."""
+
+    text: Annotated[str, Field(max_length=400)]
+
+    @field_validator("text")
+    @classmethod
+    def guard_text(cls, value: str) -> str:
+        """Input guard: plain one-line speech, no markup that could close the prompt's tags."""
+        cleaned = "".join(
+            " " if not character.isprintable() else character
+            for character in value
+            if character not in "<>{}`"
+        )
+        text = " ".join(cleaned.split())
+        if not text:
+            message = "할 말을 입력해 주세요."
+            raise ValueError(message)
+        if len(text) > CHAT_MAX_LENGTH:
+            message = f"한 번에 {CHAT_MAX_LENGTH}자까지 말할 수 있습니다."
+            raise ValueError(message)
+        return text
+
+
+DEFAULT_PLAYER_NAME = "강이준"
+REAL_NAME = "이율"
+PLAYER_NAME_PATTERN = re.compile(r"[0-9A-Za-z가-힣 ]{1,12}")
+
+
+class PlayerName(BaseModel):
+    """The name shown to other students; blank uses the default alias."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: Annotated[str, Field(max_length=40)]
+
+    @field_validator("name")
+    @classmethod
+    def normalize_name(cls, value: str) -> str:
+        """Collapse spaces, apply the default, and refuse the prince's real name."""
+        name = " ".join(value.split()) or DEFAULT_PLAYER_NAME
+        if not PLAYER_NAME_PATTERN.fullmatch(name):
+            message = "이름은 한글, 영문, 숫자, 공백으로 12자까지 입력할 수 있습니다."
+            raise ValueError(message)
+        if name.replace(" ", "") == REAL_NAME:
+            message = "본명과 같은 이름은 쓸 수 없습니다."
+            raise ValueError(message)
+        return name
+
+
+class PlayerNameView(BaseModel):
+    """The saved display name of a session."""
+
+    player_name: str | None
 
 
 def health() -> dict[str, Literal["ok"]]:
@@ -115,9 +182,40 @@ def submit_choice(
     return store.move(session_id, owner, command.revision, command.choice_id)
 
 
+@game_router.post("/{session_id}/chat")
+def send_chat(session_id: UUID, command: SendChat, store: Store, owner: Owner) -> SessionView:
+    """Say one line as 율 when the scene waits for free chat."""
+    return store.move(session_id, owner, command.revision, CHAT_CHOICE, chat=command.text)
+
+
+@game_router.put("/{session_id}/player-name")
+def save_player_name(
+    session_id: UUID, command: PlayerName, store: Store, owner: Owner
+) -> PlayerNameView:
+    """Save the display name chosen in the prologue."""
+    return PlayerNameView(player_name=store.set_player_name(session_id, owner, command.name))
+
+
+@game_router.get("/{session_id}/player-name")
+def read_player_name(session_id: UUID, store: Store, owner: Owner) -> PlayerNameView:
+    """Read the saved display name, or null before it is chosen."""
+    return PlayerNameView(player_name=store.player_name(session_id, owner))
+
+
+def _show_agent_logs() -> None:
+    """Print the app's INFO logs (director hand-off, staging) next to Uvicorn's output."""
+    logger = logging.getLogger("app")
+    if not logger.handlers:
+        handler = logging.StreamHandler()
+        handler.setFormatter(logging.Formatter("%(levelname)s:     %(name)s %(message)s"))
+        logger.addHandler(handler)
+        logger.setLevel(logging.INFO)
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Build the API with development routes only in the explicit development environment."""
     config = settings or get_settings()
+    _show_agent_logs()
     application = FastAPI(title=config.app_name, lifespan=lifespan)
     if settings is not None:
         application.state.settings = settings

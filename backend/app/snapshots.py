@@ -208,7 +208,7 @@ class SnapshotStore:
         """Copy a snapshot into a new session, rewriting all session-owned references."""
         with self.engine.connect() as connection:
             source = connection.execute(
-                select(save_snapshots)
+                select(save_snapshots, game_sessions.c.player_name)
                 .select_from(snapshot_source)
                 .where(save_snapshots.c.id == snapshot_id, game_sessions.c.account_id == owner)
             ).one_or_none()
@@ -251,4 +251,12 @@ class SnapshotStore:
                 rows = _restore_rows(table, history[table.name], refs, ids, saved.id)
                 if rows:
                     connection.execute(insert(table), rows)
+            # Keep the alias the player chose in the prologue.
+            player_name = getattr(source, "player_name", None)
+            if player_name is not None:
+                connection.execute(
+                    update(game_sessions)
+                    .where(game_sessions.c.id == saved.id)
+                    .values(player_name=player_name)
+                )
             return session_view(connection, saved)

@@ -101,6 +101,8 @@ uv run --project backend --env-file .env uvicorn app.main:app --reload
 | `GET /api/game/sessions/{session_id}` | 지정한 세션의 현재 대사, 선택지 또는 엔딩 조회 |
 | `POST /api/game/sessions/{session_id}/advance` | 현재 `revision`을 보내 다음 대사나 선택지로 이동 |
 | `POST /api/game/sessions/{session_id}/choices` | 현재 `revision`과 `choice_id`를 보내 선택 확정 |
+| `PUT /api/game/sessions/{session_id}/player-name` | 프롤로그에서 고른 표시 이름 저장. 빈칸은 `강이준`, 본명 `이율`과 허용 문자(한글·영문·숫자·공백 12자) 밖은 `422` |
+| `GET /api/game/sessions/{session_id}/player-name` | 저장된 표시 이름 조회. 아직 정하지 않았으면 `null` |
 | `POST /api/game/sessions/{session_id}/snapshots` | 현재 `revision`의 진행 위치, 사건, 캐릭터 상태와 기억 저장 |
 | `GET /api/game/snapshots` | 계정의 스냅샷 목록 조회. 저장 시각, 게임 내 날짜와 장면 포함 |
 | `POST /api/game/snapshots/{snapshot_id}/restore` | 스냅샷을 같은 계정의 새 세션으로 복원. 재시도에 같은 UUID `client_request_id` 사용 |
@@ -129,7 +131,7 @@ PostgreSQL에서는 애플리케이션 시작 시 `game` 스키마에서 LangGra
 
 `GeneratedSceneGraph.start`는 장면 계획과 초안의 검증을 거쳐 하나의 생성 장면을 시작한다. 장면별 `thread_id`로 선택을 대기하며, 같은 체크포인터와 ID에 `submit_choice`를 호출하면 반응 블록으로 재개한다. 잘못된 선택은 입력 오류를 붙인 선택지를 다시 반환한다. 기본 장면의 선택 여부가 생성 구간의 일반 결정 지점을 지정한다. 필수 사건은 서버가 제공한 초안의 순서대로 도입 블록 뒤에 확정한다.
 
-장면 생성은 R1에 따라 최대 두 번 수정한 뒤 작성자가 제공한 기본 장면을 사용한다. 선택 분석은 확정된 선택과 반응을 검증하며, R2 한도에 도달하면 모델이 제안한 관계 변경을 보류한다. 게시된 선택지와 사건은 `affection_delta`에 캐릭터 ID별 정수 변화량을 지정할 수 있다. 점수 기반 `ending` 단계에는 `affection_target`을 쓰며, 해당 캐릭터의 점수가 50 이상이면 `matched` 엔딩을 표시한다. 프롤로그 v2는 마이그레이션 `20261222_affection_prologue`로 게시된다.
+장면 생성은 R1에 따라 최대 두 번 수정한 뒤 작성자가 제공한 기본 장면을 사용한다. 선택 분석은 확정된 선택과 반응을 검증하며, R2 한도에 도달하면 모델이 제안한 관계 변경을 보류한다. 게시된 선택지와 사건은 `affection_delta`에 캐릭터 ID별 정수 변화량을 지정할 수 있다. 점수 기반 `ending` 단계에는 `affection_target`을 쓰며, 해당 캐릭터의 점수가 8 이상이면 `matched` 엔딩을 표시한다. 프롤로그 v2는 마이그레이션 `20261222_affection_prologue`로 게시된다.
 
 `make test-backend`는 SQLite API 테스트를 실행한다. 마이그레이션을 적용한 별도 PostgreSQL 테스트 DB를 `TEST_DATABASE_URL`로 지정하면 시나리오와 스냅샷 통합 테스트를 PostgreSQL에서도 실행한다.
 

@@ -24,6 +24,7 @@ class Narration(ContentModel):
 
     type: Literal["narration"]
     text: Text
+    input: Literal["name"] | None = None
 
 
 class Dialogue(ContentModel):
@@ -120,6 +121,12 @@ class GenerateDialogue(ContentModel):
     fallback_narration: Text | None = None
     decision: ChoiceRequest | None = None
     required_facts: list[StoryEvent] = Field(default_factory=list)
+    # Beat loop: the player's turn is a 3-way choice, a free chat line, or the Director's pick.
+    # None keeps the older rule (a player turn only when an authored decision exists).
+    player_input: Literal["choice", "chat", "director"] | None = None
+    # Progression beats before and after the player's turn (AI writes 율 and the heroines).
+    opening_turns: Annotated[int, Field(strict=True, ge=0, le=6)] | None = None
+    reaction_turns: Annotated[int, Field(strict=True, ge=1, le=6)] | None = None
 
 
 ContentStep = Annotated[

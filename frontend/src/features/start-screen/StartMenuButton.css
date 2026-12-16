@@ -1,53 +1,94 @@
 .start-menu-button {
   position: relative;
   display: flex;
-  min-height: 56px;
+  width: 100%;
+  min-height: 0;
+  aspect-ratio: 5 / 1;
   align-items: center;
-  gap: 17px;
-  padding: 0 23px;
-  border: 1px solid #c99050;
+  justify-content: center;
+  gap: 1.1cqw;
+  padding: 0 1cqw;
+  border: 2px solid #d5a365;
   border-radius: 999px;
-  background: linear-gradient(180deg, #fffdf8, #fff3df);
-  box-shadow: inset 0 0 0 3px rgba(255, 255, 255, .9), inset 0 0 0 4px rgba(210, 157, 89, .35), 0 4px 10px rgba(105, 48, 45, .14);
+  background: linear-gradient(180deg, #fffdfa, #fff5e9);
+  box-shadow: inset 0 0 0 2px #fff, inset 0 0 0 4px rgb(211 158 91 / 55%), 0 4px 9px rgb(86 43 54 / 25%);
   color: #4b2d2a;
   font-family: var(--font-game-title);
-  font-size: clamp(16px, 1.3vw, 20px);
+  font-size: clamp(13px, 1.4cqw, 23px);
   font-weight: 700;
-  letter-spacing: .12em;
+  letter-spacing: .04em;
+  white-space: nowrap;
   cursor: pointer;
-  transition: transform .18s ease, box-shadow .18s ease;
+  transition: transform .18s ease, box-shadow .18s ease, filter .18s ease;
 }
 
+.start-menu-button::before,
+.start-menu-button::after {
+  position: absolute;
+  top: 50%;
+  width: .65cqw;
+  height: .65cqw;
+  border: 1px solid #c99756;
+  border-radius: 50%;
+  background: #f6dcae;
+  content: '';
+  transform: translateY(-50%);
+}
+
+.start-menu-button::before { left: .65cqw; }
+.start-menu-button::after { right: .65cqw; }
+
 .start-menu-button__icon {
-  width: 23px;
-  height: 23px;
+  width: 1.55cqw;
+  height: 1.55cqw;
   flex: 0 0 auto;
 }
 
 .start-menu-button:hover {
-  transform: translateX(5px);
-  box-shadow: inset 0 0 0 3px #fff, inset 0 0 0 4px #d29d59, 0 7px 16px rgba(105, 48, 45, .22);
+  transform: translateX(4px);
+  box-shadow: inset 0 0 0 2px #fff, inset 0 0 0 4px #d39e5b, 0 7px 14px rgb(86 43 54 / 30%);
+  filter: brightness(1.02);
 }
 
 .start-menu-button:focus-visible {
   z-index: 1;
-  outline: 2px solid #4b2d2a;
+  outline: 3px solid #4b2d2a;
   outline-offset: 3px;
 }
 
 .start-menu-button--emphasized {
-  border-color: #d5ae67;
-  background: linear-gradient(180deg, #367c61, #1e5b46);
-  color: #fff7df;
-  box-shadow: inset 0 0 0 3px rgba(255, 255, 255, .18), inset 0 0 0 4px rgba(239, 203, 125, .8), 0 5px 12px rgba(27, 75, 57, .3);
+  border-color: #d4aa6c;
+  background: linear-gradient(180deg, #326f55, #20543f);
+  box-shadow: inset 0 0 0 2px rgb(255 255 255 / 27%), inset 0 0 0 4px rgb(236 207 143 / 65%), 0 5px 12px rgb(29 67 50 / 35%);
+  color: #fffbea;
 }
 
 .start-menu-button--emphasized:hover {
-  box-shadow: inset 0 0 0 3px rgba(255, 255, 255, .3), inset 0 0 0 4px #f3d58f, 0 8px 18px rgba(27, 75, 57, .36);
+  box-shadow: inset 0 0 0 2px rgb(255 255 255 / 40%), inset 0 0 0 4px #f3d58f, 0 8px 18px rgb(29 67 50 / 40%);
 }
 
 @media (max-width: 700px) {
-  .start-menu-button { min-height: 49px; }
+  .start-menu-button {
+    min-height: 52px;
+    aspect-ratio: auto;
+    gap: 16px;
+    padding: 0 16px;
+    font-size: 18px;
+  }
+
+  .start-menu-button::before,
+  .start-menu-button::after {
+    width: 8px;
+    height: 8px;
+  }
+
+  .start-menu-button::before { left: 9px; }
+  .start-menu-button::after { right: 9px; }
+
+  .start-menu-button__icon {
+    width: 22px;
+    height: 22px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

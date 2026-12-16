@@ -19,7 +19,7 @@ const meta = {
     children: { control: 'text', description: '버튼에 표시되고 보조 기술에서 읽히는 라벨' },
     icon: {
       control: 'select',
-      options: ['play', 'folder', 'settings', 'exit'],
+      options: ['play', 'folder', 'load', 'settings', 'exit'],
       description: '메뉴 항목의 장식 아이콘',
     },
     emphasized: { control: 'boolean', description: '메뉴의 주 동작을 강조' },
@@ -35,7 +35,7 @@ export const Default: Story = { name: '기본' };
 
 export const Emphasized: Story = {
   name: '강조',
-  args: { children: '시작하기', icon: 'play', emphasized: true },
+  args: { children: '처음부터', icon: 'play', emphasized: true },
 };
 
 export const KeyboardActivation: Story = {

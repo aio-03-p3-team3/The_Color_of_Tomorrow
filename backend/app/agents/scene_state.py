@@ -6,12 +6,17 @@ from uuid import UUID, uuid4
 from pydantic import Field, model_validator
 
 from app.agents.dialogue_block import DialogueBlockState, DialogueCharacter
+from app.agents.line_rules import narration_has_speech
 from app.agents.schemas import (
     AnalysisProposal,
+    CharacterCue,
     Emotion,
+    SceneDirective,
     SceneDraftProposal,
     ScenePlanInput,
     ScenePlanProposal,
+    SceneStaging,
+    StagingProposal,
 )
 from app.scenario_content import AssetCatalog, ContentModel, Name, Option, StoryEvent
 from app.story import Ending
@@ -27,6 +32,12 @@ def check_draft(
     """Validate proposed media and the presence of the authored decision point."""
     if draft.background_id is not None and draft.background_id not in catalog.backgrounds:
         message = "등록된 배경 ID를 사용해야 합니다."
+        raise ValueError(message)
+    if not authored and (
+        narration_has_speech(draft.narration)
+        or (draft.decision is not None and narration_has_speech(draft.decision.prompt))
+    ):
+        message = "내레이션에는 대사를 쓰지 않습니다. 따옴표와 '이름:' 없이 상황만 서술하세요."
         raise ValueError(message)
     if draft.bgm_id is not None and draft.bgm_id not in catalog.music:
         message = "등록된 BGM ID를 사용해야 합니다."
@@ -57,6 +68,11 @@ class GeneratedSceneInput(ContentModel):
     background_id: Name | None = None
     bgm_id: Name | None = None
     use_published_choices: bool = False
+    player_input: Literal["choice", "chat", "director"] = "choice"
+    opening_turns: int | None = None
+    reaction_turns: int | None = None
+    # Outfits each character may wear in this scene: the day's outfit, then sportswear.
+    outfits: dict[Name, list[Name]] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def check_authored_input(self) -> Self:
@@ -137,6 +153,7 @@ class GeneratedSceneProgress(ContentModel):
     plan: ScenePlanProposal | None = None
     draft: SceneDraftProposal | None = None
     used_fallback: bool = False
+    directive: SceneDirective | None = None
     opening: DialogueBlockState | None = None
     facts: list[SceneFact] = Field(default_factory=list)
     choice: SceneChoice | None = None
@@ -147,6 +164,55 @@ class GeneratedSceneProgress(ContentModel):
     ending: Ending | None = None
     completed: bool = False
     phase: Literal["new", "opening", "waiting", "reaction", "done"] = "new"
+
+
+def build_directive(
+    progress: "GeneratedSceneProgress",
+    plan: ScenePlanProposal,
+    draft: SceneDraftProposal,
+    *,
+    used_fallback: bool,
+) -> SceneDirective:
+    """Package the approved plan and draft as the Director's hand-off for this scene run."""
+    authored = progress.scene.authored
+    return SceneDirective(
+        request_id=progress.run_id,
+        scene_id=authored.scene_id,
+        game_date=authored.game_date,
+        objective=plan.objective,
+        guidance=plan.guidance,
+        character_ids=authored.character_ids,
+        turn_limit=plan.turn_limit,
+        required_events=plan.required_events,
+        narration=draft.narration,
+        stop_point=draft.decision,
+        staging=SceneStaging(background_id=draft.background_id, bgm_id=draft.bgm_id),
+        used_fallback=used_fallback,
+    )
+
+
+def checked_staging(
+    proposal: StagingProposal,
+    directive: SceneDirective,
+    catalog: AssetCatalog,
+    scene: GeneratedSceneInput,
+) -> SceneStaging:
+    """Keep only registered choices; authored media and the Director's draft win otherwise."""
+    current = directive.staging
+    background = proposal.background_id if proposal.background_id in catalog.backgrounds else None
+    music = proposal.bgm_id if proposal.bgm_id in catalog.music else None
+    cues = {}
+    for name, cue in proposal.character_cues.items():
+        if name not in directive.character_ids:
+            continue
+        expression = cue.expression if cue.expression in catalog.characters[name] else None
+        outfit = cue.outfit if cue.outfit in scene.outfits.get(name, []) else None
+        cues[name] = CharacterCue(expression=expression, action=cue.action, outfit=outfit)
+    return SceneStaging(
+        background_id=scene.background_id or background or current.background_id,
+        bgm_id=scene.bgm_id or music or current.bgm_id,
+        character_cues=cues,
+    )
 
 
 class GeneratedPosition(ContentModel):

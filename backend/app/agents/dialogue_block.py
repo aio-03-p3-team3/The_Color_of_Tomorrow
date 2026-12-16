@@ -8,6 +8,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
 from pydantic import Field, model_validator
 
+from app.agents.line_rules import line_has_other_speaker, own_part
 from app.agents.model import InvalidModelResponseError, ProposalModel, request_proposal
 from app.agents.runtime import SceneRuntime
 from app.agents.schemas import (
@@ -38,12 +39,20 @@ type BlockEnd = (
 
 DIRECTOR_INSTRUCTIONS = (
     "장면 목표를 이루는 대화 블록 하나를 계획한다. 주어진 등장인물에서 참여자와 첫 화자를 "
-    "고르고, 3~6턴을 기본으로 하되 장면의 남은 턴을 넘기지 않는다. 실제 대사는 작성하지 않는다."
+    "고르고, 1~2턴으로 짧게 잡되 장면의 남은 턴을 넘기지 않는다. 실제 대사는 작성하지 않는다. "
+    "recap(직전 대화)에서 이어지게 하고, 이미 나온 말과 사건은 되풀이하지 않는다. "
+    "지금 배경의 장소를 벗어나는 이동은 계획하지 않는다. 주어진 등장인물 밖의 인물은 "
+    "등장시키지 않고, player는 언제나 주인공 율이다."
 )
 ACTOR_INSTRUCTIONS = (
-    "선택된 인물의 대사 한 줄을 한국어로 작성한다. 해당 인물이 아는 확정 사건과 개인 기억을 "
+    "선택된 인물의 대사 한 줄을 한국어로 작성한다. 대사는 1~2문장, 40자 안팎으로 짧게 쓰고 "
+    "블록 목표를 한 걸음 진전시킨다. 앞에서 한 말을 되풀이하거나 목표와 상관없는 잡담을 하지 "
+    "않는다. 이 인물의 말만 쓰고 다른 사람의 대사나 '이름:' 표기는 넣지 않는다. "
+    "목표를 이뤘으면 블록 종료를 제안한다. 해당 인물이 아는 확정 사건과 개인 기억을 "
     "바탕으로 행동, 표정, 다음 화자 또는 블록 종료를 제안할 수 있다. 감정 변화는 최근에 관찰한 "
-    "사건 ID로 근거를 댄다. 표정은 주어진 등록 ID에서 선택한다."
+    "사건 ID로 근거를 댄다. 표정은 주어진 등록 ID에서 선택한다. "
+    "지금 장소를 벗어나 이동하는 말이나 행동은 쓰지 않는다. 등장인물 밖의 사람을 "
+    "불러내지 않는다. player는 주인공 율이며 다른 역할(경호원 등)을 연기하지 않는다."
 )
 
 
@@ -201,7 +210,7 @@ class DialogueBlock:
             return {"state": state.model_copy(update={"end_reason": "invalid_plan"})}
         if not set(plan.participants).issubset(state.request.character_ids):
             return {"state": state.model_copy(update={"end_reason": "invalid_plan"})}
-        plan = plan.model_copy(update={"max_turns": min(max(3, plan.max_turns), remaining)})
+        plan = plan.model_copy(update={"max_turns": min(plan.max_turns, remaining)})
         return {"state": state.model_copy(update={"plan": plan})}
 
     def _route(self, graph: _GraphState) -> _GraphState:
@@ -284,6 +293,12 @@ class DialogueBlock:
                 continue
             if proposal.expression is not None and proposal.expression not in character.expressions:
                 continue
+            # One person's line per box: keep only the speaker's own words.
+            if line_has_other_speaker(proposal.dialogue):
+                own = own_part(proposal.dialogue)
+                if not own:
+                    continue
+                proposal = proposal.model_copy(update={"dialogue": own})
             emotion = proposal.emotion_proposal
             if emotion is not None and emotion.trigger_event_id not in observed_ids:
                 emotion = None

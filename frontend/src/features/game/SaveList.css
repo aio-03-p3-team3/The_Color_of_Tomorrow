@@ -1,0 +1,39 @@
+.save-list {
+  width: min(480px, calc(100% - 32px));
+  max-height: 70vh;
+  padding: 16px;
+  border: 0;
+  border-radius: 14px;
+  background: rgb(250 246 238 / 97%);
+  color: #2b2520;
+  box-shadow: 0 12px 32px rgb(33 29 25 / 35%);
+}
+
+.save-list::backdrop { background: rgb(20 16 14 / 45%); }
+
+.save-list header { display: flex; justify-content: space-between; align-items: center; }
+
+.save-list h2 { margin: 0; font-size: 1.2rem; }
+
+.save-list header button { border: 0; background: none; cursor: pointer; color: inherit; }
+
+.save-list ol { display: grid; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; overflow: auto; }
+
+.save-list li button {
+  width: 100%;
+  display: grid;
+  gap: 2px;
+  padding: 10px 14px;
+  border: 1px solid #d6c9b6;
+  border-radius: 10px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.save-list li button:hover,
+.save-list li button:focus-visible { outline: 2px solid #3b2f4a; }
+
+.save-list li span { font-size: .85em; color: #6b5f52; }

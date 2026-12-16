@@ -54,4 +54,4 @@ dev = [
 ]
 
 [tool.setuptools.package-data]
-app = ["content/*.json"]
+app = ["content/*.json", "content/*.md"]

@@ -32,7 +32,7 @@ export const Mobile: Story = {
 export const MenuFeedback: Story = {
   name: '키보드 메뉴 선택',
   play: async ({ args, canvas, userEvent }) => {
-    const startButton = canvas.getByRole('button', { name: '시작하기' });
+    const startButton = canvas.getByRole('button', { name: '처음부터' });
     const resumeButton = canvas.getByRole('button', { name: '이어하기' });
     const status = canvas.getByRole('status');
 

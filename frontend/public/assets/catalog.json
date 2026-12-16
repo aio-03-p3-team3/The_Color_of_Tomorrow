@@ -7,8 +7,173 @@
       "weather": "snow",
       "description": "한옥 카페 창밖으로 눈이 내리는 겨울 저녁",
       "season": "winter",
-      "mood": ["warm", "romantic"],
+      "mood": [
+        "warm",
+        "romantic"
+      ],
       "path": "backgrounds/cafe/evening/snow/cafe_023.webp"
+    },
+    {
+      "background_id": "palace_office_morning",
+      "location": "palace_office",
+      "time": "morning",
+      "weather": "clear",
+      "season": "winter",
+      "description": "겨울 아침의 서림궁 서쪽 집무실",
+      "path": "backgrounds/palace_office/morning/clear/palace_office_morning_01.webp"
+    },
+    {
+      "background_id": "palace_office_morning_02",
+      "location": "palace_office",
+      "time": "morning",
+      "weather": "clear",
+      "season": "winter",
+      "description": "서림궁 집무실의 다른 구도",
+      "path": "backgrounds/palace_office/morning/clear/palace_office_morning_02.webp"
+    },
+    {
+      "background_id": "classroom_day",
+      "location": "classroom",
+      "time": "day",
+      "weather": "clear",
+      "season": "winter",
+      "description": "현대 교육원 402호의 겨울 낮",
+      "path": "backgrounds/classroom/day/clear/classroom_day_01.webp"
+    },
+    {
+      "background_id": "classroom_day_02",
+      "location": "classroom",
+      "time": "day",
+      "weather": "clear",
+      "season": "winter",
+      "description": "교육원 실습실의 다른 구도",
+      "path": "backgrounds/classroom/day/clear/classroom_day_02.webp"
+    },
+    {
+      "background_id": "cafe_morning_snow_01",
+      "location": "cafe",
+      "time": "morning",
+      "weather": "snow",
+      "season": "winter",
+      "description": "눈 덮인 궁 담장이 보이는 한옥 카페의 오전",
+      "path": "backgrounds/cafe/morning/snow/cafe_morning_snow_01.webp"
+    },
+    {
+      "background_id": "cafe_evening_snow_02",
+      "location": "cafe",
+      "time": "evening",
+      "weather": "snow",
+      "season": "winter",
+      "description": "눈 오는 겨울 저녁의 한옥 카페",
+      "path": "backgrounds/cafe/evening/snow/cafe_evening_snow_02.webp"
+    },
+    {
+      "background_id": "market_day_01",
+      "location": "market",
+      "time": "day",
+      "weather": "clear",
+      "season": "winter",
+      "description": "겨울 낮의 궁 근처 등불 시장",
+      "path": "backgrounds/market/day/clear/market_day_01.webp"
+    },
+    {
+      "background_id": "market_evening_snow_02",
+      "location": "market",
+      "time": "evening",
+      "weather": "snow",
+      "season": "winter",
+      "description": "등불이 켜진 눈 내리는 시장",
+      "path": "backgrounds/market/evening/snow/market_evening_snow_02.webp"
+    },
+    {
+      "background_id": "riverside_park_day_01",
+      "location": "riverside_park",
+      "time": "day",
+      "weather": "clear",
+      "season": "winter",
+      "description": "겨울 오후의 강변 공원과 계단",
+      "path": "backgrounds/riverside_park/day/clear/riverside_park_day_01.webp"
+    },
+    {
+      "background_id": "riverside_park_evening_snow_02",
+      "location": "riverside_park",
+      "time": "evening",
+      "weather": "snow",
+      "season": "winter",
+      "description": "눈 쌓인 강변 산책길의 저녁",
+      "path": "backgrounds/riverside_park/evening/snow/riverside_park_evening_snow_02.webp"
+    },
+    {
+      "background_id": "palace_street_evening_snow_01",
+      "location": "palace_street",
+      "time": "evening",
+      "weather": "snow",
+      "season": "winter",
+      "description": "크리스마스 저녁의 궁 앞 거리",
+      "path": "backgrounds/palace_street/evening/snow/palace_street_evening_snow_01.webp"
+    },
+    {
+      "background_id": "palace_street_night_snow_02",
+      "location": "palace_street",
+      "time": "night",
+      "weather": "snow",
+      "season": "winter",
+      "description": "등불이 켜진 크리스마스 밤의 궁 담장길",
+      "path": "backgrounds/palace_street/night/snow/palace_street_night_snow_02.webp"
+    },
+    {
+      "background_id": "gym_track_evening",
+      "location": "gym_track",
+      "time": "evening",
+      "weather": "clear",
+      "season": "winter",
+      "description": "한결생활체육관 실내 트랙의 겨울 저녁",
+      "path": "backgrounds/gym_track/evening/clear/gym_track_evening_01.png"
+    },
+    {
+      "background_id": "gym_track_evening_02",
+      "location": "gym_track",
+      "time": "evening",
+      "weather": "clear",
+      "season": "winter",
+      "description": "한결생활체육관 트랙 출구 방향의 다른 구도",
+      "path": "backgrounds/gym_track/evening/clear/gym_track_evening_02.png"
+    },
+    {
+      "background_id": "study_room_evening",
+      "location": "study_room",
+      "time": "evening",
+      "weather": "clear",
+      "season": "winter",
+      "description": "첫 과외가 열리는 겨울 저녁 스터디룸",
+      "path": "backgrounds/study_room/evening/clear/study_room_evening_01.png"
+    },
+    {
+      "background_id": "study_room_evening_02",
+      "location": "study_room",
+      "time": "evening",
+      "weather": "clear",
+      "season": "winter",
+      "description": "카페로 이어지는 스터디룸의 다른 구도",
+      "path": "backgrounds/study_room/evening/clear/study_room_evening_02.png"
+    },
+    {
+      "background_id": "fitness_gym_evening",
+      "location": "fitness_gym",
+      "time": "evening",
+      "weather": "clear",
+      "season": "winter",
+      "description": "겨울 저녁 헬스장의 웨이트 구역",
+      "path": "backgrounds/fitness_gym/evening/clear/fitness_gym_evening_01.png"
+    },
+    {
+      "background_id": "fitness_gym_evening_02",
+      "location": "fitness_gym",
+      "time": "evening",
+      "weather": "clear",
+      "season": "winter",
+      "description": "겨울 저녁 헬스장의 유산소·스트레칭 구역",
+      "path": "backgrounds/fitness_gym/evening/clear/fitness_gym_evening_02.png"
     }
   ],
   "character": [
@@ -23,36 +188,8 @@
               "path": "characters/heroine_a/default/neutral.png"
             },
             {
-              "expression": "neutral",
-              "path": "characters/heroine_a/default/neutral_02.png"
-            },
-            {
               "expression": "smile",
               "path": "characters/heroine_a/default/smile.png"
-            },
-            {
-              "expression": "neutral",
-              "path": "characters/heroine_a/default/neutral_03.png"
-            },
-            {
-              "expression": "neutral",
-              "path": "characters/heroine_a/default/neutral_04.png"
-            },
-            {
-              "expression": "neutral",
-              "path": "characters/heroine_a/default/neutral_05.png"
-            },
-            {
-              "expression": "neutral",
-              "path": "characters/heroine_a/default/neutral_06.png"
-            },
-            {
-              "expression": "neutral",
-              "path": "characters/heroine_a/default/neutral_07.png"
-            },
-            {
-              "expression": "surprised",
-              "path": "characters/heroine_a/default/surprised.png"
             },
             {
               "expression": "sad",
@@ -60,7 +197,11 @@
             },
             {
               "expression": "surprised",
-              "path": "characters/heroine_a/default/surprised_02.png"
+              "path": "characters/heroine_a/default/surprised.png"
+            },
+            {
+              "expression": "angry",
+              "path": "characters/heroine_a/default/angry.png"
             }
           ]
         },
@@ -72,20 +213,20 @@
               "path": "characters/heroine_a/date/neutral.png"
             },
             {
-              "expression": "surprised",
-              "path": "characters/heroine_a/date/surprised.png"
+              "expression": "smile",
+              "path": "characters/heroine_a/date/smile.png"
             },
             {
               "expression": "sad",
               "path": "characters/heroine_a/date/sad.png"
             },
             {
-              "expression": "angry",
-              "path": "characters/heroine_a/date/angry.png"
+              "expression": "surprised",
+              "path": "characters/heroine_a/date/surprised.png"
             },
             {
-              "expression": "smile",
-              "path": "characters/heroine_a/date/smile.png"
+              "expression": "angry",
+              "path": "characters/heroine_a/date/angry.png"
             }
           ]
         }
@@ -102,20 +243,20 @@
               "path": "characters/heroine_b/default/neutral.png"
             },
             {
-              "expression": "neutral",
-              "path": "characters/heroine_b/default/neutral_02.png"
-            },
-            {
-              "expression": "neutral",
-              "path": "characters/heroine_b/default/neutral_03.png"
+              "expression": "smile",
+              "path": "characters/heroine_b/default/smile.png"
             },
             {
               "expression": "sad",
               "path": "characters/heroine_b/default/sad.png"
             },
             {
-              "expression": "surprised",
-              "path": "characters/heroine_b/default/surprised.png"
+              "expression": "angry",
+              "path": "characters/heroine_b/default/angry.png"
+            },
+            {
+              "expression": "flustered",
+              "path": "characters/heroine_b/default/flustered.png"
             }
           ]
         },
@@ -127,16 +268,20 @@
               "path": "characters/heroine_b/date/neutral.png"
             },
             {
-              "expression": "angry",
-              "path": "characters/heroine_b/date/angry.png"
-            },
-            {
               "expression": "smile",
               "path": "characters/heroine_b/date/smile.png"
             },
             {
               "expression": "sad",
               "path": "characters/heroine_b/date/sad.png"
+            },
+            {
+              "expression": "surprised",
+              "path": "characters/heroine_b/date/surprised.png"
+            },
+            {
+              "expression": "angry",
+              "path": "characters/heroine_b/date/angry.png"
             }
           ]
         }
@@ -153,6 +298,10 @@
               "path": "characters/heroine_c/default/neutral.png"
             },
             {
+              "expression": "smile",
+              "path": "characters/heroine_c/default/smile.png"
+            },
+            {
               "expression": "sad",
               "path": "characters/heroine_c/default/sad.png"
             },
@@ -161,41 +310,33 @@
               "path": "characters/heroine_c/default/surprised.png"
             },
             {
-              "expression": "neutral",
-              "path": "characters/heroine_c/default/neutral_02.png"
-            },
-            {
               "expression": "angry",
               "path": "characters/heroine_c/default/angry.png"
-            },
-            {
-              "expression": "neutral",
-              "path": "characters/heroine_c/default/neutral_03.png"
-            },
-            {
-              "expression": "angry",
-              "path": "characters/heroine_c/default/angry_02.png"
-            },
-            {
-              "expression": "smile",
-              "path": "characters/heroine_c/default/smile.png"
-            },
-            {
-              "expression": "sad",
-              "path": "characters/heroine_c/default/sad_02.png"
             }
           ]
         },
         {
-          "outfit": "date",
+          "outfit": "sportswear",
           "expressions": [
             {
-              "expression": "surprised",
-              "path": "characters/heroine_c/date/surprised.png"
+              "expression": "smile",
+              "path": "characters/heroine_c/sportswear/smile.png"
+            },
+            {
+              "expression": "sad",
+              "path": "characters/heroine_c/sportswear/sad.png"
             },
             {
               "expression": "surprised",
-              "path": "characters/heroine_c/date/surprised_02.png"
+              "path": "characters/heroine_c/sportswear/surprised.png"
+            },
+            {
+              "expression": "angry",
+              "path": "characters/heroine_c/sportswear/angry.png"
+            },
+            {
+              "expression": "grin",
+              "path": "characters/heroine_c/sportswear/grin.png"
             }
           ]
         }
@@ -208,24 +349,133 @@
           "outfit": "date",
           "expressions": [
             {
-              "expression": "angry",
-              "path": "characters/prince/date/angry.png"
+              "expression": "neutral",
+              "path": "characters/prince/date/neutral.png"
             },
             {
-              "expression": "surprised",
-              "path": "characters/prince/date/surprised.png"
+              "expression": "smile",
+              "path": "characters/prince/date/smile.png"
             },
             {
               "expression": "sad",
               "path": "characters/prince/date/sad.png"
             },
             {
+              "expression": "surprised",
+              "path": "characters/prince/date/surprised.png"
+            },
+            {
+              "expression": "angry",
+              "path": "characters/prince/date/angry.png"
+            }
+          ]
+        },
+        {
+          "outfit": "smart_casual",
+          "expressions": [
+            {
+              "expression": "neutral",
+              "path": "characters/prince/smart_casual/neutral.png"
+            },
+            {
               "expression": "smile",
-              "path": "characters/prince/date/smile.png"
+              "path": "characters/prince/smart_casual/smile.png"
+            }
+          ]
+        },
+        {
+          "outfit": "designer_casual",
+          "expressions": [
+            {
+              "expression": "neutral",
+              "path": "characters/prince/designer_casual/neutral.png"
+            },
+            {
+              "expression": "smile",
+              "path": "characters/prince/designer_casual/smile.png"
+            }
+          ]
+        },
+        {
+          "outfit": "sportswear",
+          "expressions": [
+            {
+              "expression": "neutral",
+              "path": "characters/prince/sportswear/neutral.png"
+            },
+            {
+              "expression": "smile",
+              "path": "characters/prince/sportswear/smile.png"
+            },
+            {
+              "expression": "exhausted",
+              "path": "characters/prince/sportswear/exhausted.png"
+            },
+            {
+              "expression": "sweaty",
+              "path": "characters/prince/sportswear/sweaty.png"
+            }
+          ]
+        },
+        {
+          "outfit": "under_armour",
+          "expressions": [
+            {
+              "expression": "neutral",
+              "path": "characters/prince/under_armour/neutral.png"
+            },
+            {
+              "expression": "smile",
+              "path": "characters/prince/under_armour/smile.png"
+            }
+          ]
+        },
+        {
+          "outfit": "business_suit",
+          "expressions": [
+            {
+              "expression": "neutral",
+              "path": "characters/prince/business_suit/neutral.png"
+            },
+            {
+              "expression": "smile",
+              "path": "characters/prince/business_suit/smile.png"
+            },
+            {
+              "expression": "sad",
+              "path": "characters/prince/business_suit/sad.png"
+            },
+            {
+              "expression": "surprised",
+              "path": "characters/prince/business_suit/surprised.png"
+            },
+            {
+              "expression": "angry",
+              "path": "characters/prince/business_suit/angry.png"
             }
           ]
         }
       ]
+    }
+  ],
+  "event_cg": [
+    {
+      "cg_id": "gym_bench_press",
+      "character_id": "prince",
+      "outfit": "under_armour",
+      "path": "cg/gym_training/bench_press.png"
+    },
+    {
+      "cg_id": "gym_squat",
+      "character_id": "prince",
+      "outfit": "under_armour",
+      "path": "cg/gym_training/squat.png"
+    },
+    {
+      "cg_id": "gym_deadlift",
+      "character_id": "prince",
+      "outfit": "under_armour",
+      "path": "cg/gym_training/deadlift.png"
     }
   ],
   "music": []

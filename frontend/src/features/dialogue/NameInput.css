@@ -1,0 +1,26 @@
+.name-input { display: grid; gap: 4px; align-content: start; justify-items: center; text-align: center; }
+
+.name-input__prompt { margin: 0; }
+
+.name-input input {
+  inline-size: min(100%, 12em);
+  text-align: center;
+  padding: 0;
+  border: 0;
+  border-block-end: 1px dashed rgb(160 140 120 / 60%);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: clamp(20px, 1.98cqw, 38px);
+  line-height: 1.58;
+  outline: none;
+}
+
+.name-input input::placeholder { color: rgb(120 105 90 / 70%); }
+
+.name-input__hint {
+  font-size: .8em;
+  color: rgb(120 105 90 / 85%);
+}
+
+.name-input__hint[role='alert'] { color: #b4452f; }

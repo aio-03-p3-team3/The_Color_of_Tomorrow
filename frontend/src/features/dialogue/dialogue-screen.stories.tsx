@@ -14,7 +14,7 @@ const meta = {
       },
     },
   },
-  args: { initialLine: 3, animateText: false, onReturn: fn() },
+  args: { initialLine: 10, animateText: false, onReturn: fn() },
   argTypes: {
     initialLine: {
       control: { type: 'number', min: 0 },
@@ -39,7 +39,7 @@ export const Narration: Story = {
 
 export const Mobile: Story = {
   name: '모바일',
-  args: { initialLine: 6 },
+  args: { initialLine: 12 },
   globals: { viewport: { value: 'mobile2', isRotated: false } },
 };
 
@@ -48,17 +48,20 @@ export const History: Story = {
   play: async ({ canvas, userEvent }) => {
     canvas.getByRole('main').focus();
     await userEvent.keyboard('{Enter}');
-    await expect(canvas.getByRole('status')).toHaveTextContent(
-      '손님이라고 불러 준 건 네가 처음이네.',
-    );
+    await expect(canvas.getByRole('status')).toHaveTextContent('네. 대답이 없길래요.');
 
     const openHistory = canvas.getByRole('button', { name: '기록' });
     await userEvent.click(openHistory);
     const history = canvas.getByRole('dialog', { name: '대화 기록' });
     await expect(history).toBeVisible();
-    await expect(history).toHaveTextContent('어서 오세요, 손님.');
+    await expect(history).toHaveTextContent('어, 잠깐만요. 지금 한 번 더 누르셨어요?');
     await userEvent.click(canvas.getByRole('button', { name: '대화 기록 닫기' }));
     await expect(history).not.toBeVisible();
     await expect(openHistory).toHaveFocus();
   },
+};
+
+export const NameEntry: Story = {
+  name: '이름 입력',
+  args: { initialLine: 7 },
 };

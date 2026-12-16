@@ -1,25 +1,34 @@
 """Prepare one generated scene step without holding a session transaction."""
 
-from collections.abc import Iterator
+import logging
+import threading
+from collections.abc import Callable, Iterator
+from concurrent.futures import Executor, Future
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from uuid import UUID, uuid4, uuid5
 
 import psycopg
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.checkpoint.postgres import PostgresSaver
 from psycopg.rows import dict_row
-from sqlalchemy import URL, select
+from sqlalchemy import URL, Row, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.engine import Engine
 
-from app.affection import STARTING_AFFECTION, generated_relationship
+from app.affection import (
+    STANDARD_CHANGE,
+    STARTING_AFFECTION,
+    apply_affection,
+    generated_relationship,
+    qualifies_for_couple,
+)
 from app.agent_monitor import AgentCallMonitor
 from app.agents.dialogue_block import DialogueCharacter
 from app.agents.model import OpenAIProposalModel
 from app.agents.runtime import SceneRuntime
-from app.agents.scene_graph import GeneratedSceneGraph
+from app.agents.scene_graph import CHAT_CHOICE, GeneratedSceneGraph
 from app.agents.scene_state import GeneratedPosition, GeneratedSceneInput, GeneratedSceneProgress
 from app.agents.schemas import (
     DecisionProposal,
@@ -29,7 +38,8 @@ from app.agents.schemas import (
     ScenePlanInput,
 )
 from app.memory import MemorySearch
-from app.scenario_content import AssetCatalog, GenerateDialogue
+from app.outfits import allowed_outfits
+from app.scenario_content import AssetCatalog, GenerateDialogue, Option
 from app.scenario_runtime import Cursor, InvalidMoveError, MoveError, ScenarioEvent, Timeline
 from app.schema import (
     character_memories,
@@ -40,6 +50,9 @@ from app.schema import (
     scenario_asset_catalogs,
 )
 from app.settings import Settings
+
+logger = logging.getLogger(__name__)
+PREFETCH_WAIT_SECONDS = 120
 
 
 @contextmanager
@@ -91,6 +104,9 @@ class GenerationRequest:
     timeline: Timeline
     cursor: Cursor
     choice: str | None = None
+    scores: dict[str, float] = field(default_factory=dict)
+    deltas: dict[str, int] = field(default_factory=dict)
+    chat: str | None = None
 
 
 class GenerationService:
@@ -103,34 +119,193 @@ class GenerationService:
         *,
         monitor: AgentCallMonitor | None = None,
         memory: MemorySearch | None = None,
+        prefetch: Executor | None = None,
     ) -> None:
         """Use the game database for atomic checkpoint receipts on both dialects."""
         self.engine = engine
         self.graph = graph
         self.monitor = monitor
         self.memory = memory
+        self.prefetch = prefetch
+        self._pending: dict[UUID, Future[None]] = {}
+        # Re-entrant: an inline executor (tests) runs a write-ahead job while the lock is held.
+        self._lock = threading.RLock()
+        # Work being computed right now (a player's request or the next turn written ahead).
+        self._inflight: dict[UUID, threading.Event] = {}
+
+    def write_next_turn(self, job: Callable[[], object], key: UUID) -> None:
+        """Run the player's next plain advance in the background so its line is ready."""
+        if self.graph is None or self.prefetch is None:
+            return
+        with self._lock:
+            running = self._pending.get(key)
+            if running is not None and not running.done():
+                return
+            self._pending[key] = self.prefetch.submit(_quietly, job, key)
+
+    def write_ahead(
+        self, session_id: UUID, scenario_id: UUID, timeline: Timeline, cursor: Cursor
+    ) -> None:
+        """Let the Director write the next generated scene while the player is still playing."""
+        if self.graph is None or self.prefetch is None:
+            return
+        upcoming = timeline.next_marker(cursor)
+        if upcoming is None:
+            return
+        thread_id = uuid5(session_id, f"{upcoming.event_id}:{upcoming.step_index}")
+        with self._lock:
+            running = self._pending.get(thread_id)
+            if (running is not None and not running.done()) or self._written(thread_id):
+                return
+            request = GenerationRequest(session_id, scenario_id, 0, timeline, upcoming)
+            self._pending[thread_id] = self.prefetch.submit(self._write_scene, request, thread_id)
+
+    def wait_for_prefetch(self) -> None:
+        """Block until every background Director draft has finished (tests and shutdown)."""
+        with self._lock:
+            running = list(self._pending.values())
+        for future in running:
+            future.result(timeout=PREFETCH_WAIT_SECONDS)
+
+    def _write_scene(self, request: GenerationRequest, thread_id: UUID) -> None:
+        try:
+            progress = self._initial_progress(request, thread_id)
+            services = SceneRuntime(
+                session_id=request.session_id,
+                scene_id=progress.scene.authored.scene_id,
+                monitor=self.monitor,
+            )
+            scratch = f"{thread_id}/prefetch/{uuid4()}"
+            directed = self.graph.direct(progress, thread_id=scratch, services=services)
+            self.graph.graph.checkpointer.delete_thread(scratch)
+            if directed.directive is None:
+                return
+            basis = {name: item.hidden_affection for name, item in progress.characters.items()}
+            payload = {"basis": basis, "progress": directed.model_dump(mode="json")}
+            self._store(_prefetch_key(thread_id), payload)
+            logger.info(
+                "director prefetch ready request_id=%s scene=%s",
+                thread_id,
+                progress.scene.authored.scene_id,
+            )
+        except Exception:
+            # A failed early draft only costs the normal on-entry generation.
+            logger.exception("director prefetch failed request_id=%s", thread_id)
+
+    def _written(self, thread_id: UUID) -> bool:
+        with self.engine.connect() as connection:
+            return (
+                connection.execute(
+                    select(generated_scene_work.c.id).where(
+                        generated_scene_work.c.id == _prefetch_key(thread_id)
+                    )
+                ).scalar_one_or_none()
+                is not None
+            )
+
+    def _prefetched(
+        self, thread_id: UUID, progress: GeneratedSceneProgress
+    ) -> GeneratedSceneProgress | None:
+        """Use the early draft when the record report has not changed the scene's premise."""
+        with self._lock:
+            running = self._pending.pop(thread_id, None)
+        if running is not None:
+            running.result(timeout=PREFETCH_WAIT_SECONDS)
+        with self.engine.connect() as connection:
+            payload = connection.execute(
+                select(generated_scene_work.c.payload).where(
+                    generated_scene_work.c.id == _prefetch_key(thread_id)
+                )
+            ).scalar_one_or_none()
+        if payload is None:
+            return None
+        early = GeneratedSceneProgress.model_validate(payload["progress"])
+        basis = payload["basis"]
+        for name, character in progress.characters.items():
+            before = basis.get(name, STARTING_AFFECTION)
+            now = character.hidden_affection
+            if abs(now - before) >= STANDARD_CHANGE or qualifies_for_couple(
+                now
+            ) != qualifies_for_couple(before):
+                logger.info(
+                    "director prefetch stale request_id=%s character=%s affection %s->%s",
+                    thread_id,
+                    name,
+                    before,
+                    now,
+                )
+                return None
+        logger.info("director prefetch reused request_id=%s", thread_id)
+        # The Director wrote ahead; dialogue blocks still read the latest lines of play.
+        fresh = progress.scene.authored.recap
+        scene = early.scene.model_copy(
+            update={"authored": early.scene.authored.model_copy(update={"recap": fresh})}
+        )
+        return early.model_copy(
+            update={"run_id": thread_id, "characters": progress.characters, "scene": scene}
+        )
+
+    def _store(self, work_id: UUID, payload: dict) -> dict:
+        insert = sqlite_insert if self.engine.dialect.name == "sqlite" else pg_insert
+        with self.engine.begin() as connection:
+            statement = insert(generated_scene_work).values(id=work_id, payload=payload)
+            connection.execute(statement.on_conflict_do_nothing(index_elements=["id"]))
+            return connection.execute(
+                select(generated_scene_work.c.payload).where(generated_scene_work.c.id == work_id)
+            ).scalar_one()
 
     def prepare(self, request: GenerationRequest) -> GeneratedWork:
         """Resolve a stable operation key and persist the first ready result."""
         cursor = request.cursor
         previous = cursor.generated
-        _validate_command(cursor, request.choice)
+        _validate_command(cursor, request.choice, request.chat)
         thread_id = (
             previous.thread_id
             if previous
             else uuid5(request.session_id, f"{cursor.event_id}:{cursor.step_index}")
         )
-        work_id = uuid5(thread_id, f"{request.revision}:{request.choice or ''}")
+        work_id = uuid5(
+            thread_id, f"{request.revision}:{request.choice or ''}:{request.chat or ''}"
+        )
         ready = self._ready(work_id)
         if ready is not None:
             return GeneratedWork(work_id, ready)
         if self.graph is None:
             raise InvalidMoveError(MoveError.GENERATED_DIALOGUE_UNAVAILABLE)
+        # If the same work is already being written (ahead or by a retry), wait for it.
+        with self._lock:
+            running = self._inflight.get(work_id)
+            if running is None:
+                self._inflight[work_id] = threading.Event()
+        if running is not None:
+            running.wait(timeout=PREFETCH_WAIT_SECONDS)
+            ready = self._ready(work_id)
+            if ready is not None:
+                return GeneratedWork(work_id, ready)
+            return self._compute(request, work_id, thread_id, previous)
+        try:
+            return self._compute(request, work_id, thread_id, previous)
+        finally:
+            with self._lock:
+                self._inflight.pop(work_id).set()
+
+    def _compute(
+        self,
+        request: GenerationRequest,
+        work_id: UUID,
+        thread_id: UUID,
+        previous: GeneratedPosition | None,
+    ) -> GeneratedWork:
         progress = (
             self._resume_progress(request.session_id, previous.progress)
             if previous is not None
             else self._initial_progress(request, thread_id)
         )
+        early = self._prefetched(thread_id, progress) if previous is None else None
+        if early is not None:
+            ready = GeneratedPosition(thread_id=thread_id, beat="intro", progress=early)
+            payload = self._store(work_id, ready.model_dump(mode="json"))
+            return GeneratedWork(work_id, GeneratedPosition.model_validate(payload))
         # Each contender gets isolated native checkpoints. The receipt selects one result.
         attempt = f"{thread_id}/{work_id}/{uuid4()}"
         services = SceneRuntime(
@@ -140,7 +315,11 @@ class GenerationService:
             recall=self.memory.recall if self.memory is not None else None,
         )
         step = self.graph.advance_visible(
-            progress, thread_id=attempt, choice=request.choice, services=services
+            progress,
+            thread_id=attempt,
+            choice=request.choice,
+            services=services,
+            chat=request.chat,
         )
         if step.pending_choice is not None:
             beat = "choice"
@@ -151,15 +330,7 @@ class GenerationService:
         else:
             beat = "turn"
         candidate = GeneratedPosition(thread_id=thread_id, beat=beat, progress=step.progress)
-        insert = sqlite_insert if self.engine.dialect.name == "sqlite" else pg_insert
-        with self.engine.begin() as connection:
-            statement = insert(generated_scene_work).values(
-                id=work_id, payload=candidate.model_dump(mode="json")
-            )
-            connection.execute(statement.on_conflict_do_nothing(index_elements=["id"]))
-            payload = connection.execute(
-                select(generated_scene_work.c.payload).where(generated_scene_work.c.id == work_id)
-            ).scalar_one()
+        payload = self._store(work_id, candidate.model_dump(mode="json"))
         self.graph.graph.checkpointer.delete_thread(attempt)
         return GeneratedWork(work_id, GeneratedPosition.model_validate(payload))
 
@@ -234,6 +405,7 @@ class GenerationService:
                 .order_by(game_events.c.sequence.desc())
             ).all()
         by_name = {row.name: row for row in rows}
+        recap = _recap(observations)
         characters = {}
         for name in event.content.character_ids:
             prior = by_name.get(name)
@@ -248,14 +420,69 @@ class GenerationService:
                 emotion=Emotion(kind=prior.emotion_kind, intensity=prior.emotion_intensity)
                 if prior
                 else Emotion(kind="neutral", intensity=0),
-                hidden_affection=float(prior.hidden_affection or STARTING_AFFECTION)
-                if prior
-                else STARTING_AFFECTION,
+                hidden_affection=_entry_score(request, name, prior),
                 expressions=catalog.characters[name],
                 recent_events=list(reversed(recent[:12])),
             )
         scene = _scene_input(event, marker, catalog, characters)
+        day_background = request.timeline.day_start_background(event)
+        scene = scene.model_copy(
+            update={
+                "authored": scene.authored.model_copy(update={"recap": recap}),
+                "outfits": {
+                    name: allowed_outfits(name, day_background)
+                    for name in event.content.character_ids
+                    if allowed_outfits(name, day_background)
+                },
+            }
+        )
         return GeneratedSceneProgress(run_id=thread_id, scene=scene, characters=characters)
+
+
+RECAP_LINES = 10
+
+
+def _recap(observations: list[Row]) -> list[str]:
+    """
+    Summarise the play so far from the game record for the Director and block planner.
+
+    Keeps the last confirmed lines and choices once each (every observer has a row), oldest first.
+    """
+    seen, lines = set(), []
+    for row in observations:  # newest first
+        if row.id in seen:
+            continue
+        seen.add(row.id)
+        payload = row.payload
+        if payload.get("speaker_id") and payload.get("text"):
+            lines.append(f"{payload['speaker_id']}: {payload['text']}")
+        elif payload.get("label"):
+            lines.append(f"율의 선택: {payload['label']}")
+        if len(lines) == RECAP_LINES:
+            break
+    return list(reversed(lines))
+
+
+def _entry_score(request: GenerationRequest, name: str, prior: Row | None) -> float:
+    """Score the cast with results that commit together with this scene entry."""
+    if name in request.scores:
+        return request.scores[name]
+    stored = float(prior.hidden_affection or STARTING_AFFECTION) if prior else STARTING_AFFECTION
+    delta = request.deltas.get(name)
+    return apply_affection(stored, delta) if delta else stored
+
+
+def _quietly(job: Callable[[], object], key: UUID) -> None:
+    """Run a write-ahead job; a failure only costs the normal on-demand generation."""
+    try:
+        job()
+        logger.info("next turn ready key=%s", key)
+    except Exception:
+        logger.exception("next turn write-ahead failed key=%s", key)
+
+
+def _prefetch_key(thread_id: UUID) -> UUID:
+    return uuid5(thread_id, "director-prefetch")
 
 
 def _scene_input(
@@ -265,13 +492,18 @@ def _scene_input(
     characters: dict[str, DialogueCharacter],
 ) -> GeneratedSceneInput:
     decision = marker.decision
-    fallback = SceneDraftProposal(
-        narration=marker.fallback_narration or marker.objective,
-        decision=DecisionProposal(
+    if decision is not None:
+        fallback_decision = DecisionProposal(
             name=decision.name, prompt=decision.prompt, choices=decision.choices
         )
-        if decision is not None
-        else None,
+    elif marker.player_input is not None:
+        fallback_decision = _generic_decision(event.name)
+    else:
+        fallback_decision = None
+    fallback = SceneDraftProposal(
+        narration=marker.fallback_narration or marker.objective,
+        decision=fallback_decision,
+        player_input="chat" if marker.player_input == "chat" else "choice",
     )
     return GeneratedSceneInput(
         authored=ScenePlanInput(
@@ -281,25 +513,47 @@ def _scene_input(
             character_ids=event.content.character_ids,
             required_events=[fact.name for fact in marker.required_facts],
             turn_limit=marker.turn_limit,
+            background_id=event.content.background_id,
+            backgrounds=sorted(catalog.backgrounds),
         ),
         characters=characters,
         catalog=catalog,
         fallback=fallback,
         background_id=event.content.background_id,
         bgm_id=event.content.bgm_id,
-        use_published_choices=True,
+        use_published_choices=decision is not None and marker.player_input != "director",
         required_facts=marker.required_facts,
+        player_input=marker.player_input or "choice",
+        opening_turns=marker.opening_turns,
+        reaction_turns=marker.reaction_turns,
     )
 
 
-def _validate_command(cursor: Cursor, choice: str | None) -> None:
+def _generic_decision(scene: str) -> DecisionProposal:
+    """Offer a safe player turn when the Director's own options are unusable."""
+    return DecisionProposal(
+        name=f"{scene}_turn",
+        prompt="어떻게 할까?",
+        choices=[
+            Option(name="honest", label="솔직하게 마음을 말한다."),
+            Option(name="joke", label="가볍게 농담으로 넘긴다."),
+            Option(name="listen", label="상대의 이야기를 조용히 듣는다."),
+        ],
+    )
+
+
+def _validate_command(cursor: Cursor, choice: str | None, chat: str | None = None) -> None:
     if cursor.ended:
         raise InvalidMoveError(MoveError.CHOICE_NOT_PENDING if choice else MoveError.CANNOT_ADVANCE)
     current = cursor.generated
     if current is not None and current.beat == "choice":
         if choice is None:
             raise InvalidMoveError(MoveError.CANNOT_ADVANCE)
-        if choice not in {option.name for option in current.progress.draft.decision.choices}:
+        draft = current.progress.draft
+        if draft.player_input == "chat":
+            if choice != CHAT_CHOICE or not chat:
+                raise InvalidMoveError(MoveError.INVALID_CHOICE)
+        elif chat is not None or choice not in {option.name for option in draft.decision.choices}:
             raise InvalidMoveError(MoveError.INVALID_CHOICE)
     elif choice is not None:
         raise InvalidMoveError(MoveError.CHOICE_NOT_PENDING)

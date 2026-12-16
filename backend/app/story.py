@@ -39,6 +39,7 @@ class Line(BaseModel):
     text: str
     speaker_id: str | None = None
     expression: str | None = None
+    input: Literal["name", "chat"] | None = None
 
 
 class Choice(BaseModel):
@@ -59,6 +60,9 @@ class Scene(BaseModel):
     background_id: str | None = None
     bgm_id: str | None = None
     character_expressions: dict[str, str] = Field(default_factory=dict)
+    # Outfit per character (outfits.py): fixed for the day, sportswear allowed.
+    character_outfits: dict[str, str] = Field(default_factory=dict)
+    cast: list[str] = Field(default_factory=list)
 
 
 class Ending(BaseModel):

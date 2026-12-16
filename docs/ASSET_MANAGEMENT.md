@@ -1,6 +1,6 @@
 # 에셋 관리 구조
 
-배경, 캐릭터 이미지, 배경 음악(BGM)은 `frontend/public/assets/`에 두고, `catalog.json`에 게임에서 사용하는 ID와 파일 경로를 등록한다.
+배경, 캐릭터 이미지, 이벤트 CG, 배경 음악(BGM)은 `frontend/public/assets/`에 두고, `catalog.json`에 ID와 파일 경로를 등록한다.
 
 ## 폴더 구조
 
@@ -19,6 +19,9 @@ frontend/public/assets/
 │       │   └── smile.webp
 │       └── date/
 │           └── neutral.webp
+├── cg/
+│   └── gym_training/
+│       └── bench_press.png
 └── music/
     └── romantic_piano.mp3
 ```
@@ -27,13 +30,14 @@ frontend/public/assets/
 | --- | --- |
 | 배경 | `backgrounds/<location>/<time>/<weather>/<background_id>.webp` |
 | 캐릭터 | `characters/<character_id>/<outfit>/<expression>.webp` |
+| 이벤트 CG | `cg/<scene_group>/<file_name>.png` |
 | 배경 음악 | `music/<bgm_id>.mp3` |
 
 캐릭터 이미지는 의상과 표정 조합마다 투명 WebP 한 장으로 저장한다. 예를 들어 평상복 차림으로 웃는 A는 `characters/heroine_a/default/smile.webp`에 저장한다.
 
 ## 카탈로그 형식
 
-카탈로그의 `background`, `character`, `music`은 각각 에셋 목록을 담는 배열이다. 각 항목에 ID를 필드로 기록하고, 등록할 에셋이 없는 종류는 빈 배열(`[]`)로 둔다. 같은 배열 안에서 ID는 고유해야 한다.
+카탈로그의 `background`, `character`, `event_cg`, `music`은 각각 에셋 목록을 담는 배열이다. 각 항목에 ID를 필드로 기록하고, 등록할 에셋이 없는 종류는 빈 배열(`[]`)로 둔다. 같은 배열 안에서 ID는 고유해야 한다. `event_cg`는 배경과 인물이 함께 그려진 한 장짜리 장면 이미지이며, 현재는 에셋 등록용이다.
 
 ```json
 {
@@ -78,6 +82,14 @@ frontend/public/assets/
       ]
     }
   ],
+  "event_cg": [
+    {
+      "cg_id": "gym_bench_press",
+      "character_id": "prince",
+      "outfit": "under_armour",
+      "path": "cg/gym_training/bench_press.png"
+    }
+  ],
   "music": [
     {
       "bgm_id": "romantic_piano",
@@ -107,7 +119,7 @@ frontend/public/assets/
 
 ### 캐릭터
 
-`character` 배열의 각 항목은 기존 `character_id`와 `outfits` 배열을 갖는다. `outfits`에는 평상복(`outfit: "default"`)과 데이트 의상(`outfit: "date"`)을 등록한다. 의상마다 `expressions` 배열에 표정 ID(`expression`)와 이미지 경로(`path`)를 담고, 중립 표정인 `neutral` 항목을 포함한다.
+`character` 배열의 각 항목은 기존 `character_id`와 `outfits` 배열을 갖는다. `outfits`에는 보유한 의상만 등록한다. 현재 서윤·도희는 평상복(`default`)과 데이트 의상(`date`), 달리는 겨울 외투(`default`)와 운동복(`sportswear`)을 갖는다. 의상마다 `expressions` 배열에 표정 ID(`expression`)와 이미지 경로(`path`)를 담고, 같은 의상 안에서 표정 ID를 중복 등록하지 않는다. 가능하면 `neutral`을 포함한다. 달리의 운동복처럼 중립 표정 이미지가 없으면 해당 의상의 첫 이미지를 대신 표시한다.
 
 장면에서 의상을 정하고, 발화의 `expression`으로 그 의상의 표정 이미지를 고른다. 장면에 의상 지정이 없으면 `default`를 사용한다. 요청한 표정이 해당 의상에 없으면 같은 의상의 `neutral`을 사용한다. 예를 들어 A가 데이트 의상으로 등장하는 장면에서 `smile` 이미지가 없다면 `characters/heroine_a/date/neutral.webp`를 표시한다.
 

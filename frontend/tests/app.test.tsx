@@ -1,10 +1,15 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, expect, it } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
 import { App } from '../src/App.tsx';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
-it('renders the start menu and updates the status for each selection', () => {
+it('renders the start menu and updates the status for each selection', async () => {
+  localStorage.clear();
   render(<App />);
 
   expect(
@@ -16,28 +21,37 @@ it('renders the start menu and updates the status for each selection', () => {
 
   const menuFeedback = [
     ['이어하기', '이어할 기록이 없습니다.'],
-    ['설정', '설정 화면은 다음 단계에서 연결됩니다.'],
-    ['나가기', '나가려면 이 창을 닫아 주세요.'],
+    ['불러오기', '불러올 저장 기록이 없습니다.'],
+    ['환경설정', '환경설정 화면은 다음 단계에서 연결됩니다.'],
+    ['게임 종료', '게임을 종료하려면 이 창을 닫아 주세요.'],
   ];
 
   for (const [label, message] of menuFeedback) {
     fireEvent.click(screen.getByRole('button', { name: label }));
-    expect(status.textContent).toBe(message);
+    await waitFor(() => expect(status.textContent).toBe(message));
   }
 });
 
-it('opens the prologue, reveals the current line, advances, and returns to the title', () => {
+it('explains a missing game server instead of playing the offline prologue', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('offline')));
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
   render(<App />);
 
-  fireEvent.click(screen.getByRole('button', { name: '시작하기' }));
-  expect(screen.getByRole('heading', { name: '눈이 그치기 전에' })).toBeTruthy();
-  const firstLine = screen.getByRole('status').textContent;
-  fireEvent.click(screen.getByRole('button', { name: '대사 전체 보기' }));
-  expect(screen.getByRole('status').textContent).toBe(firstLine);
+  fireEvent.click(screen.getByRole('button', { name: '처음부터' }));
+  await waitFor(() => expect(screen.getByRole('status').textContent).toContain('make dev-up'));
+  expect(screen.getByRole('button', { name: '처음부터' })).toBeTruthy();
+});
 
-  fireEvent.click(screen.getByRole('button', { name: '다음 대사' }));
-  expect(screen.getByRole('status').textContent).toContain('카페의 문을 밀었다');
+it('points to JWT_SECRET_KEY when the server cannot create accounts', async () => {
+  localStorage.clear();
+  const body = { code: 'AUTH_NOT_CONFIGURED', message: '인증 설정을 확인해 주세요.' };
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockResolvedValue(new Response(JSON.stringify(body), { status: 503 })),
+  );
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  render(<App />);
 
-  fireEvent.click(screen.getByRole('button', { name: '타이틀' }));
-  expect(screen.getByRole('button', { name: '시작하기' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '처음부터' }));
+  await waitFor(() => expect(screen.getByRole('status').textContent).toContain('JWT_SECRET_KEY'));
 });

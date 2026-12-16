@@ -1,0 +1,25 @@
+.narration-band {
+  grid-row: 2;
+  align-self: center;
+  justify-self: center;
+  inline-size: min(78%, 1100px);
+  max-block-size: 70%;
+  overflow-y: auto;
+  padding: clamp(14px, 1.6cqw, 30px) clamp(20px, 3cqw, 56px);
+  border-block: 1px solid rgb(181 161 132 / 70%);
+  background: linear-gradient(90deg, transparent, rgb(33 29 25 / 72%) 12%, rgb(33 29 25 / 72%) 88%, transparent);
+  color: #f2ebdd;
+  text-align: center;
+  text-shadow: 0 1px 4px #211d19;
+}
+
+.narration-band__text {
+  display: grid;
+  font-size: clamp(18px, 1.7cqw, 32px);
+  font-style: italic;
+  line-height: 1.65;
+  white-space: pre-wrap;
+}
+
+.narration-band__text > * { grid-area: 1 / 1; }
+.narration-band__measure { visibility: hidden; }

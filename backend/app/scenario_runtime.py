@@ -10,7 +10,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy import Connection, select
 
 from app.affection import STARTING_AFFECTION, qualifies_for_couple
-from app.agents.scene_state import GeneratedPosition
+from app.agents.scene_state import GeneratedPosition, GeneratedSceneProgress
+from app.outfits import scene_outfits
 from app.scenario_content import (
     ChoiceRequest,
     Condition,
@@ -131,10 +132,34 @@ class Timeline:
         initial = Cursor(event_id=self.events[0].id)
         return self._seek(initial, initial.event_id, 0)
 
+    def day_start_background(self, event: ScenarioEvent) -> str | None:
+        """Return the background of the first scene on the event's date (sets the outfits)."""
+        for candidate in self.events:
+            if candidate.date == event.date and candidate.content.background_id is not None:
+                return candidate.content.background_id
+        return None
+
     def marker(self, cursor: Cursor) -> GenerateDialogue | None:
         """Read the generation marker at this authored position, if any."""
         step = self.by_id[cursor.event_id].content.steps[cursor.step_index]
         return step if isinstance(step, GenerateDialogue) else None
+
+    def next_marker(self, cursor: Cursor) -> Cursor | None:
+        """Find the next generated scene ahead of the player, for the Director to write early."""
+        if cursor.ended:
+            return None
+        event = self.by_id[cursor.event_id]
+        index = cursor.step_index + 1
+        destination = cursor.pending_jump
+        for _ in self.events:
+            if event is None:
+                break
+            for offset in range(index, len(event.content.steps)):
+                if isinstance(event.content.steps[offset], GenerateDialogue):
+                    return Cursor(event_id=event.id, step_index=offset, decisions=cursor.decisions)
+            event = self._following(event, cursor.decisions, destination or event.content.jump_to)
+            index, destination = 0, None
+        return None
 
     def affection_target(self, cursor: Cursor) -> str | None:
         """Read the character whose score an authored ending compares."""
@@ -262,12 +287,29 @@ class Timeline:
             line = Line(text=result.text, speaker_id=result.result.target_id)
             ending = result.result
         else:
-            line = Line(text=step.text) if isinstance(step, Narration) else None
+            line = Line(text=step.text, input=step.input) if isinstance(step, Narration) else None
+        staged = {}
+        if cursor.generated is not None and cursor.generated.progress.directive is not None:
+            staged = {
+                name: cue.outfit
+                for name, cue in cursor.generated.progress.directive.staging.character_cues.items()
+                if cue.outfit is not None
+            }
+        outfits = scene_outfits(
+            content.character_ids,
+            self.day_start_background(event) or background,
+            background,
+            staged,
+        )
         return SessionView(
             id=session_id,
             scenario_id=scenario_id,
             revision=revision,
-            status="ended" if cursor.ended else "awaiting_choice" if choices else "reading",
+            status="ended"
+            if cursor.ended
+            else "awaiting_choice"
+            if choices or (line is not None and line.input == "chat")
+            else "reading",
             scene=Scene(
                 id=event.name,
                 date=event.date.strftime("%m-%d"),
@@ -277,6 +319,8 @@ class Timeline:
                 background_id=background,
                 bgm_id=bgm,
                 character_expressions=expressions,
+                character_outfits=outfits,
+                cast=content.character_ids,
             ),
             ending=ending,
         )
@@ -302,11 +346,22 @@ def _authored_expressions(content: EventContent, end: int) -> dict[str, str]:
     return expressions
 
 
+def _staged_expressions(progress: GeneratedSceneProgress, expressions: dict[str, str]) -> None:
+    """Start each character with the staging agent's first expression."""
+    staging = progress.directive.staging if progress.directive is not None else None
+    if staging is None:
+        return
+    for name, cue in staging.character_cues.items():
+        if cue.expression is not None:
+            expressions.setdefault(name, cue.expression)
+
+
 def _generated_line(
     generated: GeneratedPosition, expressions: dict[str, str], *, ended: bool
 ) -> tuple[Line, list[Choice]]:
     progress = generated.progress
     draft = progress.draft
+    _staged_expressions(progress, expressions)
     last = None
     for block in (progress.opening, progress.reaction):
         if block is not None:
@@ -316,6 +371,10 @@ def _generated_line(
                     expressions[last.speaker_id] = last.expression
     if generated.beat == "choice":
         decision = draft.decision
+        if draft.player_input == "chat":
+            return Line(
+                text=decision.prompt, speaker_id="player", input=None if ended else "chat"
+            ), []
         choices = (
             [] if ended else [Choice(id=item.name, label=item.label) for item in decision.choices]
         )
