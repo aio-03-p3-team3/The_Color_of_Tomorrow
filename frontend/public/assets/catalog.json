@@ -283,6 +283,19 @@
               "path": "characters/heroine_a/date/angry.png"
             }
           ]
+        },
+        {
+          "outfit": "bakery",
+          "expressions": [
+            {
+              "expression": "neutral",
+              "path": "characters/heroine_a/bakery/neutral.webp"
+            },
+            {
+              "expression": "smile",
+              "path": "characters/heroine_a/bakery/smile.webp"
+            }
+          ]
         }
       ]
     },
@@ -338,6 +351,19 @@
               "path": "characters/heroine_b/date/angry.png"
             }
           ]
+        },
+        {
+          "outfit": "tutor",
+          "expressions": [
+            {
+              "expression": "neutral",
+              "path": "characters/heroine_b/tutor/neutral.webp"
+            },
+            {
+              "expression": "smile",
+              "path": "characters/heroine_b/tutor/smile.webp"
+            }
+          ]
         }
       ]
     },
@@ -391,6 +417,19 @@
             {
               "expression": "grin",
               "path": "characters/heroine_c/sportswear/grin.png"
+            }
+          ]
+        },
+        {
+          "outfit": "gym",
+          "expressions": [
+            {
+              "expression": "neutral",
+              "path": "characters/heroine_c/gym/neutral.webp"
+            },
+            {
+              "expression": "smile",
+              "path": "characters/heroine_c/gym/smile.webp"
             }
           ]
         }

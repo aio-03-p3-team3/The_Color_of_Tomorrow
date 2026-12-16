@@ -17,6 +17,9 @@ def test_location_group_reads_the_background_prefix() -> None:
     assert location_group("gym_track_evening_02") == "sports"
     assert location_group("palace_office_morning") == "everyday"
     assert location_group("riverside_park_evening_snow_02") == "date"
+    assert location_group("bakery_evening_snow") == "bakery"
+    assert location_group("study_room_evening") == "study_room"
+    assert location_group("fitness_gym_evening") == "fitness"
     assert location_group(None) == "everyday"
 
 
@@ -27,6 +30,10 @@ def test_each_place_offers_outfit_candidates() -> None:
     assert candidates("heroine_a", "date") == ["date"]
     assert candidates("heroine_c", "date") == ["default"]
     assert candidates("heroine_c", "sports") == ["sportswear"]
+    assert candidates("heroine_a", "bakery") == ["bakery"]
+    assert candidates("heroine_b", "study_room") == ["tutor"]
+    assert candidates("heroine_c", "fitness") == ["gym"]
+    assert candidates("player", "fitness") == ["sportswear", "under_armour"]
     assert candidates("minjae", "everyday") == []
 
 
@@ -35,7 +42,7 @@ def test_staging_picks_once_and_the_outfit_stays_for_the_day() -> None:
     morning = dress(Wardrobe(), DAY, "classroom_day", ["heroine_a"], {"player": "designer_casual"})
     assert morning.outfits() == {"player": "designer_casual", "heroine_a": "default"}
     # A later scene in the same place keeps the outfit even if staging asks for another.
-    later = dress(morning, DAY, "study_room_evening", [], {"player": "smart_casual"})
+    later = dress(morning, DAY, "palace_office_morning", [], {"player": "smart_casual"})
     assert later.outfits()["player"] == "designer_casual"
     # Staging is shown only the kept outfit for that place.
     assert options("player", later, DAY, "classroom_day") == ["designer_casual"]
@@ -66,6 +73,18 @@ def test_sportswear_only_while_exercising() -> None:
     }
     # Sportswear is not offered elsewhere.
     assert "sportswear" not in candidates("player", "everyday")
+
+
+def test_context_outfits_are_worn_only_at_their_locations() -> None:
+    """The bakery, study room and fitness gym select their dedicated clothes."""
+    bakery = dress(Wardrobe(), DAY, "bakery_evening_snow", ["heroine_a"])
+    assert bakery.outfits()["heroine_a"] == "bakery"
+    study = dress(bakery, DAY, "study_room_evening", ["heroine_b"])
+    assert study.outfits()["heroine_b"] == "tutor"
+    fitness = dress(study, DAY, "fitness_gym_evening", ["heroine_c"])
+    assert fitness.outfits()["heroine_c"] == "gym"
+    track = dress(fitness, DAY, "gym_track_evening", ["heroine_c"])
+    assert track.outfits()["heroine_c"] == "sportswear"
 
 
 def test_fixed_scenes_without_staging_still_pick_a_candidate() -> None:

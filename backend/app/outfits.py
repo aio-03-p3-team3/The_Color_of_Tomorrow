@@ -5,8 +5,8 @@ Each location group (outfits.json) lists outfit candidates per character. The fi
 day a character is seen in a location group, the staging agent picks one of the candidates
 (fixed scenes without staging take a candidate by date). That outfit stays for the rest of the
 day whenever the character is back in the same location group, and the wardrobe empties when
-the date changes. On a sports background characters wear sportswear; characters without
-sportswear keep the outfit they last wore that day.
+the date changes. On exercise backgrounds characters wear the location's exercise outfit;
+characters without sportswear keep the outfit they last wore that day.
 """
 
 import json
@@ -17,7 +17,7 @@ from importlib.resources import files
 from pydantic import BaseModel, Field
 
 DEFAULT_GROUP = "everyday"
-SPORTS_GROUP = "sports"
+SPORTS_GROUPS = {"sports", "fitness"}
 
 
 @cache
@@ -55,8 +55,8 @@ def candidates(character_id: str, group: str) -> list[str]:
     outfits = _rules()["outfits"].get(character_id)
     if outfits is None:
         return []
-    if group == SPORTS_GROUP and sportswear(character_id):
-        return sportswear(character_id)
+    if group in SPORTS_GROUPS and sportswear(character_id):
+        return _listed(outfits.get(group)) or sportswear(character_id)
     return _listed(outfits.get(group)) or _listed(outfits.get(DEFAULT_GROUP))
 
 
@@ -112,7 +112,7 @@ def dress(
         pool = candidates(name, group)
         if not pool:
             continue
-        if group == SPORTS_GROUP and not sportswear(name) and name in previous:
+        if group in SPORTS_GROUPS and not sportswear(name) and name in previous:
             here[name] = previous[name]
         elif staged.get(name) in pool:
             here[name] = staged[name]
