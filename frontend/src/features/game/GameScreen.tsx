@@ -43,8 +43,11 @@ interface GameScreenProps {
 
 interface HistoryLine {
   key: string;
+  speakerId?: string;
   speaker?: string;
   text: string;
+  /** Whether 율 went by the alias when this line was read (kept for the history). */
+  alias: boolean;
 }
 
 const HEROINES = new Set(['heroine_a', 'heroine_b', 'heroine_c']);
@@ -55,11 +58,26 @@ function formatDate(date: string) {
   return month && day ? `${month}월 ${day}일` : date;
 }
 
-function lineOf(view: SessionView, fill: (text: string) => string) {
+// Scenes where 율's real name is known: the palace (진영), and from the 12/23 reveal on.
+const REAL_NAME_SCENES = /^(palace_|reveal_|repair_|christmas_|confession_|ending_)/;
+
+function realNameKnown(view: SessionView) {
+  return (
+    REAL_NAME_SCENES.test(view.scene.id) ||
+    (view.scene.cast ?? []).includes('minjae') ||
+    (view.scene.background_id ?? '').startsWith('palace_office')
+  );
+}
+
+function lineOf(
+  view: SessionView,
+  fill: (text: string) => string,
+  who: (id: string | null | undefined) => string | undefined,
+) {
   const source = view.scene.lines.at(-1);
   return {
     speakerId: source?.speaker_id ?? undefined,
-    speaker: speakerName(source?.speaker_id),
+    speaker: who(source?.speaker_id),
     text: fill(source?.text ?? ''),
     input: source?.input ?? undefined,
   };
@@ -97,10 +115,30 @@ export function GameScreen({
   const stage = useRef<HTMLElement>(null);
 
   const name = playerName ?? DEFAULT_PLAYER_NAME;
-  const fill = (text: string) => withNames(displaySecretaryName(text), name, givenNames);
+  const alias = !realNameKnown(view);
+  const fillAs = (text: string, asAlias: boolean) =>
+    withNames(displaySecretaryName(text), name, givenNames, asAlias);
+  const fill = (text: string) => fillAs(text, alias);
+  // 율's name tag shows the alias to everyone who only knows him by it.
+  const who = (id: string | null | undefined) =>
+    id === 'player' && alias ? name : speakerName(id);
+  // At a choice or chat turn the server line is only the Director's question ("어떻게 할까?").
+  // It is not a line anyone says: keep the last spoken line in the box and show the question
+  // as a caption over the choices (or as the chat placeholder).
+  const asking = !echo && view.status === 'awaiting_choice';
+  const said = history.at(-1);
+  const served = lineOf(view, fill, who);
   const beat = echo
-    ? { speakerId: 'player', speaker: speakerName('player'), text: echo, input: undefined }
-    : lineOf(view, fill);
+    ? { speakerId: 'player', speaker: who('player'), text: echo, input: undefined }
+    : asking && said
+      ? {
+          speakerId: said.speakerId,
+          speaker: said.speaker,
+          text: fillAs(said.text, said.alias),
+          input: served.input,
+        }
+      : served;
+  const question = asking ? served.text : '';
   const choices = !echo && view.status === 'awaiting_choice' ? view.scene.choices : [];
   // Narration reads one sentence per page, and any text longer than the fixed box is split
   // into pages that fit; the server is asked for the next beat after the last page.
@@ -137,11 +175,10 @@ export function GameScreen({
     (heroine && cast.includes(heroine) ? heroine : undefined) ??
     cast.find((id) => HEROINES.has(id)) ??
     (cast.includes('minjae') ? 'minjae' : undefined);
+  // 진영 keeps the pose the scenario set (reporting until it says otherwise), not one per line.
   const supportingExpression =
     onStage === 'minjae'
-      ? line.speakerId === 'minjae'
-        ? 'reporting'
-        : 'working'
+      ? (view.scene.character_expressions.minjae ?? 'reporting')
       : onStage
         ? view.scene.character_expressions[onStage]
         : undefined;
@@ -163,14 +200,26 @@ export function GameScreen({
   // Record each new beat once, so the history dialog shows what the player actually read.
   useEffect(() => {
     const current = view.scene.lines.at(-1);
-    if (!current) return;
+    if (!current || view.status === 'awaiting_choice') return;
     setHistory((lines) => {
       const key = `${view.revision}:${view.scene.id}`;
       if (lines.at(-1)?.key === key) return lines;
-      return [...lines, { key, speaker: speakerName(current.speaker_id), text: current.text }];
+      return [
+        ...lines,
+        {
+          key,
+          speakerId: current.speaker_id ?? undefined,
+          speaker:
+            current.speaker_id === 'player' && !realNameKnown(view)
+              ? name
+              : speakerName(current.speaker_id),
+          text: current.text,
+          alias: !realNameKnown(view),
+        },
+      ];
     });
     if (current.speaker_id && HEROINES.has(current.speaker_id)) setHeroine(current.speaker_id);
-  }, [view]);
+  }, [view, name]);
 
   useEffect(() => {
     if (focusOnMount) stage.current?.focus({ preventScroll: true });
@@ -257,7 +306,7 @@ export function GameScreen({
     setVisibleLength(0);
     setHistory((lines) => [
       ...lines,
-      { key: `choice:${view.revision}`, speaker: '율', text: line },
+      { key: `choice:${view.revision}`, speaker: who('player'), text: line, alias },
     ]);
     void run(() => actions.choose(view.revision, choiceId), true);
   }
@@ -265,7 +314,10 @@ export function GameScreen({
   function sendChat(text: string) {
     setEcho(text);
     setVisibleLength(0);
-    setHistory((lines) => [...lines, { key: `chat:${view.revision}`, speaker: '율', text }]);
+    setHistory((lines) => [
+      ...lines,
+      { key: `chat:${view.revision}`, speaker: who('player'), text, alias },
+    ]);
     void run(() => actions.chat(view.revision, text), true);
   }
 
@@ -358,19 +410,22 @@ export function GameScreen({
     );
   } else if (settled && choices.length > 0) {
     overlay = (
-      <ul className="game-choices" aria-label="선택지" data-keep-keys>
-        {choices.map((choice) => (
-          <li key={choice.id}>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => choose(choice.id, choice.line ? fill(choice.line) : undefined)}
-            >
-              {fill(choice.label)}
-            </button>
-          </li>
-        ))}
-      </ul>
+      <div className="game-choices" data-keep-keys>
+        {question && <p className="game-choices__question">{question}</p>}
+        <ul aria-label={question || '선택지'}>
+          {choices.map((choice) => (
+            <li key={choice.id}>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => choose(choice.id, choice.line ? fill(choice.line) : undefined)}
+              >
+                {fill(choice.label)}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
     );
   } else if (settled && ended && view.ending) {
     overlay = (
@@ -456,7 +511,7 @@ export function GameScreen({
           }
           editor={
             waitingForChat && !busy ? (
-              <ChatLine prompt={line.text} disabled={busy} onSend={sendChat} />
+              <ChatLine prompt={question || line.text} disabled={busy} onSend={sendChat} />
             ) : settled && waitingForName && !busy ? (
               naming ? (
                 <NameInput
@@ -490,10 +545,10 @@ export function GameScreen({
           </button>
         </header>
         <ol>
-          {history.map(({ key, speaker, text }) => (
-            <li key={key}>
-              <strong>{speaker ?? '내레이션'}</strong>
-              <p>{fill(text)}</p>
+          {history.map((line) => (
+            <li key={line.key}>
+              <strong>{line.speaker ?? '내레이션'}</strong>
+              <p>{fillAs(line.text, line.alias)}</p>
             </li>
           ))}
         </ol>

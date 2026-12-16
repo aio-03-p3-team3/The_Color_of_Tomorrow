@@ -197,6 +197,7 @@ class HistoryWriter:
                 "choice_analysis",
                 {
                     "choice_event_id": str(progress.choice.event_id),
+                    "label": progress.choice.option.label,
                     "status": progress.analysis_status,
                     "proposal": proposal.model_dump(mode="json") if proposal is not None else None,
                 },

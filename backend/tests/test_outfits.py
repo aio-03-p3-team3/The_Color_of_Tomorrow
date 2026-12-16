@@ -1,8 +1,15 @@
-"""Outfits follow the first background of the day and only change into sportswear."""
+"""Outfits are picked per place, kept for the day, and sportswear is worn while exercising."""
 
 # ruff: noqa: S101
 
-from app.outfits import allowed_outfits, day_outfit, location_group, scene_outfits
+from datetime import date
+from uuid import uuid4
+
+from app.outfits import Wardrobe, candidates, dress, location_group, options
+from app.scenario_content import Condition, EventContent
+from app.scenario_runtime import Cursor, ScenarioEvent, Timeline
+
+DAY = "2026-12-05"
 
 
 def test_location_group_reads_the_background_prefix() -> None:
@@ -13,44 +20,78 @@ def test_location_group_reads_the_background_prefix() -> None:
     assert location_group(None) == "everyday"
 
 
-def test_the_day_outfit_follows_the_first_background_of_the_day() -> None:
-    """Pick the day outfit from the first background of the day."""
-    assert day_outfit("player", "palace_office_morning") == "smart_casual"
-    assert day_outfit("heroine_a", "cafe_evening_snow_02") == "date"
-    assert day_outfit("heroine_c", "cafe_evening_snow_02") == "default"
-    assert day_outfit("minjae", "palace_office_morning") is None
-    assert allowed_outfits("player", "classroom_day") == [
-        "smart_casual",
-        "sportswear",
-        "under_armour",
-    ]
+def test_each_place_offers_outfit_candidates() -> None:
+    """List the outfits a character may wear in each location group."""
+    assert candidates("player", "everyday") == ["smart_casual", "designer_casual"]
+    assert candidates("player", "sports") == ["sportswear", "under_armour"]
+    assert candidates("heroine_a", "date") == ["date"]
+    assert candidates("heroine_c", "date") == ["default"]
+    assert candidates("heroine_c", "sports") == ["sportswear"]
+    assert candidates("minjae", "everyday") == []
 
 
-def test_outfits_stay_for_the_day_and_only_change_into_sportswear() -> None:
-    """Keep the day outfit and allow only sportswear changes."""
-    # A date day: the evening classroom scene keeps the date outfit.
-    assert scene_outfits(["heroine_a"], "cafe_023", "classroom_day") == {
-        "player": "date",
+def test_staging_picks_once_and_the_outfit_stays_for_the_day() -> None:
+    """Use the staging pick for a new place and keep it when the place comes back."""
+    morning = dress(Wardrobe(), DAY, "classroom_day", ["heroine_a"], {"player": "designer_casual"})
+    assert morning.outfits() == {"player": "designer_casual", "heroine_a": "default"}
+    # A later scene in the same place keeps the outfit even if staging asks for another.
+    later = dress(morning, DAY, "study_room_evening", [], {"player": "smart_casual"})
+    assert later.outfits()["player"] == "designer_casual"
+    # Staging is shown only the kept outfit for that place.
+    assert options("player", later, DAY, "classroom_day") == ["designer_casual"]
+    assert options("player", later, DAY, "cafe_023") == ["date", "designer_casual"]
+
+
+def test_changing_place_changes_clothes_and_a_new_day_picks_again() -> None:
+    """Change clothes when the place group changes, and pick again on a new date."""
+    morning = dress(Wardrobe(), DAY, "classroom_day", [], {"player": "smart_casual"})
+    evening = dress(morning, DAY, "cafe_evening_snow_02", ["heroine_a"], {"player": "date"})
+    assert evening.outfits() == {"player": "date", "heroine_a": "date"}
+    back = dress(evening, DAY, "classroom_day", [])
+    assert back.outfits()["player"] == "smart_casual"
+    tomorrow = dress(back, "2026-12-06", "classroom_day", [], {"player": "designer_casual"})
+    assert tomorrow.outfits() == {"player": "designer_casual"}
+
+
+def test_sportswear_only_while_exercising() -> None:
+    """Wear sportswear on a sports ground; characters without it keep their outfit."""
+    morning = dress(Wardrobe(), DAY, "cafe_023", ["heroine_a"], {"player": "date"})
+    track = dress(
+        morning, DAY, "gym_track_evening", ["heroine_a", "heroine_c"], {"player": "under_armour"}
+    )
+    assert track.outfits() == {
+        "player": "under_armour",
         "heroine_a": "date",
-    }
-    # Reaching the gym puts both 율 and 달리 in their sportswear.
-    assert scene_outfits(["heroine_c"], "classroom_day", "fitness_gym_evening") == {
-        "player": "sportswear",
         "heroine_c": "sportswear",
     }
-    assert scene_outfits(["heroine_c"], "classroom_day", "classroom_day") == {
-        "player": "smart_casual",
-        "heroine_c": "default",
-    }
-    # Sportswear only while exercising; staging may pick which sportswear there.
-    assert scene_outfits(
-        ["heroine_a"], "classroom_day", "classroom_day", {"player": "under_armour"}
-    ) == {"player": "smart_casual", "heroine_a": "default"}
-    assert scene_outfits([], "classroom_day", "gym_track_evening", {"player": "under_armour"}) == {
-        "player": "under_armour"
-    }
-    # A day that starts at the track still has an everyday outfit for later scenes.
-    assert scene_outfits([], "gym_track_evening", "classroom_day") == {"player": "smart_casual"}
-    assert scene_outfits([], "classroom_day", "classroom_day", {"player": "date"}) == {
-        "player": "smart_casual"
-    }
+    # Sportswear is not offered elsewhere.
+    assert "sportswear" not in candidates("player", "everyday")
+
+
+def test_fixed_scenes_without_staging_still_pick_a_candidate() -> None:
+    """Pick a candidate by date when no staging agent ran for the scene."""
+    worn = dress(Wardrobe(), DAY, "palace_office_morning", ["minjae"]).outfits()
+    assert worn["player"] in candidates("player", "everyday")
+    assert "minjae" not in worn
+
+
+def _event(name: str, background: str, required: Condition | None = None) -> ScenarioEvent:
+    content = EventContent(
+        title=name,
+        character_ids=["player"],
+        background_id=background,
+        steps=[{"type": "narration", "text": name}],
+    )
+    return ScenarioEvent(uuid4(), name, date(2026, 12, 5), required, content)
+
+
+def test_a_route_day_dresses_for_the_scene_the_player_actually_sees() -> None:
+    """Skip the other route's scene: the cafe evening wears date clothes."""
+    classroom_route = _event(
+        "free05_a", "classroom_day", Condition(event_name="pick", choice_name="a")
+    )
+    cafe_route = _event("free05_b", "cafe_023", Condition(event_name="pick", choice_name="b"))
+    timeline = Timeline((classroom_route, cafe_route))
+    cursor = Cursor(event_id=cafe_route.id, decisions={"pick": ["b"]})
+    view = timeline.present(uuid4(), uuid4(), 0, cursor)
+    assert view.scene.character_outfits["player"] in candidates("player", "date")

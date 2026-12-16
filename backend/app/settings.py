@@ -26,6 +26,10 @@ class Settings(BaseSettings):
     openai_api_key: SecretStr | None = None
     openai_model: str | None = None
     openai_embedding_model: str = "text-embedding-3-small"
+    # Reasoning effort for most agent calls (lines, block plans, staging, analysis) and for
+    # the Director's scene plan and the screenwriter's draft. Blank sends none (model default).
+    openai_reasoning_effort: str = "low"
+    openai_planning_effort: str = "medium"
 
 
 @lru_cache

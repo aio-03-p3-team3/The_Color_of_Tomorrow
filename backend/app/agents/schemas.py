@@ -46,6 +46,8 @@ class HeroineReport(ContentModel):
     meetings: int
     memories: list[AgentText] = Field(default_factory=list)
     recent_reasons: list[AgentText] = Field(default_factory=list)
+    # Big events that hurt the relationship (rude words, ...), kept until the next meetings.
+    incidents: list[AgentText] = Field(default_factory=list)
 
 
 class RecordReport(ContentModel):
@@ -191,6 +193,8 @@ class ActorProposal(ContentModel):
     expression: Name | None = None
     next_speaker: Name | None = None
     end_block: Annotated[bool, Field(strict=True)] = False
+    # The speaker ended the meeting or lesson here (left, called it off): later beats are skipped.
+    ends_scene: Annotated[bool, Field(strict=True)] = False
     emotion_proposal: EmotionProposal | None = None
 
     @field_validator("emotion_proposal", "next_speaker", mode="wrap")
@@ -272,7 +276,7 @@ class StagingInput(ContentModel):
     backgrounds: list[Name]
     music: list[Name]
     expressions: dict[Name, list[Name]]
-    # The day's outfit first, then the sportswear the character may change into.
+    # Outfits staging may pick per character: candidates for this place, or the one kept today.
     outfits: dict[Name, list[Name]] = Field(default_factory=dict)
 
 

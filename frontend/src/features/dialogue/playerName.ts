@@ -12,9 +12,57 @@ export function checkPlayerName(value: string): { name: string } | { error: stri
   return { name };
 }
 
-/** Fill the `{가명}` placeholder in a line. */
+// Particles that change with the last syllable: [after a final consonant, after a vowel].
+const PAIRED: Record<string, [string, string]> = {
+  이랑: ['이랑', '랑'],
+  랑: ['이랑', '랑'],
+  으로: ['으로', '로'],
+  로: ['으로', '로'],
+  은: ['은', '는'],
+  는: ['은', '는'],
+  이: ['이', '가'],
+  가: ['이', '가'],
+  을: ['을', '를'],
+  를: ['을', '를'],
+  과: ['과', '와'],
+  와: ['과', '와'],
+  아: ['아', '야'],
+  야: ['아', '야'],
+};
+const FIXED = ['에게서', '에게', '한테', '까지', '보다', '처럼', '의', '도', '만', '께'];
+const PARTICLES = [...Object.keys(PAIRED), ...FIXED].sort((a, b) => b.length - a.length);
+// A particle only when the word ends there (so 이에요, 은요 stay as written).
+const PARTICLE = `(?:(${PARTICLES.join('|')})(?![가-힣]))?`;
+
+/** The particle that fits after `name` (하준은, 민지는, 하준으로, 민지로, 율로). */
+function particle(name: string, written: string | undefined) {
+  if (!written) return '';
+  const pair = PAIRED[written];
+  if (!pair) return written;
+  const code = name.charCodeAt(name.length - 1) - 0xac00;
+  if (code < 0 || code > 11171) return written;
+  const final = code % 28;
+  if (pair[0] === '으로') return final === 0 || final === 8 ? '로' : '으로';
+  return final === 0 ? pair[1] : pair[0];
+}
+
+/** Fill the `{가명}` placeholder in a line, fixing the particle after it. */
 export function withPlayerName(text: string, name: string) {
-  return text.replaceAll('{가명}', name);
+  return text.replace(
+    new RegExp(`\\{가명\\}${PARTICLE}`, 'g'),
+    (_, written) => name + particle(name, written),
+  );
+}
+
+/**
+ * Outside the palace and before the reveal nobody knows 율's real name: show the alias
+ * wherever a line still says 율 (narration, a heroine's words), with fitting particles.
+ */
+export function hideRealName(text: string, name: string) {
+  return text.replace(
+    new RegExp(`(?<![가-힣])율${PARTICLE}(?![가-힣])`, 'g'),
+    (_, written) => name + particle(name, written),
+  );
 }
 
 /** Placeholders for things the player names in the story, with the name used until then. */
@@ -23,8 +71,13 @@ export const GIVEN_NAMES = {
 } as const;
 
 /** Fill `{가명}` and the placeholders of things the player named (`{앱이름}`, ...). */
-export function withNames(text: string, name: string, given: Partial<Record<string, string>> = {}) {
-  let filled = withPlayerName(text, name);
+export function withNames(
+  text: string,
+  name: string,
+  given: Partial<Record<string, string>> = {},
+  alias = false,
+) {
+  let filled = withPlayerName(alias ? hideRealName(text, name) : text, name);
   for (const [key, { placeholder, fallback }] of Object.entries(GIVEN_NAMES))
     filled = filled.replaceAll(placeholder, given[key] ?? fallback);
   return filled;

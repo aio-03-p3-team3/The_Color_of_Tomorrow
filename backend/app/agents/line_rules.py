@@ -23,6 +23,19 @@ _SPEAKER_TAG = re.compile(rf"(?:^|\s)(?:{'|'.join(SPEAKER_NAMES)})\s*[:\uff1a]")
 _DOUBLE_QUOTES = re.compile(r"[\"“”「」『』]")
 
 
+# Words that give away who 율 is. "궁" and "전하" only as whole words (not 궁금, 전하다).
+_IDENTITY = re.compile(
+    r"황실|황태자|왕세자|황궁|서림궁|즉위|의전|폐하"
+    r"|(?<![가-힣])궁(?:에서|으로|에|의|은|이|도|을|로)?(?![가-힣])"
+    r"|(?<![가-힣])전하(?:께서|께|는|가|의)?(?![가-힣])"
+)
+
+
+def reveals_identity(text: str) -> bool:
+    """Return True when a line of 율's gives away the palace or his title."""
+    return bool(_IDENTITY.search(text))
+
+
 def narration_has_speech(text: str) -> bool:
     """Return True when narration quotes someone's words or tags a speaker."""
     return bool(_DOUBLE_QUOTES.search(text) or _SPEAKER_TAG.search(text))

@@ -12,11 +12,12 @@ from langgraph.checkpoint.memory import InMemorySaver
 from pydantic import BaseModel, ValidationError
 
 from app.affection import MAJOR_CHANGE
-from app.agents.dialogue_block import DialogueCharacter
+from app.agents.dialogue_block import IDENTITY_RULE, DialogueCharacter
 from app.agents.scene_graph import (
     CAST_RULE,
     PLACE_RULE,
     PLAN_INSTRUCTIONS,
+    SPEECH_RULE,
     GeneratedSceneGraph,
     SceneThreadError,
 )
@@ -427,5 +428,5 @@ def test_director_plan_reads_the_story_guide() -> None:
     assert PLAN_INSTRUCTIONS.startswith("# 감독 가이드")
     assert "12/23" in PLAN_INSTRUCTIONS
     assert "필수 사건 ID와 순서를 유지한다." in PLAN_INSTRUCTIONS
-    assert PLAN_INSTRUCTIONS.endswith(PLACE_RULE)
+    assert PLAN_INSTRUCTIONS.endswith(f"{PLACE_RULE} {SPEECH_RULE} {IDENTITY_RULE}")
     assert CAST_RULE in PLAN_INSTRUCTIONS

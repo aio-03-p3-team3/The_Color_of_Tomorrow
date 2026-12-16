@@ -11,7 +11,7 @@ from sqlalchemy import Connection, select
 
 from app.affection import STARTING_AFFECTION, qualifies_for_couple
 from app.agents.scene_state import GeneratedPosition, GeneratedSceneProgress
-from app.outfits import scene_outfits
+from app.outfits import Wardrobe, dress
 from app.scenario_content import (
     ChoiceRequest,
     Condition,
@@ -58,6 +58,8 @@ class Cursor(BaseModel):
     current_event_id: UUID | None = None
     restored_from_snapshot_id: UUID | None = None
     generated: GeneratedPosition | None = None
+    # Outfits worn so far today per location group (outfits.py).
+    wardrobe: Wardrobe = Field(default_factory=Wardrobe)
 
 
 @dataclass(frozen=True, slots=True)
@@ -132,12 +134,52 @@ class Timeline:
         initial = Cursor(event_id=self.events[0].id)
         return self._seek(initial, initial.event_id, 0)
 
-    def day_start_background(self, event: ScenarioEvent) -> str | None:
-        """Return the background of the first scene on the event's date (sets the outfits)."""
-        for candidate in self.events:
-            if candidate.date == event.date and candidate.content.background_id is not None:
-                return candidate.content.background_id
-        return None
+    def dress(self, cursor: Cursor) -> Cursor:
+        """Dress everyone for the scene the player is looking at and keep it in the cursor."""
+        event = self.by_id[cursor.event_id]
+        background = event.content.background_id
+        staged = {}
+        if cursor.generated is not None:
+            background = cursor.generated.progress.draft.background_id or background
+            directive = cursor.generated.progress.directive
+            if directive is not None:
+                staged = {
+                    name: cue.outfit
+                    for name, cue in directive.staging.character_cues.items()
+                    if cue.outfit is not None
+                }
+        wardrobe = dress(
+            cursor.wardrobe,
+            event.date.isoformat(),
+            background,
+            event.content.character_ids,
+            staged,
+        )
+        return cursor.model_copy(update={"wardrobe": wardrobe})
+
+    def skip_closed(self, cursor: Cursor) -> Cursor:
+        """
+        Skip the event's remaining generated beats after a character ended the meeting.
+
+        Stops before a beat whose choice a later scene depends on, and before fixed choices
+        and endings, so the story's branches still get their decision.
+        """
+        event = self.by_id[cursor.event_id]
+        needed = any(
+            candidate.required is not None and candidate.required.event_name == event.name
+            for candidate in self.events
+        )
+        steps = event.content.steps
+        last = cursor.step_index
+        for index in range(cursor.step_index + 1, len(steps)):
+            step = steps[index]
+            if isinstance(step, (ChoiceRequest, EndingStep)):
+                break
+            if isinstance(step, GenerateDialogue):
+                if needed and step.decision is not None:
+                    break
+                last = index
+        return cursor.model_copy(update={"step_index": last})
 
     def marker(self, cursor: Cursor) -> GenerateDialogue | None:
         """Read the generation marker at this authored position, if any."""
@@ -291,19 +333,12 @@ class Timeline:
             ending = result.result
         else:
             line = Line(text=step.text, input=step.input) if isinstance(step, Narration) else None
-        staged = {}
-        if cursor.generated is not None and cursor.generated.progress.directive is not None:
-            staged = {
-                name: cue.outfit
-                for name, cue in cursor.generated.progress.directive.staging.character_cues.items()
-                if cue.outfit is not None
-            }
-        outfits = scene_outfits(
-            content.character_ids,
-            self.day_start_background(event) or background,
-            background,
-            staged,
-        )
+        worn = self.dress(cursor).wardrobe.outfits()
+        outfits = {
+            name: worn[name]
+            for name in dict.fromkeys(["player", *content.character_ids])
+            if name in worn
+        }
         return SessionView(
             id=session_id,
             scenario_id=scenario_id,

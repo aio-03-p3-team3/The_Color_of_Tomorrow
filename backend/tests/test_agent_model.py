@@ -4,7 +4,7 @@
 
 import json
 from datetime import date
-from unittest.mock import Mock
+from unittest.mock import Mock, call
 from uuid import uuid4
 
 import pytest
@@ -74,7 +74,8 @@ def test_model_client_uses_configured_credentials_and_structured_output(
         ]
     }
     chat = ChatOpenAI(model="test-model", api_key=settings.openai_api_key, client=provider)
-    chat_class = Mock(return_value=chat)
+    # The plan must go to the planning client; the everyday client would fail the test.
+    chat_class = Mock(side_effect=[Mock(name="everyday"), chat])
     monkeypatch.setattr(model, "ChatOpenAI", chat_class)
     planner = OpenAIProposalModel.from_settings(settings)
 
@@ -83,9 +84,21 @@ def test_model_client_uses_configured_credentials_and_structured_output(
     )
 
     assert result == expected
-    chat_class.assert_called_once_with(
-        model="test-model", api_key=settings.openai_api_key, max_retries=0
-    )
+    # Most calls think briefly; the Director's plan (this call) uses the planning client.
+    assert chat_class.call_args_list == [
+        call(
+            model="test-model",
+            api_key=settings.openai_api_key,
+            max_retries=0,
+            reasoning_effort="low",
+        ),
+        call(
+            model="test-model",
+            api_key=settings.openai_api_key,
+            max_retries=0,
+            reasoning_effort="medium",
+        ),
+    ]
     payload = create.call_args.kwargs
     assert payload["tools"][0]["function"]["name"] == "ScenePlanProposal"
     assert payload["messages"][0] == {"role": "system", "content": "장면을 계획한다."}

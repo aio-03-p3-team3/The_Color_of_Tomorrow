@@ -26,12 +26,22 @@ from app.affection import (
     qualifies_for_couple,
 )
 from app.main import app
-from app.scenario_content import ChoiceRequest, EndingStep, GenerateDialogue, Narration
+from app.scenario_content import (
+    ChoiceRequest,
+    Dialogue,
+    EndingStep,
+    GenerateDialogue,
+    Narration,
+)
 from app.scenario_runtime import Cursor, Timeline
 from app.scenarios import (
     InvalidScenarioError,
     prologue_v1,
     prologue_v10,
+    prologue_v12,
+    prologue_v13,
+    prologue_v14,
+    prologue_v15,
     register_and_publish,
     validate_draft,
 )
@@ -678,3 +688,56 @@ async def test_delete_snapshot_only_for_its_owner(client: AsyncClient) -> None:
     assert (await client.delete(path, headers=headers)).status_code == HTTPStatus.NOT_FOUND
     resumed = await client.get(f"{ROOT}/latest", headers=headers)
     assert resumed.status_code == HTTPStatus.OK, resumed.text
+
+
+def test_story_reads_clearly_for_a_first_time_player() -> None:
+    """12/1 says who 율 is, narration is third person, and every generated scene closes."""
+    draft = prologue_v12()
+    validate_draft(draft)
+    events = {event.name: event for event in draft.events}
+    briefing = [getattr(step, "text", "") for step in events["palace_briefing"].content.steps]
+    assert any(
+        "황태자" in text
+        for text in briefing[
+            : briefing.index(
+                next(text for text in briefing if text.startswith("이름을 입력하세요"))
+            )
+        ]
+    )
+    for event in draft.events:
+        for step in event.content.steps:
+            if isinstance(step, Narration):
+                assert "내가" not in step.text, event.name
+        # 12/25 goes straight on to the confession choice.
+        if event.content.mode == "generated" and not event.name.startswith("christmas_"):
+            assert isinstance(event.content.steps[-1], Narration), event.name
+    free = [step.text for step in events["free05_a"].content.steps if isinstance(step, Narration)]
+    assert "율은 오늘 저녁을 서윤과 보내기로 했다." in free
+    assert "존댓말" in draft.model_dump_json()
+
+
+def test_the_neighbourhood_is_sindaebang() -> None:
+    """The story takes place in 신대방동; the old name 온유 is gone."""
+    text = prologue_v13().model_dump_json()
+    assert "온유" not in text
+    assert "신대방동" in text
+
+
+def test_narration_reads_well_under_the_alias() -> None:
+    """Former first-person lines avoid the name, and evening closings fit any outcome."""
+    text = prologue_v14().model_dump_json()
+    assert "율이 셋" not in text
+    assert "율의 옆자리" not in text
+    assert "거리가 조금 가까워졌다" not in text
+    assert "서윤과 보낸 저녁이 그렇게 지나갔다." in text
+
+
+def test_secretary_changes_pose_only_at_chosen_lines() -> None:
+    """진영 reports, and switches to working only where the scenario says so."""
+    events = {event.name: event for event in prologue_v15().events}
+    poses = [
+        (index, step.expression)
+        for index, step in enumerate(events["palace_briefing"].content.steps)
+        if isinstance(step, Dialogue) and step.expression is not None
+    ]
+    assert poses == [(1, "reporting"), (12, "working")]

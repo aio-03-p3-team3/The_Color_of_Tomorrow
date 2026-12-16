@@ -765,7 +765,7 @@
       "steps": [
         {
           "type": "narration",
-          "text": "12월 16일. 온유동 문구점마다 빈칸 카드가 걸려 있다."
+          "text": "12월 16일. 신대방동 문구점마다 빈칸 카드가 걸려 있다."
         },
         {
           "type": "narration",
@@ -995,7 +995,7 @@
       "steps": [
         {
           "type": "narration",
-          "text": "12월 17일 19:30, 온유 지하상가 오락실."
+          "text": "12월 17일 19:30, 신대방 지하상가 오락실."
         },
         {
           "type": "generate_dialogue",

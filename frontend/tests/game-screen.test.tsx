@@ -76,7 +76,7 @@ it('plays server beats, saves the name, fills it in, and submits a choice', asyn
   fireEvent.click(choice);
   await waitFor(() => expect(actions.choose).toHaveBeenCalledWith(2, 'b'));
   // The chosen line is shown once more as 율's line, then the reply follows.
-  expect(screen.getAllByRole('status')[0].textContent).toContain('율, 그럼 내기할래?');
+  expect(screen.getAllByRole('status')[0].textContent).toContain('하준, 그럼 내기할래?');
   await waitFor(() =>
     expect(screen.getByRole('button', { name: '다음 대사' })).toHaveProperty('disabled', false),
   );
@@ -171,7 +171,48 @@ it('shows 진영 reporting in the palace scene', () => {
     />,
   );
   expect(screen.getAllByRole('status')[0].textContent).toContain('진영');
-  expect(container.querySelector('img[src$="characters/jinyoung/default/reporting.webp"]')).toBeTruthy();
+  expect(
+    container.querySelector('img[src$="characters/jinyoung/default/reporting.webp"]'),
+  ).toBeTruthy();
+});
+
+it("keeps 진영's pose while 율 speaks and changes it only when the scenario does", () => {
+  const palace = {
+    id: 'palace_briefing',
+    cast: ['minjae'],
+    background_id: 'palace_office_morning',
+  };
+  const pose = (view: SessionView) => {
+    const { container, unmount } = render(
+      <GameScreen
+        initialView={view}
+        actions={{
+          advance: vi.fn(),
+          choose: vi.fn(),
+          saveName: vi.fn(),
+          save: vi.fn(),
+          chat: vi.fn(),
+        }}
+        onReturn={() => {}}
+        animateText={false}
+      />,
+    );
+    const src = container.querySelector('img[src*="jinyoung"]')?.getAttribute('src');
+    unmount();
+    return src;
+  };
+  expect(pose(beat(2, { text: '어제 세 건이었잖아.', speaker_id: 'player' }, palace))).toMatch(
+    /reporting\.webp$/,
+  );
+  expect(
+    pose(
+      beat(
+        3,
+        { text: '수강생 표시명은 직접 정하셔야 합니다.', speaker_id: 'minjae' },
+        { ...palace, character_expressions: { minjae: 'working' } },
+      ),
+    ),
+  ).toMatch(/working\.webp$/);
 });
 
 it("lets the player type 율's line straight into the dialogue box", async () => {
@@ -207,7 +248,7 @@ it("lets the player type 율's line straight into the dialogue box", async () =>
   );
   // The typed line is shown as 율's line first; the reply comes on the next press.
   expect(screen.getAllByRole('status')[0].textContent).toContain(
-    '율, 응답이 없으면 먼저 확인할게요.',
+    '하준, 응답이 없으면 먼저 확인할게요.',
   );
   await waitFor(() =>
     expect(screen.getByRole('button', { name: '다음 대사' })).toHaveProperty('disabled', false),
@@ -306,4 +347,36 @@ it('asks the player to name the app and fills the name in later lines', async ()
   await waitFor(() => expect(actions.saveGivenName).toHaveBeenCalledWith('app_name', '모여라'));
   expect(actions.saveName).not.toHaveBeenCalled();
   expect(await screen.findByText(/‘모여라’/)).toBeTruthy();
+});
+
+it('keeps the last spoken line in the box and shows the question only over the choices', async () => {
+  const actions = {
+    advance: vi.fn(async () =>
+      beat(
+        2,
+        { text: '달리가 페이스를 지적한다. 어떻게 받아칠까?' },
+        { choices: [{ id: 'a', label: '내기를 건다.', line: '그럼 내기할래요?' }] },
+        'awaiting_choice',
+      ),
+    ),
+    choose: vi.fn(),
+    saveName: vi.fn(),
+    save: vi.fn(),
+    chat: vi.fn(),
+  };
+  render(
+    <GameScreen
+      animateText={false}
+      initialPlayerName="하준"
+      initialView={beat(1, { text: '그렇게 뛰면 세 바퀴 못 가요.', speaker_id: 'heroine_c' })}
+      actions={actions}
+      onReturn={() => {}}
+    />,
+  );
+  fireEvent.click(screen.getByRole('button', { name: '다음 대사' }));
+  await screen.findByRole('button', { name: '내기를 건다.' });
+  expect(screen.getByText('달리가 페이스를 지적한다. 어떻게 받아칠까?').className).toBe(
+    'game-choices__question',
+  );
+  expect(screen.getAllByText('그렇게 뛰면 세 바퀴 못 가요.').length).toBeGreaterThan(0);
 });

@@ -42,7 +42,7 @@ from app.agents.schemas import (
 )
 from app.given_names import fill_given_names
 from app.memory import MemorySearch
-from app.outfits import allowed_outfits
+from app.outfits import options
 from app.scenario_content import AssetCatalog, GenerateDialogue, Option
 from app.scenario_runtime import Cursor, InvalidMoveError, MoveError, ScenarioEvent, Timeline
 from app.schema import (
@@ -424,18 +424,20 @@ class GenerationService:
                     game_events.c.type == "choice_analysis",
                 )
                 .order_by(game_events.c.sequence.desc())
-                .limit(REPORT_ANALYSES)
             ).all()
         by_name = {row.name: row for row in rows}
         recap = _recap(observations)
         report = _record_report(request, event, by_name, observations, analyses)
+        incidents = _incidents(analyses)
         characters = {}
         for name in event.content.character_ids:
             prior = by_name.get(name)
+            hurt_ids = {event_id for event_id, _ in incidents.get(name, [])}
             recent = [
                 KnownEvent(event_id=row.id, known_fact=text)
                 for row in observations
                 if row.name == name
+                and row.id not in hurt_ids
                 and (text := row.payload.get("text") or row.payload.get("label") or row.known_fact)
             ]
             characters[name] = DialogueCharacter(
@@ -445,29 +447,45 @@ class GenerationService:
                 else Emotion(kind="neutral", intensity=0),
                 hidden_affection=_entry_score(request, name, prior),
                 expressions=catalog.characters[name],
-                recent_events=list(reversed(recent[:12])),
+                recent_events=[
+                    *(
+                        KnownEvent(event_id=event_id, known_fact=f"지난 만남에서 있었던 일: {text}")
+                        for event_id, text in incidents.get(name, [])
+                    ),
+                    *reversed(recent[:12]),
+                ],
             )
         scene = _named(_scene_input(event, marker, catalog, characters), given_names)
-        day_background = request.timeline.day_start_background(event)
+        day = event.date.isoformat()
+        wardrobe = request.cursor.wardrobe
+        outfits = {
+            name: choices
+            for name in event.content.character_ids
+            if (choices := options(name, wardrobe, day, event.content.background_id))
+        }
         scene = scene.model_copy(
             update={
                 "authored": scene.authored.model_copy(update={"recap": recap, "report": report}),
-                "outfits": {
-                    name: allowed_outfits(name, day_background)
-                    for name in event.content.character_ids
-                    if allowed_outfits(name, day_background)
-                },
+                "outfits": outfits,
+                "hide_identity": event.date < date(event.date.year, *REVEAL)
+                and "minjae" not in event.content.character_ids,
+                "last_beat": not any(
+                    isinstance(step, GenerateDialogue)
+                    for step in event.content.steps[request.cursor.step_index + 1 :]
+                ),
             }
         )
         return GeneratedSceneProgress(run_id=thread_id, scene=scene, characters=characters)
 
 
 RECAP_LINES = 10
-REPORT_ANALYSES = 12
+REPORT_INCIDENTS = 3
 REPORT_MEMORIES = 3
 REPORT_REASONS = 2
 HEROINE_IDS = ("heroine_a", "heroine_b", "heroine_c")
 CHRISTMAS = (12, 25)
+# 율 tells the chosen heroine who he is on 12/23 (reveal_* scenes).
+REVEAL = (12, 23)
 
 
 def _stage(affection: float) -> str:
@@ -504,6 +522,7 @@ def _record_report(
         memories = list(dict.fromkeys(row.known_fact for row in seen if row.known_fact))[
             :REPORT_MEMORIES
         ]
+        hurt = [text for _, text in _incidents(analyses).get(name, [])]
         reasons = [
             proposal["reason"]
             for row in analyses
@@ -519,10 +538,32 @@ def _record_report(
                 meetings=meetings,
                 memories=memories,
                 recent_reasons=reasons,
+                incidents=hurt,
             )
         )
     christmas = date(event.date.year, *CHRISTMAS)
     return RecordReport(heroines=heroines, days_until_christmas=(christmas - event.date).days)
+
+
+def _incidents(analyses: list[Row]) -> dict[str, list[tuple[UUID, str]]]:
+    """
+    Collect the choices that hurt a heroine (a negative analysed change), oldest first.
+
+    Kept for the whole game so a later meeting still remembers rude words.
+    """
+    found: dict[str, list[tuple[UUID, str]]] = {}
+    for row in analyses:  # newest first
+        payload = row.payload or {}
+        proposal = payload.get("proposal") or {}
+        reason = proposal.get("reason")
+        if not reason or not payload.get("choice_event_id"):
+            continue
+        said = payload.get("label")
+        text = f"율이 '{said}'라고 했다. {reason}" if said else reason
+        for name, delta in proposal.get("affection_delta_proposal", {}).items():
+            if delta < 0 and len(found.setdefault(name, [])) < REPORT_INCIDENTS:
+                found[name].append((UUID(payload["choice_event_id"]), text))
+    return {name: list(reversed(items)) for name, items in found.items()}
 
 
 def _recap(observations: list[Row]) -> list[str]:

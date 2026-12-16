@@ -71,8 +71,12 @@ class GeneratedSceneInput(ContentModel):
     player_input: Literal["choice", "chat", "director"] = "choice"
     opening_turns: int | None = None
     reaction_turns: int | None = None
-    # Outfits each character may wear in this scene: the day's outfit, then sportswear.
+    # Outfits staging may pick per character: candidates for this place, or the one kept today.
     outfits: dict[Name, list[Name]] = Field(default_factory=dict)
+    # False when the event has more generated beats after this one: no farewells yet.
+    last_beat: bool = True
+    # Before the 12/23 reveal, away from the palace: 율 must not give away who he is.
+    hide_identity: bool = False
 
     @model_validator(mode="after")
     def check_authored_input(self) -> Self:
@@ -164,6 +168,13 @@ class GeneratedSceneProgress(ContentModel):
     ending: Ending | None = None
     completed: bool = False
     phase: Literal["new", "opening", "waiting", "reaction", "done"] = "new"
+
+    @property
+    def closed(self) -> bool:
+        """Whether a character ended the meeting during this scene run."""
+        return any(
+            block is not None and block.scene_closed for block in (self.opening, self.reaction)
+        )
 
 
 def build_directive(

@@ -282,3 +282,50 @@ def test_invalid_turn_retry_limit_can_end_without_commits(
     assert result.turn is None
     assert result.state.turns == []
     assert len(model.actors) == 1
+
+
+def test_silent_character_does_not_speak_right_after_the_player(
+    state: DialogueBlockState, plan: dict[str, object]
+) -> None:
+    """율 is silent in the reply to the player's line, even when planned to speak first."""
+    state.silent = ["heroine_a"]
+    model = ScriptedModel(
+        plan, {"dialogue": "그래, 그렇게 하자.", "next_speaker": "heroine_a"}, {"dialogue": "끝"}
+    )
+    runtime = DialogueBlock(model)
+    first = runtime.advance(state)
+    assert first.turn is not None
+    assert first.turn.line.speaker_id == "heroine_b"
+    second = runtime.advance(first.state)
+    assert second.turn is None
+    assert second.state.end_reason == "no_eligible_speaker"
+
+
+def test_ending_the_meeting_closes_the_scene(
+    state: DialogueBlockState, plan: dict[str, object]
+) -> None:
+    """A walk-out line ends the block at once and marks the scene closed."""
+    model = ScriptedModel(plan, {"dialogue": "오늘 수업은 여기까지입니다.", "ends_scene": True})
+    result = DialogueBlock(model).advance(state)
+    assert result.turn is not None
+    assert result.state.end_reason == "actor_finished"
+    assert result.state.scene_closed
+
+
+def test_player_line_that_gives_away_the_palace_is_rewritten(
+    state: DialogueBlockState, plan: dict[str, object]
+) -> None:
+    """Before the reveal, 율's line mentioning the palace is retried."""
+    state.request.character_ids = ["player", "heroine_a"]
+    state.characters["player"] = state.characters["heroine_a"].model_copy()
+    state.hide_identity = True
+    plan["participants"] = ["player", "heroine_a"]
+    plan["first_speaker"] = "player"
+    model = ScriptedModel(
+        plan,
+        {"dialogue": "궁 일정 사이에 뛰는 중이에요."},
+        {"dialogue": "집안일 사이에 뛰는 중이에요."},
+    )
+    result = DialogueBlock(model).advance(state)
+    assert result.turn is not None
+    assert result.turn.line.text == "집안일 사이에 뛰는 중이에요."

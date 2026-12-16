@@ -37,7 +37,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     try:
         with (
             configured_graph(settings, engine.url) as graph,
-            ThreadPoolExecutor(max_workers=2, thread_name_prefix="director-prefetch") as prefetch,
+            ThreadPoolExecutor(max_workers=6, thread_name_prefix="director-prefetch") as prefetch,
         ):
             application.state.session_store = SessionStore(
                 engine,

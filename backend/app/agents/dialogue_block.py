@@ -8,7 +8,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
 from pydantic import Field, model_validator
 
-from app.agents.line_rules import line_has_other_speaker, own_part
+from app.agents.line_rules import line_has_other_speaker, own_part, reveals_identity
 from app.agents.model import InvalidModelResponseError, ProposalModel, request_proposal
 from app.agents.runtime import SceneRuntime
 from app.agents.schemas import (
@@ -37,12 +37,19 @@ type BlockEnd = (
     ]
 )
 
+IDENTITY_RULE = (
+    "신분 규칙: 율은 가명으로 지내는 황태자이고, 12월 23일 정체를 밝히기 전에는 궁이 아닌 곳에서 "
+    "대사로 궁, 황실, 황태자, 전하, 즉위, 의전 같은 신분이 드러나는 말을 하지 않는다. "
+    "궁 일정은 '집안일', '가족 일', '집 일정'처럼 돌려 말한다. 내레이션은 예외다."
+)
 DIRECTOR_INSTRUCTIONS = (
     "장면 목표를 이루는 대화 블록 하나를 계획한다. 주어진 등장인물에서 참여자와 첫 화자를 "
     "고르고, 1~2턴으로 짧게 잡되 장면의 남은 턴을 넘기지 않는다. 실제 대사는 작성하지 않는다. "
     "recap(직전 대화)에서 이어지게 하고, 이미 나온 말과 사건은 되풀이하지 않는다. "
     "지금 배경의 장소를 벗어나는 이동은 계획하지 않는다. 주어진 등장인물 밖의 인물은 "
-    "등장시키지 않고, player는 언제나 주인공 율이다."
+    "등장시키지 않고, player는 언제나 주인공 율이다. 장면 목표가 이 블록에서 끝나면 "
+    "인사, 다음 약속, 자리를 뜨는 말처럼 장면을 마무리하는 말로 끝낸다. "
+    f"{IDENTITY_RULE}"
 )
 ACTOR_INSTRUCTIONS = (
     "선택된 인물의 대사 한 줄을 한국어로 작성한다. 대사는 1~2문장, 40자 안팎으로 짧게 쓰고 "
@@ -52,7 +59,15 @@ ACTOR_INSTRUCTIONS = (
     "바탕으로 행동, 표정, 다음 화자 또는 블록 종료를 제안할 수 있다. 감정 변화는 최근에 관찰한 "
     "사건 ID로 근거를 댄다. 표정은 주어진 등록 ID에서 선택한다. "
     "지금 장소를 벗어나 이동하는 말이나 행동은 쓰지 않는다. 등장인물 밖의 사람을 "
-    "불러내지 않는다. player는 주인공 율이며 다른 역할(경호원 등)을 연기하지 않는다."
+    "불러내지 않는다. player는 주인공 율이며 다른 역할(경호원 등)을 연기하지 않는다. "
+    "율(player)은 처음 만난 사람, 학원 동기, 과외 선생님에게 존댓말(해요체)을 쓰고, "
+    "반말하기로 한 일이 recap에 나온 뒤에만 반말한다. 같은 상대에게 존댓말과 반말을 섞지 않는다. "
+    f"{IDENTITY_RULE} "
+    "율의 말이 무례하면 상대는 성격대로 불쾌해하고 칭찬이나 좋은 평가로 받지 않는다. "
+    "recent_events와 recap에 이미 나온 제안, 질문, 표현은 다시 말하지 않는다. "
+    "앞에 소개되지 않은 물건이나 일을 처음 꺼낼 때는 그게 무엇인지 알 수 있게 말한다. "
+    "만남이나 수업을 여기서 끝내거나 자리를 뜨는 말을 했으면 ends_scene을 true로 한다. "
+    "마무리 말을 한 뒤에는 대화를 더 잇지 않는다."
 )
 
 
@@ -97,6 +112,12 @@ class DialogueBlockState(ContentModel):
     turns: list[ConfirmedTurn] = Field(default_factory=list)
     next_speaker: Name | None = None
     end_reason: BlockEnd | None = None
+    # Characters who do not speak in this block (율 right after the player spoke for him).
+    silent: list[Name] = Field(default_factory=list)
+    # A speaker ended the meeting in this block: the scene skips its remaining beats.
+    scene_closed: bool = False
+    # 율 keeps his identity secret here: his lines must not mention the palace or his title.
+    hide_identity: bool = False
 
     @model_validator(mode="after")
     def check_scene_budget(self) -> Self:
@@ -227,10 +248,14 @@ class DialogueBlock:
             if (character := state.characters.get(name)) is not None
             and character.present
             and character.can_speak
+            and name not in state.silent
         ]
         if not state.turns:
-            if plan.first_speaker in eligible:
-                return {"state": state, "speaker": plan.first_speaker}
+            first = plan.first_speaker
+            if first in state.silent and eligible:
+                first = eligible[0]
+            if first in eligible:
+                return {"state": state, "speaker": first}
             return {"state": state.model_copy(update={"end_reason": "first_speaker_unavailable"})}
 
         limit = self._policy.max_consecutive_turns
@@ -293,6 +318,8 @@ class DialogueBlock:
                 continue
             if proposal.expression is not None and proposal.expression not in character.expressions:
                 continue
+            if speaker == "player" and state.hide_identity and reveals_identity(proposal.dialogue):
+                continue
             # One person's line per box: keep only the speaker's own words.
             if line_has_other_speaker(proposal.dialogue):
                 own = own_part(proposal.dialogue)
@@ -333,7 +360,9 @@ class DialogueBlock:
             characters = {**characters, speaker: character}
 
         reason = None
-        if len(turns) >= state.available_turns:
+        if proposal.ends_scene:
+            reason = "actor_finished"
+        elif len(turns) >= state.available_turns:
             reason = "scene_limit"
         elif len(turns) >= state.plan.max_turns:
             reason = "block_limit"
@@ -346,6 +375,7 @@ class DialogueBlock:
                     "characters": characters,
                     "next_speaker": proposal.next_speaker,
                     "end_reason": reason,
+                    "scene_closed": state.scene_closed or proposal.ends_scene,
                 }
             )
         }

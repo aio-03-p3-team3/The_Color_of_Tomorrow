@@ -3,6 +3,7 @@
 from concurrent.futures import Executor
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from functools import partial
 from http import HTTPStatus
 from uuid import UUID, uuid5
 
@@ -275,7 +276,9 @@ class SessionStore:
             if not insert_session(connection, saved, request_id, owner):
                 existing = session_request(connection, request_id, owner)
                 return session_view(connection, SavedSession.from_row(existing))
-            cursor = prepared.record(HistoryWriter(connection, saved.id), timeline, None)
+            cursor = timeline.dress(
+                prepared.record(HistoryWriter(connection, saved.id), timeline, None)
+            )
             connection.execute(
                 update(game_sessions)
                 .where(game_sessions.c.id == saved.id)
@@ -403,7 +406,7 @@ class SessionStore:
                 else:
                     writer = HistoryWriter(connection, session_id)
                     previous = ensure_history(saved.state, timeline, writer)
-                    state = prepared.record(writer, timeline, previous, choice)
+                    state = timeline.dress(prepared.record(writer, timeline, previous, choice))
                     view = _present_published(connection, saved, timeline, state)
                 connection.execute(
                     update(game_sessions)
@@ -416,7 +419,60 @@ class SessionStore:
             self.generation.write_ahead(session_id, current.scenario_id, timeline, state)
             if view.status == "reading":
                 self._write_next_turn(session_id, owner, view.revision, timeline)
+            elif view.scene.choices and not isinstance(state, GameState) and state.generated:
+                self._write_choice_replies(
+                    session_id, owner, view.revision, timeline, [c.id for c in view.scene.choices]
+                )
         return view
+
+    def _write_choice_replies(
+        self,
+        session_id: UUID,
+        owner: UUID | None,
+        revision: int,
+        timeline: Timeline,
+        choice_ids: list[str],
+    ) -> None:
+        """
+        Write the heroine's reply to every option while the player is still choosing.
+
+        Each reply is stored under the work key that choosing that option asks for, so the
+        chosen one shows at once; the others are never read. Only the reply inside the current
+        scene is written ahead: entering the next scene depends on the choice and waits for it.
+        Chat turns are not written ahead because their text is unknown.
+        """
+
+        def job(choice: str) -> None:
+            with self.engine.connect() as connection:
+                row = connection.execute(
+                    select(game_sessions).where(
+                        game_sessions.c.id == session_id, game_sessions.c.account_id == owner
+                    )
+                ).one_or_none()
+            if row is None:
+                return
+            saved = SavedSession.from_row(row)
+            if (
+                saved.revision != revision
+                or isinstance(saved.state, GameState)
+                or saved.state.generated is None
+            ):
+                return
+            self.generation.prepare(
+                GenerationRequest(
+                    saved.id,
+                    saved.scenario_id,
+                    saved.revision,
+                    timeline,
+                    saved.state,
+                    choice,
+                )
+            )
+
+        for choice in choice_ids:
+            self.generation.write_next_turn(
+                partial(job, choice), uuid5(session_id, f"choice:{revision}:{choice}")
+            )
 
     def _write_next_turn(
         self, session_id: UUID, owner: UUID | None, revision: int, timeline: Timeline
@@ -498,4 +554,6 @@ class SessionStore:
         completed = _record_decision(
             cursor.model_copy(update={"generated": before.position}), timeline
         )
+        if before.position.progress.closed:
+            completed = timeline.skip_closed(completed)
         return self._prepare_entry(saved, timeline, timeline.move(completed, None), before)

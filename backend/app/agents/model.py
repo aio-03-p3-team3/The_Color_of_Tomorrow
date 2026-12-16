@@ -24,12 +24,17 @@ class ProposalModel(Protocol):
         """Return a proposal for schema validation."""
 
 
+# The Director's scene plan and the screenwriter's draft follow many rules: they think longer.
+PLANNING_SCHEMAS = frozenset({"ScenePlanProposal", "SceneDraftProposal"})
+
+
 class OpenAIProposalModel:
     """Use LangChain to make one explicit structured chat call per proposal."""
 
-    def __init__(self, chat: ChatOpenAI) -> None:
-        """Accept a configured chat client."""
+    def __init__(self, chat: ChatOpenAI, planning: ChatOpenAI | None = None) -> None:
+        """Accept a configured chat client, and optionally one for planning calls."""
         self._chat = chat
+        self._planning = planning or chat
 
     @classmethod
     def from_settings(cls, settings: Settings) -> Self:
@@ -39,11 +44,20 @@ class OpenAIProposalModel:
         if key is None or not key.get_secret_value().strip() or not model:
             message = "Generated scenes require OPENAI_API_KEY and OPENAI_MODEL"
             raise ModelConfigurationError(message)
-        return cls(ChatOpenAI(model=model, api_key=key, max_retries=0))
+
+        def client(effort: str) -> ChatOpenAI:
+            options = {"reasoning_effort": effort.strip()} if effort.strip() else {}
+            return ChatOpenAI(model=model, api_key=key, max_retries=0, **options)
+
+        chat = client(settings.openai_reasoning_effort)
+        if settings.openai_planning_effort.strip() == settings.openai_reasoning_effort.strip():
+            return cls(chat)
+        return cls(chat, client(settings.openai_planning_effort))
 
     def propose(self, instructions: str, context: BaseModel, schema: type[BaseModel]) -> object:
         """Ask for a structured response using separate instructions and scene data."""
-        structured = self._chat.with_structured_output(
+        chat = self._planning if schema.__name__ in PLANNING_SCHEMAS else self._chat
+        structured = chat.with_structured_output(
             schema, method="function_calling", strict=False, include_raw=True
         )
         response = structured.invoke(

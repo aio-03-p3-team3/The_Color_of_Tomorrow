@@ -524,7 +524,7 @@ HEROINE_A_PERSONA = (
 
 # 12/1~12/3 다듬기: 첫 만남마다 누가 누구인지, 왜 거기 있는지부터 분명하게.
 OPENING_LINES = [
-    {"type": "narration", "text": "35분 뒤, 궁의 차는 온유동 골목 하나 전에서 멈췄다."},
+    {"type": "narration", "text": "35분 뒤, 궁의 차는 신대방동 골목 하나 전에서 멈췄다."},
 ]
 CLASSROOM_TAIL = [
     {
@@ -624,6 +624,225 @@ def prologue_v11() -> ScenarioDraft:
         Narration(type="narration", text="노트 여백의 네모 칸에 이름을 적었다. ‘{앱이름}’."),  # noqa: RUF001
         named,
     ]
+    return draft
+
+
+PLAYER_PERSONA_V12 = (
+    "이율(율). 1월 1일 즉위를 앞둔 황태자로, 가명으로 학원·과외·운동을 다니며 정체를 숨긴다. "
+    "기품 있고 여유로우며 조금 거만하게 말하지만, 진심일 때 여유가 흔들린다. "
+    "처음 만난 사람, 학원 동기, 과외 선생님에게는 존댓말(해요체)을 쓰고, 반말하기로 한 뒤에만 "
+    "반말한다. 진영에게만 처음부터 반말. 황태자라는 사실과 궁과의 관계를 "
+    "스스로 밝히지 않는다. 대사는 한두 문장으로 짧게."
+)
+# 12/1: 율이 누구이고 왜 가명으로 학원에 가는지 먼저 알려 준다.
+BRIEFING_SETUP = [
+    {"type": "narration", "text": "이율. 새해 첫날 즉위를 앞둔 황태자다."},
+    {
+        "type": "dialogue",
+        "speaker_id": "minjae",
+        "text": "오늘부터 한 달, 신대방동 SK엔코아 단기 과정입니다. 직접 요청하신 일정이죠.",
+    },
+    {
+        "type": "dialogue",
+        "speaker_id": "player",
+        "text": "신년 협력 자리에서 아는 척만 할 순 없잖아.",
+    },
+    {
+        "type": "dialogue",
+        "speaker_id": "minjae",
+        "text": "성인이 되신 뒤 얼굴은 공개된 적이 없습니다. 그곳에선 아무도 전하를 모릅니다.",
+    },
+    {
+        "type": "dialogue",
+        "speaker_id": "player",
+        "text": "그러니까 가는 거야. 황태자 말고, 그냥 수강생으로.",
+    },
+    {
+        "type": "dialogue",
+        "speaker_id": "minjae",
+        "text": "그럼 수강생 표시명은 직접 정하셔야 합니다.",
+    },
+]
+THIRD_PERSON = {
+    "태어나서 처음으로, 내 이름을 정하는 데 내 의견이 들어갔다.": (
+        "태어나서 처음으로, 율의 이름을 정하는 데 율의 의견이 들어갔다."
+    ),
+    "궁에 한 명. 여기 두 명. 9시 58분인데 벌써 내가 셋이다.": (
+        "궁에 한 명, 명단에 두 명. 9시 58분인데 벌써 율이 셋이다."
+    ),
+    "궁에서는 아무도 내 옆자리를 묻지 않는다. 여기서는 그게 첫 규칙이었다.": (
+        "궁에서는 아무도 율의 옆자리를 묻지 않았다. 여기서는 그게 첫 규칙이었다."
+    ),
+    "사흘 뒤면 공식 초상이 공개된다. 그 전에, 내 입으로 먼저 말하기로 했다.": (
+        "사흘 뒤면 공식 초상이 공개된다. 그 전에 율은 자기 입으로 먼저 말하기로 했다."
+    ),
+    "달리와는 처음 보는 사이다. ": "달리와는 처음 보는 사이라 서로 존댓말을 쓴다. ",
+    "12월 2일 19:20, 한결생활체육관 트랙. 같은 사람에게 두 번째로 따라잡혔다.": (
+        "12월 2일 19:20, 한결생활체육관 트랙."
+    ),
+    "학원 수업이 끝난 저녁, 궁에 돌아가기 전 한 시간이 비었다.": (
+        "학원 수업이 끝난 저녁, 궁에 돌아가기 전 한 시간이 비었다. 율은 처음 온 체육관 트랙을 "
+        "뛰고 있다. 옆 레인의 여자가 벌써 두 번째로 율을 앞지른다."
+    ),
+}
+TRACK_SECOND_V12 = (
+    "율의 손목시계에 궁 일정 알림이 울리고, 율이 자꾸 시계를 본다. 달리가 그걸 눈치채고 급한 일이 "
+    "있냐고 묻는다. 율의 대답에 달리는 '그럼 걷죠. 걷지 말란 소리는 안 했잖아요.'라며 트랙 "
+    "바깥쪽에서 걸음을 맞춘다. 달리는 자기가 운영진인 동네 러닝 모임 '한 바퀴'의 걷기 초보반 "
+    "전단을 건네며, 신청은 체육관 앞 종이 명단에 이름을 적는 방식이라 매번 꼬인다고 투덜댄다. "
+    "두 사람은 처음 보는 사이라 서로 존댓말을 쓴다. 율의 정체는 드러나지 않는다."
+)
+STUDY_CLOSE_FROM = "도희는 율을 질문이 많은 수강생으로 기억한다."
+STUDY_CLOSE_TO = (
+    "율이 성실하게 설명하면 도희는 율을 질문이 많은 수강생으로 기억한다. 율의 말이 무례하면 "
+    "도희는 선을 긋고 수업을 짧게 끝낸다."
+)
+HANJARI_ASK_V12 = (
+    "서윤이 2인 프로젝트 주제가 막막하다고 말한다. 율이 체육관에서 받은 러닝 모임 전단을 꺼내며 "
+    "신청이 종이 명단이라 매번 꼬인다더라는 얘기를 하고, 서윤이 '모임 신청 앱'을 떠올린다. "
+    "서윤이 동갑인 걸 알고 먼저 반말하자고 제안한다. 서윤이 앱 이름은 율이 지어 달라며 노트를 "
+    "내미는 데서 멈춘다. 앱 이름을 먼저 제안하지 않는다."
+)
+# 장면마다 마무리 한 줄. 다음 날로 넘어가기 전에 장면이 끝났다는 걸 보여 준다.
+CLOSINGS = {
+    "track_first_meeting": (
+        "율은 전단을 접어 주머니에 넣었다. 달리는 손을 흔들고 다시 트랙으로 돌아갔다."
+    ),
+    "study_first_lesson": "50분 타이머가 울리고, 첫 수업이 끝났다.",
+    "hanjari_pitch": "그날 율의 노트 첫 장에 ‘{앱이름}’이 적혔다.",  # noqa: RUF001
+    "late_notice": "율은 실행 방법을 적어 두자는 말을 끝내 꺼내지 못했다.",
+    "last_lesson": "스터디룸 불이 꺼지고, 과외는 그렇게 끝났다.",
+    "demo_failure": (
+        "녹화본은 오후 보충 시연부터 시작했다. 화면에는 한 줄만 남았고, 영상에는 율만 남았다."
+    ),
+}
+ROUTE_CLOSINGS = {
+    "free05": "{nm}{wa} 헤어질 무렵, 둘 사이의 거리가 조금 가까워졌다.",
+    "free09": "{nm}{wa} 헤어질 무렵, 둘 사이의 거리가 조금 가까워졌다.",
+    "free12": "{nm}{wa} 헤어질 무렵, 둘 사이의 거리가 조금 가까워졌다.",
+    "card": "카드는 {nm}의 손에 남았다. 빈칸 하나가 채워졌다.",
+    "date": "둘은 그날 그렇게 헤어졌다. 25일 약속이 하나 생겼다.",
+    "news": "끊긴 통화 화면 위로 궁의 번호가 계속 깜박였다.",
+    "action": "그날 율이 한 일과 하지 못한 일이 함께 남았다.",
+    "reconnect": "23일, 율은 {nm}에게 할 말을 정했다.",
+    "reveal": "온실 유리 지붕 위로 눈이 쌓였다. 대답은 내일로 남았다.",
+    "repair": "크리스마스까지 하루가 남았다.",
+}
+NAMES = {"a": "서윤", "b": "도희", "c": "달리"}
+
+
+def prologue_v12() -> ScenarioDraft:
+    """대화 기록 피드백: 설정 설명, 3인칭 내레이션, 존댓말, 근거 있는 연결, 장면 마무리."""
+    draft = prologue_v11()
+    draft.version = 12
+    dumped = TypeAdapter(list[DraftEvent]).dump_json(draft.events).decode()
+    dumped = dumped.replace(_json_text(PLAYER_PERSONA), _json_text(PLAYER_PERSONA_V12))
+    for before, after in THIRD_PERSON.items():
+        dumped = dumped.replace(_json_text(before), _json_text(after))
+    dumped = dumped.replace(_json_text(STUDY_CLOSE_FROM), _json_text(STUDY_CLOSE_TO))
+    draft.events = TypeAdapter(list[DraftEvent]).validate_json(dumped)
+    steps = TypeAdapter(list[ContentStep])
+    for event in draft.events:
+        content = event.content
+        markers = [step for step in content.steps if isinstance(step, GenerateDialogue)]
+        if event.name == "palace_briefing":
+            name_input = next(
+                index
+                for index, step in enumerate(content.steps)
+                if isinstance(step, Narration) and step.input == "name"
+            )
+            content.steps[name_input:name_input] = steps.validate_python(BRIEFING_SETUP)
+        if event.name == "track_first_meeting":
+            markers[1].objective = TRACK_SECOND_V12
+        if event.name == "hanjari_pitch":
+            markers[0].objective = HANJARI_ASK_V12
+        prefix, _, letter = event.name.rpartition("_")
+        if event.name.startswith("free") and letter in NAMES:
+            content.steps.insert(
+                1,
+                Narration(
+                    type="narration",
+                    text=f"율은 오늘 저녁을 {NAMES[letter]}{_with(NAMES[letter])} 보내기로 했다.",
+                ),
+            )
+        closing = CLOSINGS.get(event.name)
+        if closing is None and letter in NAMES and prefix in ROUTE_CLOSINGS:
+            name = NAMES[letter]
+            closing = ROUTE_CLOSINGS[prefix].format(nm=name, wa=_with(name))
+        if closing and markers:
+            content.steps.append(Narration(type="narration", text=closing))
+    return draft
+
+
+def _json_text(text: str) -> str:
+    return TypeAdapter(str).dump_json(text).decode()[1:-1]
+
+
+def _with(name: str) -> str:
+    """Pick 과/와 after a Korean name by its final consonant."""
+    return "과" if (ord(name[-1]) - 0xAC00) % 28 else "와"
+
+
+def prologue_v13() -> ScenarioDraft:
+    """동네 이름을 신대방동으로 바꾼다(신대방 교육관, 신대방 지하상가)."""
+    draft = prologue_v12()
+    draft.version = 13
+    return draft
+
+
+NO_NAME_NARRATION = {
+    "태어나서 처음으로, 율의 이름을 정하는 데 율의 의견이 들어갔다.": (
+        "태어나서 처음으로, 자기 이름을 자기 뜻으로 정했다."
+    ),
+    "궁에 한 명, 명단에 두 명. 9시 58분인데 벌써 율이 셋이다.": (
+        "본명 하나에 명단 속 가명 둘. 9시 58분인데 그는 벌써 세 사람이 되었다."
+    ),
+    "궁에서는 아무도 율의 옆자리를 묻지 않았다.": "궁에서는 아무도 그의 옆자리를 묻지 않았다.",
+}
+EVENING_CLOSING = "{nm}{wa} 헤어질 무렵, 둘 사이의 거리가 조금 가까워졌다."
+EVENING_CLOSING_V14 = "{nm}{wa} 보낸 저녁이 그렇게 지나갔다."
+
+
+def prologue_v14() -> ScenarioDraft:
+    """
+    두 번째 대화 기록 피드백.
+
+    처음엔 '나'였던 내레이션은 가명으로 바뀌어도 어색하지 않게 이름 없이 쓰고, 저녁 장면
+    마무리는 대화가 어떻게 끝나도 맞도록 중립 문장으로 바꾼다.
+    """
+    draft = prologue_v13()
+    draft.version = 14
+    dumped = TypeAdapter(list[DraftEvent]).dump_json(draft.events).decode()
+    replacements = dict(NO_NAME_NARRATION)
+    for name in NAMES.values():
+        wa = _with(name)
+        before = EVENING_CLOSING.format(nm=name, wa=wa)
+        replacements[before] = EVENING_CLOSING_V14.format(nm=name, wa=wa)
+    for before, after in replacements.items():
+        dumped = dumped.replace(_json_text(before), _json_text(after))
+    draft.events = TypeAdapter(list[DraftEvent]).validate_json(dumped)
+    return draft
+
+
+# 진영(minjae)'s pose changes only at these lines: (event, step index) -> expression.
+SECRETARY_POSES = {
+    "palace_briefing": {1: "reporting", 12: "working"},
+    "rehearsal_notice": {1: "reporting", 5: "working"},
+}
+
+
+def prologue_v15() -> ScenarioDraft:
+    """진영은 보고할 때 reporting, 정해진 순간에만 working으로 자세를 바꾼다."""
+    draft = prologue_v14()
+    draft.version = 15
+    draft.catalog.characters["minjae"] = {"reporting", "working"}
+    for event in draft.events:
+        for index, pose in SECRETARY_POSES.get(event.name, {}).items():
+            step = event.content.steps[index]
+            if not isinstance(step, Dialogue) or step.speaker_id != "minjae":
+                message = f"{event.name} step {index} is not 진영's line"
+                raise InvalidScenarioError(message)
+            step.expression = pose
     return draft
 
 

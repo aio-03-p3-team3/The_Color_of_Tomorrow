@@ -2,7 +2,12 @@
 
 # ruff: noqa: S101, RUF001
 
-from app.agents.line_rules import line_has_other_speaker, narration_has_speech, own_part
+from app.agents.line_rules import (
+    line_has_other_speaker,
+    narration_has_speech,
+    own_part,
+    reveals_identity,
+)
 
 
 def test_narration_with_quotes_or_speaker_tags_is_rejected() -> None:
@@ -18,3 +23,13 @@ def test_a_line_keeps_only_its_own_speaker() -> None:
     assert line_has_other_speaker(text)
     assert own_part(text) == "그렇게 뛰면 세 바퀴 못 가요."
     assert own_part("오늘은 여기까지예요.") == "오늘은 여기까지예요."
+
+
+def test_identity_words_are_caught_but_everyday_words_are_not() -> None:
+    """Catch 궁 and 전하 as words, without flagging 궁금하다 or 전하다."""
+    assert reveals_identity("궁 일정 사이 운동하는데 벌써 네 바퀴째예요.")
+    assert reveals_identity("즉위 준비 때문에 바빠요.")
+    assert reveals_identity("전하께서 오셨습니다.")
+    assert not reveals_identity("그게 궁금했어요.")
+    assert not reveals_identity("말 좀 전해 줄래요? 꼭 전하고 싶어요.")
+    assert not reveals_identity("집안일 사이에 운동하는데 벌써 네 바퀴째예요.")

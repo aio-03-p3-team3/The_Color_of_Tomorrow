@@ -41,7 +41,7 @@ const authoredLines: readonly DialogueLine[] = [
   { scene: 'palace', text: '태어나서 처음으로, 내 이름을 정하는 데 내 의견이 들어갔다.' },
   {
     scene: 'classroom',
-    text: '09:58, SK엔코아 온유 교육관 402호. 화면에 ‘신청 결과를 확인하고 있습니다’가 남아 있다.',
+    text: '09:58, SK엔코아 신대방 교육관 402호. 화면에 ‘신청 결과를 확인하고 있습니다’가 남아 있다.',
   },
   { scene: 'classroom', speaker: '서윤', text: '어, 잠깐만요. 지금 한 번 더 누르셨어요?' },
   { scene: 'classroom', speaker: '율', text: '네. 대답이 없길래요.' },
