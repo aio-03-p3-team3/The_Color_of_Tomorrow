@@ -93,16 +93,39 @@ class DialogueBlockInput(ContentModel):
     recap: list[AgentText] = Field(default_factory=list)
     # Names the player gave things ({앱이름} -> 오빠달려): write the placeholder, never the name.
     given_names: dict[str, str] = Field(default_factory=dict)
+    # Who may speak and how each sounds (persona, mood), for writing the block's script.
+    cast: dict[Name, AgentText] = Field(default_factory=dict)
+
+
+class ScriptLine(ContentModel):
+    """One line of the block's script: who says what, written with the whole exchange in view."""
+
+    speaker_id: Name
+    text: AgentText
+    expression: Name | None = None
+
+
+class ScriptCheck(ContentModel):
+    """One event or fact of the objective and the script line that carries it."""
+
+    event: AgentText
+    line: Annotated[int, Field(strict=True, ge=0)]
+    speaker_id: Name
 
 
 class DialogueBlockProposal(ContentModel):
-    """The proposed cast, first speaker and turn budget for one block."""
+    """The proposed cast, first speaker and turn budget for one block, with its script."""
 
     objective: AgentText
     guidance: AgentText
     participants: Annotated[list[Name], Field(min_length=1)]
     first_speaker: Name
     max_turns: Annotated[int, Field(strict=True, ge=1, le=6)]
+    # The whole exchange, written at once so order and speakers stay consistent. Empty only
+    # from older callers: then every line is written by its Actor alone.
+    script: list[ScriptLine] = Field(default_factory=list)
+    # Which line carries each event of the objective (checked before any line is shown).
+    checklist: list[ScriptCheck] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def check_participants(self) -> Self:
@@ -197,6 +220,8 @@ class ActorInput(ContentModel):
     given_names: dict[str, str] = Field(default_factory=dict)
     # Set while the heroine's affection is below zero: how she shows she is upset.
     mood: AgentText | None = None
+    # The scripted line for this turn: keep what it says, only fit the character's voice.
+    script_line: AgentText | None = None
 
 
 class ActorProposal(ContentModel):

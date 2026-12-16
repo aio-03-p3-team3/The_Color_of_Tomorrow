@@ -359,3 +359,155 @@ def test_player_line_asking_himself_a_question_is_rewritten(
     result = DialogueBlock(model).advance(state)
     assert result.turn is not None
     assert result.turn.line.text == "다시 누르기 전에 첫 신청이 들어갔는지부터 볼게요."
+
+
+class RewritingModel(ScriptedModel):
+    """Return one block script per Director call, then the Actor replies."""
+
+    def __init__(self, plans: list[dict[str, object]], *replies: object) -> None:
+        """Keep the scripts in call order so a rejected one can be followed by a fix."""
+        super().__init__(plans[0], *replies)
+        self.plans = deque(plans)
+        self.instructions: list[str] = []
+
+    def propose(self, instructions: str, context: BaseModel, schema: type[BaseModel]) -> object:
+        """Return the next script for the Director and the next reply for an Actor."""
+        self.calls.append(context)
+        if schema is DialogueBlockProposal:
+            self.instructions.append(instructions)
+            return self.plans.popleft()
+        return self.replies.popleft()
+
+
+def _script(lines: list[tuple[str, str]], checks: list[tuple[str, int, str]]) -> dict[str, object]:
+    return {
+        "objective": "약속을 잡는다.",
+        "guidance": "차분하게",
+        "participants": ["heroine_a"],
+        "first_speaker": "heroine_a",
+        "max_turns": 1,
+        "script": [{"speaker_id": speaker, "text": text} for speaker, text in lines],
+        "checklist": [
+            {"event": event, "line": line, "speaker_id": speaker} for event, line, speaker in checks
+        ],
+    }
+
+
+def _run(model: ScriptedModel, state: DialogueBlockState) -> DialogueBlockState:
+    runtime = DialogueBlock(model)
+    current = state
+    for _ in range(6):
+        step = runtime.advance(current)
+        current = step.state
+        if step.turn is None:
+            break
+    return current
+
+
+def test_a_checked_script_is_spoken_in_order_by_its_own_speakers(
+    state: DialogueBlockState,
+) -> None:
+    """Speakers come from the script, not from each Actor's next_speaker."""
+    script = _script(
+        [
+            ("heroine_b", "토요일에 시간 돼?"),
+            ("heroine_a", "응, 오후면 좋아."),
+            ("heroine_b", "그럼 두 시."),
+        ],
+        [("토요일 제안", 0, "heroine_b"), ("시간 확정", 2, "heroine_b")],
+    )
+    model = RewritingModel(
+        [script],
+        {"dialogue": "토요일에 시간 돼요?", "next_speaker": "heroine_b"},
+        {"dialogue": "응, 오후면 좋아요.", "next_speaker": "heroine_a"},
+        {"dialogue": "그럼 두 시에 봬요."},
+    )
+    finished = _run(model, state)
+
+    assert [turn.line.speaker_id for turn in finished.turns] == [
+        "heroine_b",
+        "heroine_a",
+        "heroine_b",
+    ]
+    assert [call.script_line for call in model.actors] == [
+        "토요일에 시간 돼?",
+        "응, 오후면 좋아.",
+        "그럼 두 시.",
+    ]
+    assert finished.end_reason == "block_limit"
+
+
+def test_an_event_given_to_the_wrong_speaker_is_sent_back_for_a_rewrite(
+    state: DialogueBlockState,
+) -> None:
+    """A heroine's introduction inside someone else's line is caught by the checklist."""
+    wrong = _script(
+        [("heroine_a", "저는 도희예요. 반가워요."), ("heroine_b", "네.")],
+        [("도희 자기소개", 0, "heroine_b")],
+    )
+    fixed = _script(
+        [("heroine_a", "처음 뵙네요."), ("heroine_b", "저는 도희예요.")],
+        [("도희 자기소개", 1, "heroine_b")],
+    )
+    model = RewritingModel(
+        [wrong, fixed], {"dialogue": "처음 뵙네요."}, {"dialogue": "저는 도희예요."}
+    )
+    finished = _run(model, state)
+
+    assert len(model.instructions) == len([wrong, fixed])
+    assert "도희 자기소개" in model.instructions[1]
+    assert [turn.line.text for turn in finished.turns] == ["처음 뵙네요.", "저는 도희예요."]
+
+
+def test_a_script_for_an_absent_or_silent_speaker_is_rejected(state: DialogueBlockState) -> None:
+    """Absent characters and the silent player never get a scripted line."""
+    silent = state.model_copy(update={"silent": ["heroine_b"]})
+    bad = _script([("heroine_b", "제가 말할게요.")], [("말하기", 0, "heroine_b")])
+    good = _script([("heroine_a", "좋아요.")], [("대답", 0, "heroine_a")])
+    model = RewritingModel([bad, good], {"dialogue": "좋아요."})
+    finished = _run(model, silent)
+
+    assert "heroine_b" in model.instructions[1]
+    assert [turn.line.speaker_id for turn in finished.turns] == ["heroine_a"]
+
+
+def test_a_polish_that_drifts_keeps_the_scripted_line(state: DialogueBlockState) -> None:
+    """The Actor may adjust tone, but a rewrite much longer than the script is ignored."""
+    script = _script([("heroine_a", "좋아요.")], [("대답", 0, "heroine_a")])
+    model = RewritingModel(
+        [script], {"dialogue": "좋아요. 그런데 사실 저는 오래전부터 이 카페를 정말 좋아했어요."}
+    )
+    finished = _run(model, state)
+
+    assert [turn.line.text for turn in finished.turns] == ["좋아요."]
+
+
+def test_an_actor_failure_falls_back_to_the_scripted_line(state: DialogueBlockState) -> None:
+    """When every polish is unusable the checked script line is still shown."""
+    script = _script([("heroine_a", "좋아요.")], [("대답", 0, "heroine_a")])
+    leak = {"dialogue": "호감도가 올랐어요."}
+    model = RewritingModel([script], leak, leak, leak, leak)
+    finished = _run(model, state)
+
+    assert [turn.line.text for turn in finished.turns] == ["좋아요."]
+
+
+def test_a_script_that_never_passes_falls_back_to_one_actor_per_line(
+    state: DialogueBlockState, plan: dict[str, object]
+) -> None:
+    """Two bad scripts leave the old flow, where each Actor writes its own line."""
+    bad = _script([("heroine_c", "안녕.")], [("인사", 0, "heroine_c")])
+    model = RewritingModel(
+        [{**plan, **{k: bad[k] for k in ("script", "checklist")}}] * 2,
+        {"dialogue": "토요일에 만날까?", "next_speaker": "heroine_b"},
+        {"dialogue": "토요일 좋아.", "next_speaker": "heroine_a"},
+        {"dialogue": "그때 보자."},
+    )
+    finished = _run(model, state)
+
+    assert all(call.script_line is None for call in model.actors)
+    assert [turn.line.speaker_id for turn in finished.turns] == [
+        "heroine_a",
+        "heroine_b",
+        "heroine_a",
+    ]
