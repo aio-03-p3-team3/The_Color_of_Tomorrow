@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { SessionView } from '../src/api/client';
-import { portraitPath } from '../src/features/game/cast';
+import { displaySecretaryName, portraitPath } from '../src/features/game/cast';
 import { GameScreen } from '../src/features/game/GameScreen';
 
 afterEach(cleanup);
@@ -134,10 +134,44 @@ it('explains a server error instead of freezing', async () => {
   expect((await screen.findByRole('alert')).textContent).toContain('생성 대화');
 });
 
-it('finds portraits by expression and skips characters without images', () => {
+it('finds portraits by expression and falls back to a registered image', () => {
   expect(portraitPath('heroine_a', 'smile')).toBe('characters/heroine_a/default/smile.png');
   expect(portraitPath('heroine_c', 'unknown')).toBe('characters/heroine_c/default/neutral.png');
-  expect(portraitPath('minjae', 'neutral')).toBeUndefined();
+  expect(portraitPath('minjae', 'reporting')).toBe('characters/jinyoung/default/reporting.webp');
+  expect(portraitPath('minjae', 'working')).toBe('characters/jinyoung/default/working.webp');
+});
+
+it('renames the secretary in lines from older published sessions', () => {
+  expect(displaySecretaryName('민재와 일정 조율 후 민재 씨가 왔다.')).toBe(
+    '진영과 일정 조율 후 진영 씨가 왔다.',
+  );
+});
+
+it('shows 진영 reporting in the palace scene', () => {
+  const { container } = render(
+    <GameScreen
+      initialView={beat(
+        1,
+        { text: '전하, 오늘 일정 보고드립니다.', speaker_id: 'minjae' },
+        {
+          id: 'palace_briefing',
+          cast: ['minjae'],
+          background_id: 'palace_office_morning',
+        },
+      )}
+      actions={{
+        advance: vi.fn(),
+        choose: vi.fn(),
+        saveName: vi.fn(),
+        save: vi.fn(),
+        chat: vi.fn(),
+      }}
+      onReturn={() => {}}
+      animateText={false}
+    />,
+  );
+  expect(screen.getAllByRole('status')[0].textContent).toContain('진영');
+  expect(container.querySelector('img[src$="characters/jinyoung/default/reporting.webp"]')).toBeTruthy();
 });
 
 it("lets the player type 율's line straight into the dialogue box", async () => {

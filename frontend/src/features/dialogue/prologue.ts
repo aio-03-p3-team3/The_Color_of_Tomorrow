@@ -1,6 +1,6 @@
 import { narrationPages } from './pages';
 
-type Speaker = '율' | '민재' | '서윤';
+type Speaker = '율' | '진영' | '서윤';
 type SceneId = 'palace' | 'classroom';
 
 export interface DialogueLine {
@@ -23,13 +23,13 @@ export const prologueDate = '12월 1일';
 // Opening scene from the 설정집 (캐릭터·세계관 설정집, 첫 장면).
 const authoredLines: readonly DialogueLine[] = [
   { scene: 'palace', text: '12월 1일 07:10, 서림궁 서쪽 집무실.' },
-  { scene: 'palace', speaker: '민재', text: '전하, 오늘은 혼담이 두 건입니다.' },
+  { scene: 'palace', speaker: '진영', text: '전하, 오늘은 혼담이 두 건입니다.' },
   { scene: 'palace', speaker: '율', text: '어제 세 건이었잖아. 한 집은 나한테 흥미를 잃었나?' },
-  { scene: 'palace', speaker: '민재', text: '한 집은 본인이 직접 거절하고 싶답니다.' },
+  { scene: 'palace', speaker: '진영', text: '한 집은 본인이 직접 거절하고 싶답니다.' },
   { scene: 'palace', speaker: '율', text: '그분하고는 얘기가 좀 통하겠는데.' },
   {
     scene: 'palace',
-    speaker: '민재',
+    speaker: '진영',
     text: '그렇게 말씀하실 줄 알고 만나실 자리도 잡아 뒀습니다.',
   },
   { scene: 'palace', speaker: '율', text: '……취소해. 내가 졌어.' },
@@ -58,11 +58,13 @@ export const prologueLines: readonly DialogueLine[] = authoredLines.flatMap((lin
     : narrationPages(line.text).map((text) => ({ ...line, text })),
 );
 
-// 민재 has no portrait; his lines are voice only.
 export const sceneArt: Record<SceneId, SceneArt> = {
   palace: {
     background: 'palace_office_morning',
-    portraits: [{ speaker: '율', path: 'characters/prince/date/smile.png' }],
+    portraits: [
+      { speaker: '율', path: 'characters/prince/date/smile.png' },
+      { speaker: '진영', path: 'characters/jinyoung/default/reporting.webp' },
+    ],
   },
   classroom: {
     background: 'classroom_day',

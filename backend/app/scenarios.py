@@ -362,7 +362,7 @@ def prologue_v3() -> ScenarioDraft:
     opening = TypeAdapter(list[DraftEvent]).validate_json(manuscript.read_bytes())
     draft.events = [*opening, *draft.events]
     draft.catalog.backgrounds |= {"palace_office_morning", "classroom_day"}
-    draft.catalog.characters["minjae"] = set()
+    draft.catalog.characters["minjae"] = {"reporting", "working"}  # Published ID; displays 진영.
     return draft
 
 

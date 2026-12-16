@@ -397,6 +397,24 @@
       ]
     },
     {
+      "character_id": "minjae",
+      "outfits": [
+        {
+          "outfit": "default",
+          "expressions": [
+            {
+              "expression": "reporting",
+              "path": "characters/jinyoung/default/reporting.webp"
+            },
+            {
+              "expression": "working",
+              "path": "characters/jinyoung/default/working.webp"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "character_id": "prince",
       "outfits": [
         {

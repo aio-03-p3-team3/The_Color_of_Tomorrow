@@ -15,7 +15,7 @@ import {
 import { assetUrl } from '../dialogue/prologue';
 import { useAdvanceKeys } from '../dialogue/useAdvanceKeys';
 import { ChatLine } from './ChatLine';
-import { portraitPath, princePortrait, speakerName } from './cast';
+import { displaySecretaryName, portraitPath, princePortrait, speakerName } from './cast';
 import '../dialogue/DialogueScreen.css';
 import './GameScreen.css';
 
@@ -97,7 +97,7 @@ export function GameScreen({
   const stage = useRef<HTMLElement>(null);
 
   const name = playerName ?? DEFAULT_PLAYER_NAME;
-  const fill = (text: string) => withNames(text, name, givenNames);
+  const fill = (text: string) => withNames(displaySecretaryName(text), name, givenNames);
   const beat = echo
     ? { speakerId: 'player', speaker: speakerName('player'), text: echo, input: undefined }
     : lineOf(view, fill);
@@ -128,18 +128,25 @@ export function GameScreen({
     animateText && !reducedMotion && !waitingForChat && visibleLength < line.text.length;
   const action = revealing ? 'reveal' : ended && lastPage ? 'return' : 'next';
 
-  // The right-hand portrait follows the heroine who spoke last, else the first heroine on stage.
+  // The right-hand portrait follows the speaker, or another character on stage.
   const cast = view.scene.cast ?? Object.keys(view.scene.character_expressions);
   const onStage =
-    (line.speakerId && HEROINES.has(line.speakerId) ? line.speakerId : undefined) ??
+    (line.speakerId && (HEROINES.has(line.speakerId) || line.speakerId === 'minjae')
+      ? line.speakerId
+      : undefined) ??
     (heroine && cast.includes(heroine) ? heroine : undefined) ??
-    cast.find((id) => HEROINES.has(id));
-  const heroinePortrait = onStage
-    ? portraitPath(
-        onStage,
-        view.scene.character_expressions[onStage],
-        view.scene.character_outfits?.[onStage],
-      )
+    cast.find((id) => HEROINES.has(id)) ??
+    (cast.includes('minjae') ? 'minjae' : undefined);
+  const supportingExpression =
+    onStage === 'minjae'
+      ? line.speakerId === 'minjae'
+        ? 'reporting'
+        : 'working'
+      : onStage
+        ? view.scene.character_expressions[onStage]
+        : undefined;
+  const supportingPortrait = onStage
+    ? portraitPath(onStage, supportingExpression, view.scene.character_outfits?.[onStage])
     : undefined;
   const portraits = [
     {
@@ -149,7 +156,7 @@ export function GameScreen({
         view.scene.character_outfits?.player,
       ),
     },
-    ...(onStage && heroinePortrait ? [{ id: onStage, path: heroinePortrait }] : []),
+    ...(onStage && supportingPortrait ? [{ id: onStage, path: supportingPortrait }] : []),
   ];
   const background = resolveBackground(view.scene.background_id ?? undefined);
 

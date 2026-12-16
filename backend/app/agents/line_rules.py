@@ -13,7 +13,7 @@ SPEAKER_NAMES = (
     "서윤",
     "도희",
     "달리",
-    "민재",
+    "진영",
     "player",
     "heroine_a",
     "heroine_b",
