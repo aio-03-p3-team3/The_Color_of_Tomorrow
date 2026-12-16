@@ -37,7 +37,7 @@ class Settings(BaseSettings):
     # Retries of a call that timed out or failed (network, 429, 5xx) before giving up.
     openai_retries: Annotated[int, Field(ge=0, le=5)] = 2
     # The longest a player waits for one step before the urgent-call interlude takes over.
-    scene_wait_seconds: Annotated[float, Field(gt=0)] = 25
+    scene_wait_seconds: Annotated[float, Field(gt=0)] = 30
 
 
 @lru_cache
