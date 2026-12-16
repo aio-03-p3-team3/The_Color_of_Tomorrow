@@ -14,6 +14,7 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.engine import Engine
 
 from app.affection import STARTING_AFFECTION
+from app.affection_view import AffectionView, affection_view
 from app.agent_monitor import AgentCallMonitor
 from app.agents.scene_graph import GeneratedSceneGraph
 from app.database import upgrade_sqlite
@@ -23,8 +24,11 @@ from app.generation import (
     GenerationService,
     GenerationUnavailableError,
 )
+from app.guard import GuardLog, Moderation
+from app.guard import install as install_guard
 from app.history import HistoryWriter, ensure_history
 from app.interlude import interlude_lines
+from app.lifecycle import ServerLifecycle
 from app.memory import EmbeddingModel, MemorySearch
 from app.recovery import RecoveryLog, install, report
 from app.scenario_runtime import (
@@ -237,6 +241,7 @@ class SessionStore:
         prefetch: Executor | None = None,
         foreground: Executor | None = None,
         scene_wait_seconds: float | None = None,
+        moderation: Moderation | None = None,
     ) -> None:
         """Migrate local SQLite or use the remotely migrated PostgreSQL schema."""
         self.engine = engine
@@ -258,6 +263,9 @@ class SessionStore:
             scene_wait_seconds=scene_wait_seconds,
         )
         self.recovery = RecoveryLog(self.engine)
+        self.guard = GuardLog(self.engine, moderation)
+        self.lifecycle = ServerLifecycle(self.engine)
+        install_guard(self.guard)
         install(self.recovery)
 
     def create(self, request_id: UUID, owner: UUID | None, scenario_id: UUID | None) -> SessionView:
@@ -325,7 +333,22 @@ class SessionStore:
             ).one_or_none()
             if row is None:
                 raise _not_found()
+            self.lifecycle.resumed(row.id, row.updated_at)
             return session_view(connection, SavedSession.from_row(row))
+
+    def latest_affection(self, owner: UUID) -> AffectionView:
+        """Read the hidden scores of the account's latest session (operations screen)."""
+        with self.engine.connect() as connection:
+            session_id = connection.execute(
+                select(game_sessions.c.id)
+                .where(game_sessions.c.account_id == owner)
+                .order_by(game_sessions.c.updated_at.desc().nulls_last(), game_sessions.c.id)
+                .limit(1)
+            ).scalar_one_or_none()
+            if session_id is None:
+                raise _not_found()
+            self.generation.wait_for_analysis(session_id)
+            return affection_view(connection, session_id)
 
     def set_player_name(self, session_id: UUID, owner: UUID | None, name: str) -> str:
         """Save the display name chosen in the prologue for an owned session."""
@@ -442,6 +465,9 @@ class SessionStore:
         except InvalidMoveError as exc:
             raise _move_error(exc.error) from exc
         if timeline is not None:
+            finished = prepared.before if prepared is not None else None
+            if finished is not None and finished.position.progress.completed:
+                self.generation.analyze_later(session_id, finished.position.progress)
             self.generation.write_ahead(session_id, current.scenario_id, timeline, state)
             if view.status == "reading":
                 self._write_next_turn(session_id, owner, view.revision, timeline)
@@ -561,6 +587,21 @@ class SessionStore:
             )
         return PreparedMove(transition, before, after)
 
+    def _verdict_scores(self, saved: SavedSession, timeline: Timeline) -> dict[str, float]:
+        """Read the confessed-to heroine's affection when a confession choice is pending."""
+        target = timeline.verdict_target(saved.state)
+        if target is None:
+            return {}
+        # The last scene's choice may still be scored in the background.
+        self.generation.wait_for_analysis(saved.id)
+        with self.engine.connect() as connection:
+            stored = connection.execute(
+                select(character_states.c.hidden_affection).where(
+                    character_states.c.session_id == saved.id, character_states.c.name == target
+                )
+            ).scalar_one_or_none()
+        return {} if stored is None else {target: float(stored)}
+
     def _prepare_move(
         self,
         saved: SavedSession,
@@ -587,7 +628,10 @@ class SessionStore:
             if chat is not None:
                 raise InvalidMoveError(MoveError.CHOICE_NOT_PENDING)
             return self._entry_or_interlude(
-                saved, timeline, timeline.move(cursor, choice), foreground=foreground
+                saved,
+                timeline,
+                timeline.move(cursor, choice, self._verdict_scores(saved, timeline)),
+                foreground=foreground,
             )
         request = GenerationRequest(
             saved.id,

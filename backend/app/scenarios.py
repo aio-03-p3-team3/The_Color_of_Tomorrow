@@ -1,6 +1,7 @@
 """Register and validate scenarios before publishing them."""
 
 import argparse
+import re
 from collections.abc import Iterable
 from datetime import date
 from importlib.resources import files
@@ -21,6 +22,8 @@ from app.scenario_content import (
     Dialogue,
     DraftEvent,
     EndingStep,
+    EndingText,
+    EventContent,
     Expression,
     GenerateDialogue,
     Narration,
@@ -28,8 +31,10 @@ from app.scenario_content import (
     ScenarioDraft,
     StoryEvent,
 )
+from app.scenario_runtime import ACCEPTED, DECLINED
 from app.schema import scenario_asset_catalogs, scenario_events, scenario_metadata
 from app.settings import get_settings
+from app.story import Ending
 
 DEFAULT_SCENARIO = "winter_confession"
 
@@ -54,10 +59,14 @@ def _choice_names(event: DraftEvent) -> set[str]:
         if isinstance(step, ChoiceRequest) or (isinstance(step, GenerateDialogue) and step.decision)
     ]
     _unique((step.name for step in requests), f"{event.name}: duplicate choice request")
-    return _unique(
+    names = _unique(
         (choice.name for step in requests for choice in step.choices),
         f"{event.name}: duplicate choice name",
     )
+    # A confession option also records the heroine's answer (Option.verdict).
+    if any(choice.verdict for step in requests for choice in step.choices):
+        names |= {ACCEPTED, DECLINED}
+    return names
 
 
 def _check_reference(
@@ -982,6 +991,815 @@ def prologue_v18() -> ScenarioDraft:
             for option in step.decision.choices:
                 if option.name in misses:
                     option.affection_delta = {heroine: -SMALL_CHANGE}
+    return draft
+
+
+# One event per beat, enough turns for it, and quotes as intent rather than lines to paste.
+# Each entry replaces the generated beat at that step with one or more beats (changed fields).
+REBEATS: dict[str, dict[int, list[dict[str, object]]]] = {
+    "track_first_meeting": {
+        2: [
+            {
+                "objective": (
+                    "율은 궁 일정 틈에 체력 관리를 하러 동네 체육관에 처음 왔다. 달리와는 처음 "
+                    "보는 사이라 서로 존댓말을 쓴다. 달리가 율을 두 번째로 따라잡으며 그렇게 "
+                    "뛰면 오래 못 간다고 페이스를 지적한다. 율의 대답은 플레이어가 고른다."
+                ),
+            }
+        ],
+        3: [
+            {
+                "objective": (
+                    "율이 고른 대답(내기, 요령 묻기, 여유)에 달리가 한 번 더 반응하며 나란히 몇 "
+                    "걸음 뛴다. 그때 율의 손목시계에 일정 알림이 울리고, 율이 자꾸 시계를 본다. "
+                    "달리가 그걸 눈치채고 급한 일이 있냐고 묻는다."
+                ),
+                "turn_limit": 3,
+                "opening_turns": 1,
+                "reaction_turns": 2,
+            },
+            {
+                "objective": (
+                    "율이 시간이 얼마 없다고 하자, 달리가 그럼 뛰지 말고 걷자며 트랙 바깥쪽에서 "
+                    "걸음을 맞춘다. 걸으면서 달리가 자기가 운영진인 동네 러닝 모임 '한 바퀴'의 "
+                    "걷기 초보반 전단을 율에게 건넨다. 신청은 체육관 앞 종이 명단에 이름을 적는 "
+                    "방식이라 매번 꼬인다고 투덜댄다."
+                ),
+                "turn_limit": 3,
+                "opening_turns": 3,
+                "reaction_turns": None,
+                "player_input": None,
+                "decision": None,
+                "fallback_narration": "달리가 트랙 바깥쪽으로 비켜서며 걸음을 늦춘다.",
+            },
+        ],
+    },
+    "study_first_lesson": {
+        2: [
+            {
+                "objective": (
+                    "율이 따로 구한 개인 과외 첫 시간이다. 도희가 자기를 현업 개발자 석도희라고 "
+                    "짧게 소개한다. 도희가 율의 중복 신청 화면을 보고, 두 번째로 누르기 전에 첫 "
+                    "신청이 실패했는지 확인했냐고 묻는다. 율의 대답은 플레이어가 고른다."
+                ),
+            }
+        ],
+        3: [
+            {
+                "objective": (
+                    "도희가 율의 대답을 받아 카페 진동벨에 빗대어 설명한다. 진동벨이 안 울려도 "
+                    "커피를 또 주문하지 않고 주문이 들어갔는지부터 확인하듯, 응답이 없으면 먼저 "
+                    "실패했는지 확인해야 한다는 것. 율은 듣고 고개를 끄덕인다."
+                ),
+                "turn_limit": 2,
+                "opening_turns": 2,
+                "reaction_turns": None,
+                "player_input": None,
+                "decision": None,
+            },
+            {
+                "objective": (
+                    "도희가 오늘 배운 것을 율에게 직접 설명해 보라고 한다. 묻는 사람은 도희이고 "
+                    "율의 설명은 플레이어가 직접 입력한다. 율이 성실하게 설명하면 도희는 율을 "
+                    "질문이 많은 수강생으로 기억한다. 율의 말이 무례하면 도희는 선을 긋고 수업을 "
+                    "짧게 끝낸다. 수업은 스터디룸에서 끝나고 장소는 바뀌지 않는다."
+                ),
+                "turn_limit": 3,
+                "opening_turns": 1,
+                "reaction_turns": 2,
+            },
+        ],
+    },
+    "hanjari_pitch": {
+        1: [{"turn_limit": 4, "opening_turns": 4}],
+        4: [{"turn_limit": 3, "opening_turns": 3}],
+    },
+    "last_lesson": {2: [{"turn_limit": 3, "opening_turns": 3}]},
+    "date_a": {1: [{"turn_limit": 5, "opening_turns": 3}]},
+    "date_b": {1: [{"turn_limit": 5, "opening_turns": 3}]},
+    "date_c": {1: [{"turn_limit": 5, "opening_turns": 3}]},
+    "demo_failure": {8: [{"turn_limit": 5, "opening_turns": 3}]},
+    "news_a": {2: [{"turn_limit": 5, "opening_turns": 5}]},
+    "news_b": {2: [{"turn_limit": 5, "opening_turns": 5}]},
+    "news_c": {2: [{"turn_limit": 5, "opening_turns": 5}]},
+    "action_a": {1: [{"turn_limit": 5, "reaction_turns": 3}]},
+    "action_b": {1: [{"turn_limit": 5, "reaction_turns": 3}]},
+    "action_c": {1: [{"turn_limit": 5, "reaction_turns": 3}]},
+    "reconnect_a": {2: [{"turn_limit": 4, "opening_turns": 4}]},
+    "reconnect_b": {2: [{"turn_limit": 4, "opening_turns": 4}]},
+    "reconnect_c": {2: [{"turn_limit": 4, "opening_turns": 4}]},
+}
+
+
+def prologue_v19() -> ScenarioDraft:
+    """한 차례에 일 하나: 넘치는 생성 차례를 나누거나 턴을 늘린다."""
+    draft = prologue_v18()
+    draft.version = 19
+    for event in draft.events:
+        changes = REBEATS.get(event.name, {})
+        steps = event.content.steps
+        for index in sorted(changes, reverse=True):
+            beat = steps[index]
+            if not isinstance(beat, GenerateDialogue):
+                message = f"{event.name} step {index} is not a generated beat"
+                raise InvalidScenarioError(message)
+            steps[index : index + 1] = [
+                GenerateDialogue.model_validate({**beat.model_dump(), **update})
+                for update in changes[index]
+            ]
+    return draft
+
+
+# Every background and expression the client has images for (frontend catalog.json).
+# Staging and the characters may only pick IDs the published version registers.
+ALL_BACKGROUNDS = {
+    "arcade_evening",
+    "arcade_evening_02",
+    "bakery_evening_snow",
+    "bakery_evening_snow_02",
+    "cafe_023",
+    "cafe_evening_snow_02",
+    "cafe_morning_snow_01",
+    "classroom_day",
+    "classroom_day_02",
+    "fitness_gym_evening",
+    "fitness_gym_evening_02",
+    "greenhouse_evening_snow",
+    "greenhouse_evening_snow_02",
+    "gym_track_evening",
+    "gym_track_evening_02",
+    "market_day_01",
+    "market_evening_snow_02",
+    "palace_office_morning",
+    "palace_office_morning_02",
+    "palace_street_evening_snow_01",
+    "palace_street_night_snow_02",
+    "riverside_park_day_01",
+    "riverside_park_evening_snow_02",
+    "study_room_evening",
+    "study_room_evening_02",
+}
+ALL_EXPRESSIONS = {
+    "heroine_a": {"neutral", "smile", "sad", "surprised", "angry"},
+    "heroine_b": {"neutral", "smile", "sad", "surprised", "angry", "flustered"},
+    "heroine_c": {"neutral", "smile", "sad", "surprised", "angry", "grin"},
+    "player": {"neutral", "smile", "sad", "surprised", "angry", "exhausted", "sweaty"},
+}
+
+
+def prologue_v20() -> ScenarioDraft:
+    """새로 넣은 배경(같은 장소의 다른 구도 포함)과 표정을 모두 등록해 고를 수 있게 한다."""
+    draft = prologue_v19()
+    draft.version = 20
+    draft.catalog.backgrounds |= ALL_BACKGROUNDS
+    for character, expressions in ALL_EXPRESSIONS.items():
+        draft.catalog.characters[character] = (
+            draft.catalog.characters.get(character, set()) | expressions
+        )
+    return draft
+
+
+GYM_OBJECTIVE = (
+    "헬스장 웨이트 구역. 달리는 러닝 모임 '한 바퀴' 초보반에 넣을 근력 운동 순서를 짜는 중이고, "
+    "율을 첫 시험 참가자로 삼아 스쿼트와 플랭크를 시킨다. 달리가 휴대폰 타이머로 율이 버틴 "
+    "시간을 재고, 생각보다 잘 버틴다며 장난스럽게 놀린다. 다음엔 더 오래 버티기로 내기한다."
+)
+
+
+def prologue_v21() -> ScenarioDraft:
+    """달리와 보내는 12일 저녁을 헬스장에서 시작한다(운동복 차림)."""
+    draft = prologue_v20()
+    draft.version = 21
+    evening = next(event for event in draft.events if event.name == "free12_c")
+    steps = evening.content.steps
+    chosen = steps.pop(1)
+    beat = next(step for step in steps if isinstance(step, GenerateDialogue))
+    gym = DraftEvent(
+        name="gym12_c",
+        game_date=evening.game_date,
+        event_order=evening.event_order - 10,
+        required=evening.required,
+        content=EventContent(
+            mode="generated",
+            title="달리와 보낸 저녁",
+            character_ids=evening.content.character_ids,
+            background_id="fitness_gym_evening",
+            steps=[
+                Narration(type="narration", text="12월 12일 19:00, 한결생활체육관 헬스장."),
+                chosen,
+                GenerateDialogue(
+                    type="generate_dialogue",
+                    objective=GYM_OBJECTIVE,
+                    turn_limit=4,
+                    personas=beat.personas,
+                    fallback_narration="달리가 휴대폰 타이머를 켜고 매트를 깐다.",
+                    player_input="director",
+                    opening_turns=3,
+                    reaction_turns=1,
+                ),
+                Narration(type="narration", text="운동을 마치고, 둘은 강변 정류장까지 걸었다."),
+            ],
+        ),
+    )
+    draft.events.insert(draft.events.index(evening), gym)
+    return draft
+
+
+FINALE_BACKGROUNDS = {
+    "a": "myeongdong_night_snow",
+    "b": "jamsil_christmas_market_night_snow",
+    "c": "namsan_tower_night_snow",
+}
+
+
+def _line(speaker: str, text: str, expression: str | None = None) -> Dialogue:
+    return Dialogue(type="dialogue", speaker_id=speaker, text=text, expression=expression)
+
+
+def _say(text: str) -> Narration:
+    return Narration(type="narration", text=text)
+
+
+# Per heroine: the walk from the card's place, the last date, and the two ending scenes.
+FINALES = {
+    "a": {
+        "heroine": "heroine_a",
+        "name": "서윤",
+        "topic": "은",
+        "meet": (
+            "빵집 셔터가 내려간다. 서윤이 앞치마를 벗고 나와 '오늘은 가게 말고 명동 불빛 보러 "
+            "가자'고 말한다. 둘은 명동으로 가기로 한다. 고백이나 대답 이야기는 아직 꺼내지 않는다."
+        ),
+        "place": "12월 25일 21:40, 명동.",
+        "scene": (
+            "백화점 외벽 전체가 눈 내리는 크리스마스 영상으로 반짝였다. 거리는 사람들로 붐볐다."
+        ),
+        "date": (
+            "명동 거리를 함께 걷는 마지막 데이트. 서윤이 빵집 식구들에게 줄 작은 선물을 고르자며 "
+            "노점 앞에 멈춘다. 402호에서 처음 짝이 됐던 날 이야기가 자연스럽게 나온다. 율이 선물 "
+            "고르는 걸 어떻게 도울지 고른다."
+        ),
+        "moment": (
+            "명동성당 앞 큰 트리 아래에서 서윤이 걸음을 멈추고 '오늘은 데리러 온 거야, 빵 사러 온 "
+            "거야?'라고 묻는다. 율이 빈손을 펴 보인다. 대답만 남은 순간에서 멈춘다."
+        ),
+        "fallback": "서윤이 노점 불빛 아래에서 작은 장식품을 집어 든다.",
+        "couple": [
+            _line("heroine_a", "……카드 마지막 칸, 그거 내가 채워도 돼?", "smile"),
+            _say(
+                "서윤이 장갑 낀 손으로 율의 손을 먼저 잡는다. "
+                "외벽 화면의 눈송이가 둘 위로 쏟아지듯 흘렀다."
+            ),
+            _line("heroine_a", "내일은 내가 갈게. 나도 네 여자 친구니까.", "smile"),
+            _line("player", "그럼 나는 빵 사러 갈게. 데리러도 가고.", "smile"),
+            _say("1월 1일. 빵집 식구들이 텔레비전 앞에 모여 서윤의 발표 영상을 함께 본다."),
+        ],
+        "couple_end": "서윤 커플 결말 · “봐, 맨 앞줄에 네 자리 비워 뒀어.”",
+        "declined": "서윤은 한참 동안 트리 불빛만 올려다본다.",
+        "solo": [
+            _line(
+                "heroine_a", "고마워. 근데 나, 아직은 우리 같이 만든 것부터 자랑하고 싶어.", "sad"
+            ),
+            _say(
+                "서윤이 팀원 두 명의 이름을 쓴 포트폴리오 링크를 보낸다. "
+                "빨간 목도리가 명동 인파 속으로 멀어졌다."
+            ),
+        ],
+        "solo_end": "서윤 열린 결말 · “다음 약속은 내가 먼저 하고 싶을 때 할게.”",
+    },
+    "b": {
+        "heroine": "heroine_b",
+        "name": "도희",
+        "topic": "는",
+        "meet": (
+            "도희가 게임 타이머를 10분으로 맞춘다. 카드에 적은 장소에서 만난 두 사람. 한 판이 "
+            "끝나자 도희가 '여긴 너무 시끄러워요. 잠실 마켓 가요, 걸으면서 생각 정리하게'라고 "
+            "말한다. 대답 이야기는 아직 꺼내지 않는다."
+        ),
+        "place": "12월 25일 21:00, 잠실 크리스마스 마켓.",
+        "scene": (
+            "호숫가 광장에 커다란 트리와 회전목마가 불을 밝혔다. "
+            "오두막 모양 가게마다 따뜻한 음료 김이 피어올랐다."
+        ),
+        "date": (
+            "크리스마스 마켓을 함께 걷는 마지막 데이트. 도희가 핫초코 두 잔을 사며 '오늘은 수업 "
+            "아니에요'라고 선을 긋는다. 과외 첫날 진동벨 설명 이야기가 나온다. 율이 도희에게 어떤 "
+            "이야기를 꺼낼지 고른다."
+        ),
+        "moment": (
+            "회전목마 앞에서 도희가 손목시계 타이머를 다시 10분으로 맞추고 '남은 시간 동안 하고 "
+            "싶은 말 하세요'라고 한다. 대답만 남은 순간에서 멈춘다."
+        ),
+        "fallback": "도희가 핫초코 두 잔을 들고 마켓 입구에서 기다린다.",
+        "couple": [
+            _say("도희가 바로 타이머를 끈다."),
+            _line("heroine_b", "좋아. 오늘부터 우리 사귀자.", "smile"),
+            _line("heroine_b", "……왜요. 남은 시간 아까워요?", "flustered"),
+            _line("player", "아뇨. 이제 타이머 없이 들어도 되니까요.", "smile"),
+            _say("1월 1일. 중계가 끝나자 도희의 문자가 온다."),
+        ],
+        "couple_end": (
+            "도희 커플 결말 · “비유 합격. 끝나면 전화해. 오늘은 내가 발표 연습할 차례야.”"
+        ),
+        "declined": "도희는 타이머를 끄지 않는다.",
+        "solo": [
+            _line(
+                "heroine_b", "질문은 받습니다. 개인적인 대답은 조금 더 생각해 볼게요.", "neutral"
+            ),
+            _say(
+                "도희가 강연 초대장 링크를 보낸다. 타이머가 울리고, "
+                "둘은 회전목마 불빛 아래에서 각자 다른 출구로 걸어갔다."
+            ),
+        ],
+        "solo_end": "도희 열린 결말 · “다음 강연에서 봬요. 질문은 짧게 해 주세요.”",
+    },
+    "c": {
+        "heroine": "heroine_c",
+        "name": "달리",
+        "topic": "는",
+        "meet": (
+            "만두 가판대 앞. 달리가 두 번째 버스를 보낸다. 카드에 적은 대로다. 세 번째 버스가 "
+            "오자 달리가 '남산 가자. 계단으로, 끝까지 걸어서'라며 율을 태운다. "
+            "대답 이야기는 아직 꺼내지 않는다."
+        ),
+        "place": "12월 25일 20:40, 남산서울타워.",
+        "scene": "계단 끝 광장에 트리가 서 있었다. 난간 너머로 서울의 불빛이 끝까지 펼쳐졌다.",
+        "date": (
+            "남산 계단을 끝까지 함께 걸어 올라온 마지막 데이트. 달리는 숨이 차면서도 오늘은 기록을 "
+            "재지 않았다며 웃는다. 12월 2일 트랙에서 처음 만난 날과 12일 헬스장 내기 이야기가 "
+            "나온다. 율이 달리에게 무엇을 말할지 고른다."
+        ),
+        "moment": (
+            "자물쇠가 잔뜩 걸린 난간 앞에서 달리가 '나 이번엔 먼저 안 기다릴래. 네가 말해'라고 "
+            "한다. 대답만 남은 순간에서 멈춘다."
+        ),
+        "fallback": "달리가 계단 끝에서 숨을 고르며 서울 불빛을 가리킨다.",
+        "couple": [
+            _say("달리가 율의 소매를 잡는다."),
+            _line("heroine_c", "좋아. 근데 내려갈 때도 걸어가자. 나 너랑 좀 더 걷고 싶어.", "grin"),
+            _line("player", "계단 몇 개인지 세면서?", "smile"),
+            _line("heroine_c", "아니. 이번엔 아무것도 안 세.", "smile"),
+            _say("1월 1일. 율이 남긴 음성 메시지에 달리가 녹음 버튼을 누른다."),
+        ],
+        "couple_end": "달리 커플 결말 · “나 여기 있어.”",
+        "declined": "달리는 난간 너머 불빛을 오래 본다.",
+        "solo": [
+            _line("heroine_c", "사진 잘 나왔지? 나 그날 진짜 잘 뛰었어.", "smile"),
+            _say(
+                "달리가 첫 완주 사진을 보여 주고, 계단 갈림길에서 웃으며 손을 흔든다. "
+                "다시 보자는 내기는 걸지 않는다."
+            ),
+        ],
+        "solo_end": "달리 열린 결말 · 서울의 불빛 아래, 달리는 혼자 계단을 뛰어 내려갔다.",
+    },
+}
+
+
+def _finale(draft: ScenarioDraft, key: str) -> None:
+    """Move one heroine's 25th to her date spot: last date, confession and ending scenes."""
+    finale = FINALES[key]
+    heroine, background = finale["heroine"], FINALE_BACKGROUNDS[key]
+    events = {event.name: event for event in draft.events}
+    christmas = events[f"christmas_{key}"]
+    beat = next(step for step in christmas.content.steps if isinstance(step, GenerateDialogue))
+    beat.objective = finale["meet"]
+    confession = events[f"confession_{key}"]
+    request = next(step for step in confession.content.steps if isinstance(step, ChoiceRequest))
+    for option in request.choices:
+        if option.name == "ask_out":
+            option.verdict = heroine
+    date_scene = DraftEvent(
+        name=f"finale_{key}",
+        game_date=christmas.game_date,
+        event_order=christmas.event_order + 1,
+        required=christmas.required,
+        content=EventContent(
+            mode="generated",
+            title=f"{finale['name']}와 마지막 데이트",
+            character_ids=["player", heroine],
+            background_id=background,
+            steps=[
+                _say(finale["place"]),
+                _say(finale["scene"]),
+                beat.model_copy(
+                    update={
+                        "objective": finale["date"],
+                        "turn_limit": 3,
+                        "player_input": "choice",
+                        "opening_turns": 2,
+                        "reaction_turns": 1,
+                        "fallback_narration": finale["fallback"],
+                    }
+                ),
+                beat.model_copy(update={"objective": finale["moment"], "turn_limit": 2}),
+            ],
+        ),
+    )
+    colleague, opened = events[f"ending_colleague_{key}"], events[f"ending_open_{key}"]
+    couple = events[f"ending_couple_{key}"]
+    base = christmas.event_order
+    confession.event_order, colleague.event_order = base + 2, base + 3
+    opened.event_order, couple.event_order = base + 4, base + 5
+    for event in (confession, colleague, opened, couple):
+        event.content.background_id = background
+        event.content.character_ids = list(dict.fromkeys(["player", heroine]))
+    couple_ending = EndingStep(
+        type="ending",
+        default=EndingText(
+            result=Ending(outcome="couple", target_id=heroine), text=finale["couple_end"]
+        ),
+    )
+    solo_ending = EndingStep(
+        type="ending",
+        default=EndingText(
+            result=Ending(outcome="rejected", target_id=heroine), text=finale["solo_end"]
+        ),
+    )
+    couple.required = Condition(event_name=confession.name, choice_name=ACCEPTED)
+    couple.content.steps = [
+        _say(
+            f"{finale['name']}{'가' if finale['topic'] == '는' else '이'} 율의 말을 끝까지 듣는다."
+        ),
+        *finale["couple"],
+        couple_ending,
+    ]
+    opened.content.steps = [
+        _say(
+            f"{finale['name']}{finale['topic']} 바로 대답하지 않는다. "
+            "어제 미룬 이야기가 아직 남아 있다."
+        ),
+        *finale["solo"],
+        solo_ending,
+    ]
+    solo = DraftEvent(
+        name=f"ending_solo_{key}",
+        game_date=couple.game_date,
+        event_order=base + 6,
+        required=Condition(event_name=confession.name, choice_name=DECLINED),
+        content=couple.content.model_copy(
+            update={"steps": [_say(finale["declined"]), *finale["solo"], solo_ending]}
+        ),
+    )
+    draft.events.insert(draft.events.index(christmas) + 1, date_scene)
+    draft.events.insert(draft.events.index(couple) + 1, solo)
+
+
+def prologue_v22() -> ScenarioDraft:
+    """히로인마다 25일 마지막 데이트를 서울 크리스마스 명소에서 하고, 그곳에서 결말을 맞는다."""
+    draft = prologue_v21()
+    draft.version = 22
+    draft.catalog.backgrounds |= set(FINALE_BACKGROUNDS.values())
+    for key in FINALES:
+        _finale(draft, key)
+    return draft
+
+
+CHRISTMAS_EXPRESSIONS = {"neutral", "smile", "confession", "accepted", "rejected"}
+
+
+def prologue_v23() -> ScenarioDraft:
+    """Use the Christmas portraits for confessions and their accepted or rejected endings."""
+    draft = prologue_v22().model_copy(deep=True)
+    draft.version = 23
+    for character in ("player", "heroine_a", "heroine_b", "heroine_c"):
+        draft.catalog.characters[character] |= CHRISTMAS_EXPRESSIONS
+    events = {event.name: event for event in draft.events}
+    for letter in FINALES:
+        heroine = f"heroine_{letter}"
+        confession = events[f"confession_{letter}"]
+        confession.content.steps[:0] = [
+            Expression(type="expression", character_id="player", expression="confession"),
+            Expression(type="expression", character_id=heroine, expression="confession"),
+        ]
+        couple = events[f"ending_couple_{letter}"]
+        for step in couple.content.steps:
+            if isinstance(step, Dialogue):
+                step.expression = "accepted"
+        first_answer = next(
+            index
+            for index, step in enumerate(couple.content.steps)
+            if isinstance(step, Dialogue) and step.speaker_id == heroine
+        )
+        couple.content.steps.insert(
+            first_answer + 1,
+            Expression(type="expression", character_id="player", expression="accepted"),
+        )
+        for ending_name in (f"ending_open_{letter}", f"ending_solo_{letter}"):
+            ending = events[ending_name]
+            answer = next(
+                index
+                for index, step in enumerate(ending.content.steps)
+                if isinstance(step, Dialogue) and step.speaker_id == heroine
+            )
+            ending.content.steps[answer].expression = "rejected"
+            ending.content.steps.insert(
+                answer + 1,
+                Expression(type="expression", character_id="player", expression="rejected"),
+            )
+    return draft
+
+
+# v24: the last date's place is open; the screenwriter picks one of the date spots.
+OPEN_FINALES = {
+    "a": {
+        "meet": (
+            "빵집 셔터가 내려간다. 서윤이 앞치마를 벗고 나와 '오늘은 가게 말고 크리스마스 불빛 "
+            "보러 가자'고 말한다. 둘은 자리를 옮기기로 한다. 고백이나 대답 이야기는 아직 꺼내지 "
+            "않는다."
+        ),
+        "date": (
+            "시각은 12월 25일 21:40. 크리스마스 밤의 마지막 데이트. 서윤이 빵집 식구들에게 줄 작은 "
+            "선물을 고르자고 한다. 402호에서 처음 짝이 됐던 날 이야기가 자연스럽게 나온다. 율이 "
+            "선물 고르는 걸 어떻게 도울지 고른다."
+        ),
+        "moment": (
+            "서윤이 크리스마스 불빛 아래에서 걸음을 멈추고 '오늘은 데리러 온 거야, 빵 사러 온 "
+            "거야?'라고 묻는다. 율이 빈손을 펴 보인다. 대답만 남은 순간에서 멈춘다."
+        ),
+        "fallback": "12월 25일 21:40, 명동 크리스마스 거리. 서윤이 노점 불빛 아래에서 멈춘다.",
+        "rewrite": {
+            "외벽 화면의 눈송이가 둘 위로 쏟아지듯 흘렀다.": (
+                "크리스마스 불빛이 둘 위로 쏟아지듯 반짝였다."
+            ),
+            "명동 인파 속으로": "크리스마스 인파 속으로",
+            "트리 불빛만": "크리스마스 불빛만",
+        },
+    },
+    "b": {
+        "meet": (
+            "도희가 게임 타이머를 10분으로 맞춘다. 카드에 적은 장소에서 만난 두 사람. 한 판이 "
+            "끝나자 도희가 '여긴 너무 시끄러워요. 좀 걸으면서 생각 정리해요'라고 말한다. "
+            "대답 이야기는 아직 꺼내지 않는다."
+        ),
+        "date": (
+            "시각은 12월 25일 21:00. 크리스마스 밤의 마지막 데이트. 도희가 따뜻한 음료 두 잔을 "
+            "사며 '오늘은 수업 아니에요'라고 선을 긋는다. 과외 첫날 진동벨 설명 이야기가 나온다. "
+            "율이 도희에게 어떤 이야기를 꺼낼지 고른다."
+        ),
+        "moment": (
+            "도희가 손목시계 타이머를 다시 10분으로 맞추고 '남은 시간 동안 하고 싶은 말 하세요'"
+            "라고 한다. 대답만 남은 순간에서 멈춘다."
+        ),
+        "fallback": "12월 25일 21:00, 잠실 크리스마스 마켓. 도희가 음료 두 잔을 들고 기다린다.",
+        "rewrite": {
+            "회전목마 불빛 아래에서 각자 다른 출구로": (
+                "크리스마스 불빛 아래에서 각자 다른 방향으로"
+            ),
+        },
+    },
+    "c": {
+        "meet": (
+            "만두 가판대 앞. 달리가 두 번째 버스를 보낸다. 카드에 적은 대로다. 세 번째 버스가 "
+            "오자 달리가 '오늘은 좀 멀리 가자. 내려서는 끝까지 걸어서'라며 율을 태운다. "
+            "대답 이야기는 아직 꺼내지 않는다."
+        ),
+        "date": (
+            "시각은 12월 25일 20:40. 크리스마스 밤의 마지막 데이트. 버스에서 내려 걸어온 달리는 "
+            "숨이 차면서도 오늘은 기록을 재지 않았다며 웃는다. 12월 2일 트랙에서 처음 만난 날과 "
+            "12일 헬스장 내기 이야기가 나온다. 율이 달리에게 무엇을 말할지 고른다."
+        ),
+        "moment": (
+            "달리가 걸음을 멈추고 '나 이번엔 먼저 안 기다릴래. 네가 말해'라고 한다. "
+            "대답만 남은 순간에서 멈춘다."
+        ),
+        "fallback": "12월 25일 20:40, 남산서울타워. 달리가 숨을 고르며 서울 불빛을 가리킨다.",
+        "rewrite": {
+            "내려갈 때도": "돌아갈 때도",
+            "계단 몇 개인지 세면서?": "걸음 수 세면서?",
+            "계단 갈림길에서": "갈림길에서",
+            "난간 너머 불빛을": "크리스마스 불빛을",
+            "서울의 불빛 아래, 달리는 혼자 계단을 뛰어 내려갔다.": (
+                "크리스마스 불빛 아래, 달리는 혼자 뛰어서 돌아갔다."
+            ),
+        },
+    },
+}
+
+
+def _rewritten(text: str, rewrite: dict[str, str]) -> str:
+    for old, new in rewrite.items():
+        text = text.replace(old, new)
+    return text
+
+
+def _open_finale(draft: ScenarioDraft, key: str) -> None:
+    """Let the screenwriter choose the last date's place; later scenes stay there."""
+    opened = OPEN_FINALES[key]
+    events = {event.name: event for event in draft.events}
+    christmas = events[f"christmas_{key}"]
+    meet = next(step for step in christmas.content.steps if isinstance(step, GenerateDialogue))
+    meet.objective = opened["meet"]
+    date_scene = events[f"finale_{key}"]
+    first, second = (
+        step for step in date_scene.content.steps if isinstance(step, GenerateDialogue)
+    )
+    first.objective, first.fallback_narration = opened["date"], opened["fallback"]
+    second.objective = opened["moment"]
+    date_scene.content.steps = [first, second]
+    names = ("finale", "confession", "ending_colleague", "ending_open", "ending_couple")
+    for name in (*names, "ending_solo"):
+        event = events[f"{name}_{key}"]
+        event.content.venue = "date"
+        for step in event.content.steps:
+            if isinstance(step, (Narration, Dialogue)):
+                step.text = _rewritten(step.text, opened["rewrite"])
+            elif isinstance(step, EndingStep):
+                step.default.text = _rewritten(step.default.text, opened["rewrite"])
+
+
+def prologue_v24() -> ScenarioDraft:
+    """25일 마지막 데이트 장소를 작가 에이전트가 데이트 명소 중에서 고르고, 결말도 그곳에서."""
+    draft = prologue_v23().model_copy(deep=True)
+    draft.version = 24
+    for key in OPEN_FINALES:
+        _open_finale(draft, key)
+    return draft
+
+
+# v25: the whole story read once more; unclear links and repeated lines fixed.
+SMOOTH_NARRATION = {
+    # The 12/1 ending already said the hour was free; the overtaking stays in narration only.
+    ("track_first_meeting", 1): (
+        "율은 처음 온 체육관 트랙을 뛰고 있다. 옆 레인의 여자가 벌써 두 번째로 율을 앞지른다."
+    ),
+    ("study_first_lesson", 0): "12월 3일 19:00, 스터디룸.",
+    ("study_first_lesson", 1): (
+        "402호 진도를 따라가려고 율은 따로 개인 과외를 구했다. 오늘이 첫 시간이다."
+    ),
+    # The name was already written once; the day closes on what it started.
+    ("hanjari_pitch", -2): "그날, 같이 만들 앱 하나와 짝이 생겼다.",
+    ("christmas_c", 0): "12월 25일 19:30, 강변 만두 가판대 앞.",
+}
+SMOOTH_OBJECTIVES = {
+    ("track_first_meeting", 0): (
+        "율은 궁 일정 틈에 체력 관리를 하러 동네 체육관에 처음 왔다. 달리와는 처음 보는 사이라 "
+        "서로 존댓말을 쓴다. 방금 율을 두 번째로 앞지른 달리가 속도를 늦춰 나란히 뛰며, 그렇게 "
+        "뛰면 오래 못 간다고 페이스를 지적한다. 앞지른 일은 내레이션에 이미 나왔으니 다시 "
+        "서술하거나 말하지 않는다. 율의 대답은 플레이어가 고른다."
+    ),
+    ("track_first_meeting", 2): (
+        "율이 시간이 얼마 없다고 하자, 달리가 그럼 뛰지 말고 걷자며 트랙 바깥쪽에서 걸음을 "
+        "맞춘다. 걸으면서 달리가 자기가 운영진인 동네 러닝 모임 '한 바퀴'의 걷기 초보반 전단을 "
+        "율에게 건넨다. 신청은 체육관 앞 종이 명단에 이름을 적는 방식이라 매번 꼬인다고 "
+        "투덜댄다. 달리가 전단 맨 아래 운영진 칸을 가리키며 자기 이름이 나달리라고 밝힌다."
+    ),
+    ("study_first_lesson", 0): (
+        "도희가 자기를 현업 개발자 석도희라고 짧게 소개한다. 율이 첫날의 중복 신청 화면을 "
+        "보여 주자, 도희가 두 번째로 누르기 전에 첫 신청이 실패했는지 확인했냐고 묻는다. "
+        "율의 대답은 플레이어가 고른다."
+    ),
+    ("hanjari_pitch", 1): (
+        "율이 지은 앱 이름은 '{앱이름}'이고, 둘은 방금 반말하기로 했다. 서윤이 노트에 적힌 "
+        "이름을 한 번 소리 내어 읽고 마음에 들어 한다(이름을 다시 묻지 않는다). 서윤은 신청 "
+        "화면을, 율은 신청 처리를 맡기로 한다. 서윤이 첫 시험 사용자로 러닝 모임 운영진이 있으면 "
+        "좋겠다고 하자, 율은 트랙에서 전단을 준 달리를 떠올린다. 헤어질 때 서윤이 토요일 저녁엔 "
+        "집 빵집인 오후빵집 마감을 돕는다고 지나가듯 말한다."
+    ),
+    # 12/3 already asked for the same explanation.
+    ("last_lesson", 0): (
+        "마지막 수업. 도희가 지난 2주 동안 율에게 가장 크게 바뀐 생각 하나를 율 자신의 말로 "
+        "말해 보라고 한다. 플레이어가 직접 말한다."
+    ),
+    # The card holds one day and one place: the 25th, and the place set on the 17th.
+    ("card_a", 0): (
+        "빵집 마감 뒤 율이 서윤에게 빈칸 카드를 건넨다. 서윤은 날짜 칸에 '25일'을 적고, 장소 "
+        "칸은 내일 저녁 만나서 같이 채우자고 한다. 둘의 첫 공식 약속이 내일 저녁으로 잡힌다."
+    ),
+    ("card_b", 0): (
+        "다른 수강생 수업을 마치고 나온 도희에게 율이 빈칸 카드를 건넨다. 15일 농구 게임 "
+        "제안에 대한 대답이다. 도희는 날짜 칸에 '25일'을 적고, 시선을 피한 채 '장소는 내일 "
+        "농구 게임부터 하고 정해요'라고 한다."
+    ),
+    ("card_c", 0): (
+        "트랙에서 율이 달리에게 빈칸 카드를 건넨다. 달리는 또 내기냐고 웃다가, 내기가 아니라는 "
+        "말에 잠깐 조용해진다. 날짜 칸에 '25일'을 적고, 장소는 내일 같이 걸으면서 정하자고 한다."
+    ),
+    ("news_b", 0): (
+        "도희와 통화. 도희가 협력 뉴스를 봤냐며 전부터 알았냐고 묻는다. 율은 '저도 오늘 뉴스로 "
+        "처음 봤어요'라고 거짓말한다. 낮에 율이 질문하려고 보낸 사진 한 장에 율의 연습 문단이 "
+        "함께 찍혀 있었고, 그 문단에 도희의 진동벨 비유가 들어 있다. 도희가 '그 사진 속 문단, "
+        "맨 위에 신년……'이라고 말하는 순간 궁에서 전화가 오고 통화가 끊긴다. 통화는 전화 너머 "
+        "목소리로만 진행된다."
+    ),
+    ("christmas_c", 0): (
+        "달리가 두 번째 버스를 보낸다. 카드에 적은 대로다. 세 번째 버스가 오자 달리가 '오늘은 "
+        "좀 멀리 가자. 내려서는 끝까지 걸어서'라며 율을 태운다. 대답 이야기는 아직 꺼내지 않는다."
+    ),
+}
+SMOOTH_LABELS = {
+    ("action_a", "action_second"): "영상 첫 줄에 서윤의 이름을 넣었다고 말한다.",
+    ("repair_a", "repair_record"): (
+        "궁의 촬영 지원을 거두고, 둘이 각자 맡은 일을 적은 작업 기록을 건넨다."
+    ),
+    ("repair_c", "repair_record"): "25일에 비는 시간과, 일정이 바뀌면 연락할 시각을 먼저 말한다.",
+    ("repair_c", "repair_ask"): "달리가 원하는 날과 방식에 맞추겠다고 한다.",
+}
+SMOOTH_LINES = {
+    "열일곱 날, 오락실에서도": "17일에, 오락실에서도",
+    "……카드 마지막 칸, 그거 내가 채워도 돼?": "……카드 마지막 줄, 나 괜찮아.",
+}
+CONFESSION_NOTE = "카드 마지막 줄, ‘네가 괜찮다면.’에 대한 대답만 남았다."  # noqa: RUF001
+REVEAL_PLACE = "궁 담과 붙어 있어 저녁이면 사람이 드문 곳이다."
+ENDING_LABEL = re.compile(r"^[^·]*결말 · ")
+
+
+def _steps_of(event: DraftEvent, kind: type) -> list:
+    return [step for step in event.content.steps if isinstance(step, kind)]
+
+
+def prologue_v25() -> ScenarioDraft:  # noqa: C901, PLR0912
+    """전체 흐름을 다시 읽고 이해가 안 되는 연결(카드 날짜, 이름, 반복 서술)을 고친다."""
+    draft = prologue_v24().model_copy(deep=True)
+    draft.version = 25
+    events = {event.name: event for event in draft.events}
+    for (name, index), text in SMOOTH_NARRATION.items():
+        _steps_of(events[name], Narration)[index].text = text
+    for (name, index), text in SMOOTH_OBJECTIVES.items():
+        _steps_of(events[name], GenerateDialogue)[index].objective = text
+    for (name, option_name), label in SMOOTH_LABELS.items():
+        for beat in _steps_of(events[name], GenerateDialogue):
+            for option in beat.decision.choices if beat.decision else []:
+                if option.name == option_name:
+                    option.label = label
+    for event in draft.events:
+        for step in event.content.steps:
+            if isinstance(step, Dialogue):
+                for old, new in SMOOTH_LINES.items():
+                    step.text = step.text.replace(old, new)
+            elif isinstance(step, EndingStep):
+                for ending in (step.default, step.matched):
+                    if ending is not None:
+                        ending.text = ENDING_LABEL.sub("", ending.text)
+        if event.name.startswith("confession_"):
+            _steps_of(event, Narration)[0].text = CONFESSION_NOTE
+        if event.name.startswith("reveal_"):
+            narration = event.content.steps
+            place = next(
+                index
+                for index, step in enumerate(narration)
+                if isinstance(step, Narration) and step.text.startswith("12월 23일")
+            )
+            narration.insert(place + 1, _say(REVEAL_PLACE))
+    for option in _steps_of(events["confession_c"], ChoiceRequest)[0].choices:
+        if option.name == "ask_out":
+            option.line = "이번엔 내기 말고 진짜로. 내 여자 친구가 되어 줄래?"
+    message = next(
+        step for step in _steps_of(events["free12_c"], Dialogue) if "일요일" in step.text
+    )
+    message.text = "다음 주에도 한 바퀴, 올 거지?"
+    return draft
+
+
+# v26: a scene on the 24th used a premise from the 19th that no agent could still see, and
+# asked to "go on from where it broke off" although nothing broke off. Each repair scene now
+# restates its background and follows how the 23rd actually ended.
+REPAIR_START = "어제 온실에서 하다 만 이야기가 아직 남아 있다."
+REPAIR_FOLLOW = (
+    "어제 대화가 어떻게 끝났는지(recap)에 맞춰 시작한다. 어제 율이 무례했다면 상대는 "
+    "그 일부터 짚는다. 율은 질문만 했고 상대는 아직 허락하지 않았다. 율이 어떻게 수습할지 "
+    "고른다. 이미 지나간 날을 봤다고 바꾸는 말은 쓰지 않는다. 미루면 상대는 서운함을 숨기고 "
+    "대화를 짧게 끝낸다."
+)
+REPAIR_OBJECTIVES = {
+    "repair_a": (
+        "배경: 18일 시연 녹화본엔 서윤의 첫 발표가 빠졌고, 율은 진영에게 다시 찍어 달라고 "
+        "부탁해 두었다. 서윤은 그 일을 어제 알았다. 율이 '어제 하다 만 얘기, 마저 해도 될까?'라고 "
+        "묻는다. 서윤은 황실이 다시 만들어 주는 영상은 필요 없다고 말한다. "
+    )
+    + REPAIR_FOLLOW,
+    "repair_b": (
+        "배경: 19일 통화 때 율이 질문하려고 보낸 사진에 율의 신년사 연습 문단이 찍혀 있었고, "
+        "그 문단에 도희가 수업에서 한 진동벨 비유가 들어 있었다. 어제 도희는 그 원고가 "
+        "1월 1일 즉위 신년사, 곧 전 국민 앞에서 할 연설이라는 걸 알았다. 율이 '어제 하다 만 "
+        "얘기, 마저 해도 될까요?'라고 묻는다. 도희는 '제 진동벨 비유가 신년사에 나가는 건 "
+        "원치 않아요'라고 처음으로 분명히 말한다. "
+    )
+    + REPAIR_FOLLOW,
+    "repair_c": (
+        "배경: 20일 겨울 5km 때 율은 궁 리허설과 겹친 일정을 어떻게 했는지에 따라 결승선에 "
+        "있었거나 없었다(recap). 율이 '어제 하다 만 얘기, 마저 해도 될까?'라고 묻는다. 달리는 "
+        "20일을 그대로 다시 뛰자는 건 싫다고 말한다. "
+    )
+    + REPAIR_FOLLOW,
+}
+REVEAL_ENDING = (
+    " 플레이어 대답이 무례하거나 엉뚱해도 상대는 성격대로 반응한 뒤, 오늘은 여기까지 하고 "
+    "내일 다시 이야기하자고 하며 끝낸다. 대답하지 않은 질문을 대답한 것처럼 말하지 않는다."
+)
+
+
+def prologue_v26() -> ScenarioDraft:
+    """24일 수습 장면에 배경을 다시 적고, 23일이 실제로 끝난 방식에서 이어 가게 한다."""
+    draft = prologue_v25().model_copy(deep=True)
+    draft.version = 26
+    events = {event.name: event for event in draft.events}
+    for name, objective in REPAIR_OBJECTIVES.items():
+        steps = events[name].content.steps
+        _steps_of(events[name], GenerateDialogue)[0].objective = objective
+        steps.insert(1, _say(REPAIR_START))
+    for key in "abc":
+        reveal = _steps_of(events[f"reveal_{key}"], GenerateDialogue)[-1]
+        reveal.objective += REVEAL_ENDING
     return draft
 
 

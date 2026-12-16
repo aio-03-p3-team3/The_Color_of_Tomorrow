@@ -25,16 +25,21 @@ from app.affection import (
     apply_affection,
     qualifies_for_couple,
 )
+from app.agents.scene_state import check_draft
+from app.agents.schemas import SceneDraftProposal
 from app.interlude import interlude_lines
 from app.main import app
+from app.outfits import candidates, location_group
+from app.places import venue_backgrounds
 from app.scenario_content import (
     ChoiceRequest,
     Dialogue,
     EndingStep,
+    EndingText,
     GenerateDialogue,
     Narration,
 )
-from app.scenario_runtime import Cursor, ScenarioEvent, Timeline, scene_thread
+from app.scenario_runtime import Cursor, ScenarioEvent, Timeline, _ending_line, scene_thread
 from app.scenarios import (
     InvalidScenarioError,
     prologue_v1,
@@ -46,6 +51,13 @@ from app.scenarios import (
     prologue_v16,
     prologue_v17,
     prologue_v18,
+    prologue_v19,
+    prologue_v20,
+    prologue_v21,
+    prologue_v22,
+    prologue_v24,
+    prologue_v25,
+    prologue_v26,
     register_and_publish,
     validate_draft,
 )
@@ -60,6 +72,7 @@ from app.schema import (
     scene_runs,
 )
 from app.settings import Settings
+from app.story import Ending
 from tests.test_api_contract import account_headers
 
 pytestmark = pytest.mark.anyio
@@ -602,11 +615,13 @@ async def test_default_story_lets_the_director_write_first_meetings(client: Asyn
         marker = timeline.marker(upcoming)
         rounds.append((timeline.by_id[upcoming.event_id].name, marker.player_input))
         upcoming = timeline.next_marker(upcoming)
-    # Each meeting loops twice: progression beats, then a player turn.
+    # Each meeting: a player turn, then one event per beat until the next player turn.
     assert rounds == [
         ("track_first_meeting", "choice"),
         ("track_first_meeting", "director"),
+        ("track_first_meeting", None),
         ("study_first_lesson", "choice"),
+        ("study_first_lesson", None),
         ("study_first_lesson", "chat"),
     ]
 
@@ -835,3 +850,230 @@ def test_a_choice_the_ending_needs_is_not_skipped_after_an_ai_failure() -> None:
     resumed = timeline.enter(cursor, event_id, step).cursor
     session = uuid4()
     assert scene_thread(session, resumed) != scene_thread(session, cursor)
+
+
+def test_overloaded_beats_are_split_one_event_each() -> None:
+    """The track scene asks about the watch in one beat and hands over the flyer in the next."""
+    events = {event.name: event for event in prologue_v19().events}
+    track = [
+        step
+        for step in events["track_first_meeting"].content.steps
+        if isinstance(step, GenerateDialogue)
+    ]
+    assert len(track) == 3  # noqa: PLR2004
+    assert "시계" in track[1].objective
+    assert "전단" not in track[1].objective
+    assert "전단" in track[2].objective
+    assert track[2].decision is None
+    lesson = [
+        step
+        for step in events["study_first_lesson"].content.steps
+        if isinstance(step, GenerateDialogue)
+    ]
+    assert [step.player_input for step in lesson] == ["choice", None, "chat"]
+    assert '"' not in lesson[0].objective
+
+
+def test_every_background_and_expression_with_an_image_can_be_picked() -> None:
+    """Staging may pick the second view of a place; characters may look sad or surprised."""
+    catalog = prologue_v20().catalog
+    assert {"bakery_evening_snow_02", "study_room_evening_02", "fitness_gym_evening"} <= (
+        catalog.backgrounds
+    )
+    assert {"sad", "surprised", "angry"} <= catalog.characters["heroine_a"]
+    assert "flustered" in catalog.characters["heroine_b"]
+
+
+def test_dali_evening_on_the_12th_starts_at_the_gym() -> None:
+    """Picking 달리 on the 12th goes to the gym first, then on to the bus stop."""
+    events = sorted(prologue_v21().events, key=lambda event: event.slot)
+    timeline = Timeline(
+        tuple(
+            ScenarioEvent(uuid4(), event.name, event.game_date, event.required, event.content)
+            for event in events
+        )
+    )
+    choice = timeline.by_name["free_time_12"]
+    index = next(
+        index for index, step in enumerate(choice.content.steps) if isinstance(step, ChoiceRequest)
+    )
+    moved = timeline.move(Cursor(event_id=choice.id, step_index=index), "free_time_12_c")
+    assert timeline.by_id[moved.cursor.event_id].name == "gym12_c"
+    gym = timeline.by_id[moved.cursor.event_id]
+    assert gym.content.background_id == "fitness_gym_evening"
+    following = timeline.next_marker(moved.cursor)
+    assert following is not None
+    assert timeline.by_id[following.event_id].name == "gym12_c"
+    assert "gym" in candidates("heroine_c", location_group(gym.content.background_id))
+
+
+def _confession_c(affection: float | None, choice: str = "ask_out") -> str:
+    events = sorted(prologue_v22().events, key=lambda event: event.slot)
+    timeline = Timeline(
+        tuple(
+            ScenarioEvent(uuid4(), event.name, event.game_date, event.required, event.content)
+            for event in events
+        )
+    )
+    confession = timeline.by_name["confession_c"]
+    index = next(
+        index
+        for index, step in enumerate(confession.content.steps)
+        if isinstance(step, ChoiceRequest)
+    )
+    cursor = Cursor(event_id=confession.id, step_index=index, decisions={"blank_card": ["card_c"]})
+    scores = None if affection is None else {"heroine_c": affection}
+    moved = timeline.move(cursor, choice, scores)
+    return timeline.by_id[moved.cursor.event_id].name
+
+
+def test_the_heroine_answers_the_confession_by_her_affection() -> None:
+    """Asking out leads to the couple scene at 8 or more, else to her solo scene."""
+    assert _confession_c(9) == "ending_couple_c"
+    assert _confession_c(3) == "ending_solo_c"
+    assert _confession_c(None) == "ending_solo_c"
+    assert _confession_c(9, "stay") == "ending_colleague_c"
+
+
+def test_each_heroine_has_a_last_date_at_a_seoul_christmas_spot() -> None:
+    """The last date, confession and endings share the heroine's new background."""
+    events = {event.name: event for event in prologue_v22().events}
+    for key, background in {
+        "a": "myeongdong_night_snow",
+        "b": "jamsil_christmas_market_night_snow",
+        "c": "namsan_tower_night_snow",
+    }.items():
+        for name in ("finale", "confession", "ending_couple", "ending_solo", "ending_open"):
+            assert events[f"{name}_{key}"].content.background_id == background
+        assert events[f"finale_{key}"].event_order == events[f"christmas_{key}"].event_order + 1
+    assert location_group("namsan_tower_night_snow") == "christmas"
+
+
+def test_date_spots_come_from_the_registered_backgrounds() -> None:
+    """Offer every registered date spot, not the heroine's own places."""
+    spots = venue_backgrounds("date", prologue_v24().catalog.backgrounds)
+    assert spots["namsan_tower_night_snow"] == "남산서울타워"
+    assert "palace_street_night_snow_02" in spots
+    assert "bakery_evening_snow" not in spots
+    assert "classroom_day" not in spots
+
+
+def test_the_last_date_stays_at_the_place_the_writer_chose() -> None:
+    """Confession and endings use the place chosen for the last date that day."""
+    events = sorted(prologue_v24().events, key=lambda event: event.slot)
+    timeline = Timeline(
+        tuple(
+            ScenarioEvent(uuid4(), event.name, event.game_date, event.required, event.content)
+            for event in events
+        )
+    )
+    confession = timeline.by_name["confession_c"]
+    cursor = Cursor(event_id=confession.id, decisions={"blank_card": ["card_c"]})
+    view = timeline.present(uuid4(), uuid4(), 0, cursor)
+    assert view.scene.background_id == "namsan_tower_night_snow"
+    chosen = cursor.model_copy(update={"venues": {"2026-12-25": "market_evening_snow_02"}})
+    view = timeline.present(uuid4(), uuid4(), 0, chosen)
+    assert view.scene.background_id == "market_evening_snow_02"
+    assert timeline.by_name["finale_c"].content.venue == "date"
+    assert timeline.by_name["christmas_c"].content.venue is None
+
+
+def test_an_open_place_must_be_one_of_the_venues() -> None:
+    """The screenwriter's place must come from the venues offered."""
+    catalog = prologue_v24().catalog
+    venues = {"cafe_023": "한옥 카페"}
+    check_draft(
+        SceneDraftProposal(narration="12월 25일, 한옥 카페.", background_id="cafe_023"),
+        catalog,
+        decision_required=False,
+        venues=venues,
+    )
+    with pytest.raises(ValueError, match="venues"):
+        check_draft(
+            SceneDraftProposal(narration="12월 25일, 교실.", background_id="classroom_day"),
+            catalog,
+            decision_required=False,
+            venues=venues,
+        )
+
+
+def test_the_last_date_keeps_christmas_clothes_at_any_spot() -> None:
+    """A venue scene dresses for its own (christmas) place even at another date spot."""
+    events = sorted(prologue_v24().events, key=lambda event: event.slot)
+    timeline = Timeline(
+        tuple(
+            ScenarioEvent(uuid4(), event.name, event.game_date, event.required, event.content)
+            for event in events
+        )
+    )
+    confession = timeline.by_name["confession_a"]
+    cursor = Cursor(
+        event_id=confession.id,
+        decisions={"blank_card": ["card_a"]},
+        venues={"2026-12-25": "cafe_023"},
+    )
+    view = timeline.present(uuid4(), uuid4(), 0, cursor)
+    assert view.scene.background_id == "cafe_023"
+    assert view.scene.character_outfits["heroine_a"] == "christmas"
+
+
+def test_the_smoothed_story_keeps_its_links() -> None:
+    """Cards are for the 25th, names are known before use, nothing is told twice."""
+    events = {event.name: event for event in prologue_v25().events}
+
+    def text(name: str) -> str:
+        return " ".join(
+            getattr(step, "text", None) or getattr(step, "objective", "")
+            for step in events[name].content.steps
+        )
+
+    for key in "abc":
+        assert "'25일'" in text(f"card_{key}")
+        assert "17일을" not in text(f"card_{key}")
+        assert "마지막 칸" not in text(f"confession_{key}")
+    assert "나달리" in text("track_first_meeting")
+    assert "궁에 돌아가기 전" not in text("track_first_meeting")
+    assert "오후빵집" in text("hanjari_pitch")
+    assert "중복 신청 오류" not in text("last_lesson")
+    assert "체육관 앞" not in text("christmas_c")
+    for event in events.values():
+        for step in event.content.steps:
+            if isinstance(step, EndingStep):
+                assert "결말 ·" not in step.default.text
+
+
+def test_a_quoted_ending_is_spoken_and_the_rest_is_narration() -> None:
+    """The closing line shows the heroine's name only when it is her words."""
+    spoken = _ending_line(
+        EndingText(result=Ending(outcome="couple", target_id="heroine_c"), text="“나 여기 있어.”")
+    )
+    assert (spoken.text, spoken.speaker_id) == ("나 여기 있어.", "heroine_c")
+    told = _ending_line(
+        EndingText(
+            result=Ending(outcome="single", target_id="heroine_a"),
+            text="이름을 바로잡아도 같이한 시간은 남았다.",
+        )
+    )
+    assert told.speaker_id is None
+
+
+def test_the_repair_scene_restates_what_it_is_about() -> None:
+    """The 24th names the 19th's metaphor itself and follows how the 23rd really ended."""
+    events = {event.name: event for event in prologue_v26().events}
+    for key in "abc":
+        repair = events[f"repair_{key}"].content.steps
+        assert isinstance(repair[1], Narration)
+        assert "하다 만 이야기" in repair[1].text
+        (beat,) = [step for step in repair if isinstance(step, GenerateDialogue)]
+        assert beat.objective.startswith("배경:")
+        assert "끊긴" not in beat.objective
+        reveal = [
+            s for s in events[f"reveal_{key}"].content.steps if isinstance(s, GenerateDialogue)
+        ]
+        assert "무례" in reveal[-1].objective
+    assert (
+        "진동벨 비유"
+        in next(
+            step for step in events["repair_b"].content.steps if isinstance(step, GenerateDialogue)
+        ).objective
+    )

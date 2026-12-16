@@ -74,6 +74,9 @@ class RecoverySummary(BaseModel):
     escalated: int
     # Healed incidents over all incidents; None before the first incident.
     success_rate: float | None
+    # Only incidents the work itself recovered from (a retry passed its checks); the
+    # interlude is a fallback that keeps the game going, counted apart.
+    retry_rate: float | None = None
     by_category: dict[str, int]
     recent: list[RecoveryEvent]
 
@@ -127,7 +130,10 @@ class RecoveryLog:
         """Count incidents: a call healed by a retry, a scene healed by an interlude, or not."""
         with self.engine.connect() as connection:
             rows = connection.execute(
-                select(recovery_events).order_by(recovery_events.c.occurred_at.desc())
+                select(recovery_events)
+                # Server starts and stops are counted by app.lifecycle, not as incidents.
+                .where(recovery_events.c.scope != "server")
+                .order_by(recovery_events.c.occurred_at.desc())
             ).all()
         outcomes = Counter(row.outcome for row in rows)
         retry = outcomes["recovered"]
@@ -143,6 +149,7 @@ class RecoveryLog:
             recovered_by_interlude=interlude,
             escalated=escalated,
             success_rate=round((retry + interlude) / incidents, 3) if incidents else None,
+            retry_rate=round(retry / incidents, 3) if incidents else None,
             # Failed calls by kind: each ends healed by a retry or out of retries.
             by_category=dict(
                 Counter(row.category for row in rows if row.outcome in {"recovered", "exhausted"})

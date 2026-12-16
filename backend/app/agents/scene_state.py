@@ -28,10 +28,14 @@ def check_draft(
     *,
     decision_required: bool,
     authored: bool = False,
+    venues: dict[str, str] | None = None,
 ) -> None:
     """Validate proposed media and the presence of the authored decision point."""
     if draft.background_id is not None and draft.background_id not in catalog.backgrounds:
         message = "등록된 배경 ID를 사용해야 합니다."
+        raise ValueError(message)
+    if venues and draft.background_id not in venues:
+        message = "venues 중 장면에 맞는 장소 하나를 골라 background_id로 쓰세요."
         raise ValueError(message)
     if not authored and (
         narration_has_speech(draft.narration)
@@ -73,10 +77,15 @@ class GeneratedSceneInput(ContentModel):
     reaction_turns: int | None = None
     # Outfits staging may pick per character: candidates for this place, or the one kept today.
     outfits: dict[Name, list[Name]] = Field(default_factory=dict)
+    outfit_tags: dict[Name, dict[Name, list[str]]] = Field(default_factory=dict)
     # False when the event has more generated beats after this one: no farewells yet.
     last_beat: bool = True
     # Before the 12/23 reveal, away from the palace: 율 must not give away who he is.
     hide_identity: bool = False
+    # Another generated beat of the same event came just before: carry on from its last line.
+    follows_beat: bool = False
+    # The authored line right after this beat, which the conversation must lead into.
+    next_line: str | None = None
 
     @model_validator(mode="after")
     def check_authored_input(self) -> Self:
@@ -164,7 +173,9 @@ class GeneratedSceneProgress(ContentModel):
     choice_error: str | None = None
     reaction: DialogueBlockState | None = None
     analysis: AnalysisProposal | None = None
-    analysis_status: Literal["not_requested", "pending", "accepted", "deferred"] = "not_requested"
+    analysis_status: Literal["not_requested", "pending", "queued", "accepted", "deferred"] = (
+        "not_requested"
+    )
     ending: Ending | None = None
     completed: bool = False
     phase: Literal["new", "opening", "waiting", "reaction", "done"] = "new"
@@ -219,6 +230,9 @@ def checked_staging(
         expression = cue.expression if cue.expression in catalog.characters[name] else None
         outfit = cue.outfit if cue.outfit in scene.outfits.get(name, []) else None
         cues[name] = CharacterCue(expression=expression, action=cue.action, outfit=outfit)
+    if scene.authored.venues:
+        # The screenwriter already chose the place and named it in the narration.
+        background = None
     return SceneStaging(
         background_id=scene.background_id or background or current.background_id,
         bgm_id=scene.bgm_id or music or current.bgm_id,

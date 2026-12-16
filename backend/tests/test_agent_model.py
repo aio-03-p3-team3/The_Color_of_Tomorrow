@@ -102,7 +102,7 @@ def test_model_client_uses_configured_credentials_and_structured_output(
             model="test-model",
             api_key=settings.openai_api_key,
             max_retries=0,
-            timeout=30,
+            timeout=15,
             reasoning_effort="medium",
         ),
     ]

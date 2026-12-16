@@ -341,3 +341,21 @@ def test_a_line_longer_than_two_sentences_is_asked_again_then_trimmed(
     assert result.turn is not None
     assert result.turn.line.text == "흐름이 좋아. 화면도 선명해졌어."
     assert len(model.actors) == 2  # noqa: PLR2004 - one retry.
+
+
+def test_player_line_asking_himself_a_question_is_rewritten(
+    state: DialogueBlockState, plan: dict[str, object]
+) -> None:
+    """율 does not speak the teacher's line ("…{가명} 씨 말로 설명해 보시겠어요?")."""
+    state.request.character_ids = ["player", "heroine_a"]
+    state.characters["player"] = state.characters["heroine_a"].model_copy()
+    plan["participants"] = ["player", "heroine_a"]
+    plan["first_speaker"] = "player"
+    model = ScriptedModel(
+        plan,
+        {"dialogue": "중복될 수 있겠네요. 이 원리를 {가명} 씨 말로 설명해 보시겠어요?"},
+        {"dialogue": "다시 누르기 전에 첫 신청이 들어갔는지부터 볼게요."},
+    )
+    result = DialogueBlock(model).advance(state)
+    assert result.turn is not None
+    assert result.turn.line.text == "다시 누르기 전에 첫 신청이 들어갔는지부터 볼게요."

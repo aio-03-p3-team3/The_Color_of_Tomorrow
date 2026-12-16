@@ -16,7 +16,12 @@ from langgraph.types import Command, GraphOutput, interrupt
 
 from app.affection import SMALL_CHANGE, STANDARD_CHANGE, apply_affection
 from app.agents.dialogue_block import (
+    BUDGET_RULE,
+    FACT_RULE,
     IDENTITY_RULE,
+    NAME_RULE,
+    QUOTE_RULE,
+    REPEAT_RULE,
     DialogueBlock,
     DialogueBlockState,
     DialogueCharacter,
@@ -28,6 +33,7 @@ from app.agents.model import (
     ProposalModel,
     request_proposal,
 )
+from app.agents.moods import upset_expression
 from app.agents.runtime import SceneRuntime
 from app.agents.scene_state import (
     GeneratedSceneInput,
@@ -41,6 +47,7 @@ from app.agents.scene_state import (
 from app.agents.schemas import (
     AnalysisInput,
     AnalysisProposal,
+    CharacterCue,
     DecisionProposal,
     DialogueBlockInput,
     Emotion,
@@ -48,6 +55,7 @@ from app.agents.schemas import (
     SceneDraftInput,
     SceneDraftProposal,
     ScenePlanProposal,
+    SceneStaging,
     StagingInput,
     StagingProposal,
 )
@@ -94,14 +102,18 @@ PLAN_INSTRUCTIONS = (
     "days_until_christmas가 줄수록 결말(12/25 고백)에 가까워지도록 계획한다. "
     "바뀌는 것이 없는 장면, 스토리 진행에 이유 없는 잡담 장면은 만들지 않는다. "
     "목표를 이루는 데 필요한 만큼만 짧게 계획하고 턴 한도를 다 채우려 하지 않는다. "
+    f"{QUOTE_RULE} {BUDGET_RULE} {REPEAT_RULE} {NAME_RULE} {FACT_RULE} "
     f"{CAST_RULE} "
     f"{PLACE_RULE} {SPEECH_RULE} {IDENTITY_RULE}"
 )
 STAGING_INSTRUCTIONS = (
     "감독 지시서를 읽고 장면의 장소와 분위기에 맞는 배경과 BGM을 등록된 ID에서 고른다. "
     "등장인물마다 첫 표정을 등록된 표정 ID에서 고르고, 짧은 행동 지문을 한국어로 쓴다. "
-    "의상은 인물마다 outfits 목록에서 하나를 장면 분위기에 맞게 고른다. 목록이 하나뿐이면 "
-    "오늘 이 장소에서 이미 입은 옷이니 그대로 쓴다. 운동하는 장면에서만 목록이 운동복이다. "
+    "의상은 인물마다 outfits 목록에서 하나를 고른다. outfit_tags의 태그(정장, 캐주얼, 데이트, "
+    "평상복, 운동 등)를 보고 감독 지시서의 장소·시간·분위기에 맞는 옷을 고른다. 예: 궁의 공식 "
+    "일정은 정장, 수업은 캐주얼이나 평상복, 저녁 약속·데이트는 데이트, 일터는 그 일의 옷. "
+    "목록이 하나뿐이면 오늘 이 장소에서 이미 입은 옷이니 그대로 쓴다. "
+    "운동하는 장면에서만 목록이 운동복이다. "
     "배경은 감독 지시서의 장소와 같은 장소의 배경을 고른다. "
     "목록에 없는 ID는 쓰지 않는다. 대사는 쓰지 않는다."
 )
@@ -116,10 +128,16 @@ WRITE_INSTRUCTIONS = (
     "recap(직전 대화)에서 이어지게 쓴다. 문장마다 한 페이지로 나뉘어 표시된다. "
     f"{PLACE_RULE} {CAST_RULE} "
     "배경과 BGM은 등록된 ID를 고른다. 선택지에는 장면 점프를 지정하지 않는다. "
+    "venues가 있으면 장소가 아직 정해지지 않은 장면이다. venues(배경 ID: 장소 이름) 중 장면 "
+    "목표, 인물, 시간에 맞는 곳을 하나 골라 background_id로 쓰고, 내레이션 첫 문장을 목표에 "
+    "적힌 시각과 그 장소 이름으로 '12월 25일 21:40, 명동 크리스마스 거리.'처럼 쓴다. "
+    "이때는 다음 문장에 그 장소의 모습을 한 문장 보여 준다(시각·장소 문장을 다시 쓰지 "
+    "않는다는 규칙과 한 문장 제한보다 이 규칙이 먼저다). "
     "player_input이 director이면 이번 플레이어 차례의 입력 방식을 고른다. "
     "평소에는 choice(3지선다)를 쓰고, 고백 직전이나 정체를 의심받는 순간처럼 "
     "율의 진심이 중요한 때에만 chat(자유 입력)을 연다. "
-    f"{SPEECH_RULE} "
+    f"{SPEECH_RULE} {QUOTE_RULE} {REPEAT_RULE} {NAME_RULE} {FACT_RULE} "
+    "선택지와 선택지 line은 직전 대사(recap 끝)에 대한 율의 대답이나 행동이어야 한다. "
     "chat일 때도 선택지 3개는 예비로 채우고, "
     "decision.prompt에는 플레이어가 무엇을 할 차례인지 짧은 안내로 쓴다(대사로 출력되지 않는다). "
     "선택지마다 label에는 버튼에 보일 짧은 행동 설명을, line에는 그 선택을 골랐을 때 율이 "
@@ -388,6 +406,7 @@ class GeneratedSceneGraph:
                         published_decision=_choice_template(scene),
                         player_input=scene.player_input,
                         recap=authored.recap,
+                        venues=authored.venues,
                     ),
                     schema=SceneDraftProposal,
                     trace=services.track("screenwriter", "draft_scene", attempt=writer_attempt)
@@ -398,7 +417,12 @@ class GeneratedSceneGraph:
                 feedback = " 직전 응답이 맞지 않았습니다. 요청한 응답 형식을 따르세요."
                 continue
             try:
-                check_draft(draft, scene.catalog, decision_required=decision_required)
+                check_draft(
+                    draft,
+                    scene.catalog,
+                    decision_required=decision_required,
+                    venues=authored.venues,
+                )
                 draft = self._published_choices(scene, draft)
                 _check_identity(scene, draft)
                 draft = _with_one_off_choice(scene, draft, progress.run_id)
@@ -459,12 +483,15 @@ class GeneratedSceneGraph:
         catalog = scene.catalog
         context = StagingInput(
             directive=directive,
-            backgrounds=sorted(catalog.backgrounds),
+            backgrounds=[directive.staging.background_id]
+            if scene.authored.venues and directive.staging.background_id
+            else sorted(catalog.backgrounds),
             music=sorted(catalog.music),
             expressions={
                 name: sorted(catalog.characters[name]) for name in directive.character_ids
             },
             outfits=scene.outfits,
+            outfit_tags=scene.outfit_tags,
         )
         services = runtime.context
         try:
@@ -479,7 +506,7 @@ class GeneratedSceneGraph:
             # Staging only dresses the scene: the authored background and outfits will do.
             logger.info("staging fallback request_id=%s", directive.request_id)
             return state
-        staging = checked_staging(proposal, directive, catalog, scene)
+        staging = _upset_cues(checked_staging(proposal, directive, catalog, scene), progress)
         draft = progress.draft.model_copy(
             update={"background_id": staging.background_id, "bgm_id": staging.bgm_id}
         )
@@ -561,16 +588,7 @@ class GeneratedSceneGraph:
         recent_events = [turn.known_event() for turn in opening_turns]
         scene = progress.scene
         speaks = PLAYER_ID in authored.character_ids
-        if scene.last_beat:
-            objective = (
-                f"{objective} 장면 목표를 이루면 마무리하는 말로 끝내고, 마무리 뒤에는 말을 더 "
-                "잇지 않는다."
-            )
-        else:
-            objective = (
-                f"{objective} 이 장면은 다음 차례로 이어진다. 작별 인사나 수업·만남을 끝내는 "
-                "말은 하지 않는다."
-            )
+        objective = f"{objective} {_beat_framing(progress, phase)}"
         silent = []
         if phase == "opening":
             reserved = int(progress.draft.decision is not None)
@@ -624,7 +642,9 @@ class GeneratedSceneGraph:
                 remaining_turns=remaining,
                 recent_events=recent_events,
                 choice_id=choice.option.name if choice is not None else None,
-                recap=authored.recap,
+                # The scene's intro narration was shown before any line: don't tell it again.
+                recap=[*authored.recap, f"내레이션: {progress.draft.narration}"],
+                given_names=authored.given_names,
             ),
             characters=progress.characters,
             silent=silent,
@@ -713,9 +733,23 @@ class GeneratedSceneGraph:
 
     def _analyze_choice(self, state: _State, runtime: Runtime[SceneRuntime | None]) -> _State:
         progress = GeneratedSceneProgress.model_validate(state["progress"])
-        choice = progress.choice
-        if choice is None or progress.analysis_status != "pending":
+        if progress.choice is None or progress.analysis_status != "pending":
             return state
+        services = runtime.context
+        if services is not None and services.defer_analysis:
+            # The server scores this choice in the background; the next scene need not wait.
+            return _patch(progress, analysis_status="queued")
+        return self._analysis(progress, services)
+
+    def analyze(
+        self, progress: GeneratedSceneProgress, services: SceneRuntime | None = None
+    ) -> GeneratedSceneProgress:
+        """Score a finished scene's queued choice outside the graph (background analysis)."""
+        pending = progress.model_copy(update={"analysis_status": "pending"})
+        return GeneratedSceneProgress.model_validate(self._analysis(pending, services)["progress"])
+
+    def _analysis(self, progress: GeneratedSceneProgress, services: SceneRuntime | None) -> _State:
+        choice = progress.choice
         turns = progress.reaction.turns if progress.reaction is not None else []
         eligible = set(choice.observer_ids).union(*(turn.observer_ids for turn in turns))
         eligible.discard(PLAYER_ID)
@@ -734,7 +768,6 @@ class GeneratedSceneGraph:
         evidence = {choice.event_id, *(turn.event_id for turn in turns)}
         authored = _authored_relationships(progress.characters, choice, eligible)
         instructions = ANALYSIS_INSTRUCTIONS
-        services = runtime.context
         block_id = progress.reaction.block_id if progress.reaction is not None else None
         for attempt in range(1, ANALYSIS_ATTEMPTS + 1):
             try:
@@ -849,6 +882,32 @@ def _after_block(state: _State, phase: BlockPhase) -> Literal["continue", "done"
     return "continue" if block is not None and block["end_reason"] is None else "done"
 
 
+def _beat_framing(progress: GeneratedSceneProgress, phase: BlockPhase) -> str:
+    """Tie a block to the beat before it, the authored line after it, and the scene's end."""
+    scene = progress.scene
+    parts = []
+    if scene.follows_beat and phase == "opening":
+        parts.append(
+            "같은 장면의 앞 차례가 방금 끝났다. recap 마지막 대사에 바로 이어서 시작하고, 그 말에 "
+            "먼저 반응하거나 매듭지은 뒤 이 목표로 넘어간다. 이유 없이 다른 일로 건너뛰지 않는다."
+        )
+    closing = phase == "reaction" or progress.draft.decision is None
+    if scene.next_line and scene.last_beat and closing:
+        parts.append(
+            f"이 대화가 끝나면 다음 문장이 바로 이어진다: “{scene.next_line}” 이 문장에 나오는 "
+            "물건, 행동, 사실이 대화 안에서 먼저 나와서 자연스럽게 이어지게 한다."
+        )
+    if scene.last_beat:
+        parts.append(
+            "장면 목표를 이루면 마무리하는 말로 끝내고, 마무리 뒤에는 말을 더 잇지 않는다."
+        )
+    else:
+        parts.append(
+            "이 장면은 다음 차례로 이어진다. 작별 인사나 수업·만남을 끝내는 말은 하지 않는다."
+        )
+    return " ".join(parts)
+
+
 def _with_one_off_choice(
     scene: GeneratedSceneInput, draft: SceneDraftProposal, run_id: UUID
 ) -> SceneDraftProposal:
@@ -865,6 +924,22 @@ def _with_one_off_choice(
         raise ValueError(message)
     choices = sorted(decision.choices, key=lambda choice: uuid5(run_id, f"order:{choice.name}").int)
     return draft.model_copy(update={"decision": decision.model_copy(update={"choices": choices})})
+
+
+def _upset_cues(staging: SceneStaging, progress: GeneratedSceneProgress) -> SceneStaging:
+    """Make a heroine who is upset with 율 enter the scene looking it."""
+    cues = dict(staging.character_cues)
+    cast = set(progress.scene.authored.character_ids)
+    for name, character in progress.characters.items():
+        if name not in cast:
+            continue
+        cue = cues.get(name) or CharacterCue()
+        expression = upset_expression(
+            name, character.hidden_affection, cue.expression, character.expressions
+        )
+        if expression != cue.expression:
+            cues[name] = cue.model_copy(update={"expression": expression})
+    return staging.model_copy(update={"character_cues": cues})
 
 
 def _check_identity(scene: GeneratedSceneInput, draft: SceneDraftProposal) -> None:

@@ -19,6 +19,8 @@ class SceneRuntime:
     scene_id: str
     monitor: AgentCallMonitor | None = None
     recall: Recall | None = None
+    # Leave the choice analysis to the server's background pool (see GenerationService).
+    defer_analysis: bool = False
 
     def track(
         self,

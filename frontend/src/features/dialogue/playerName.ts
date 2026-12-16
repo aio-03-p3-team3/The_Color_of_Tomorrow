@@ -67,8 +67,18 @@ export function hideRealName(text: string, name: string) {
 
 /** Placeholders for things the player names in the story, with the name used until then. */
 export const GIVEN_NAMES = {
-  app_name: { placeholder: '{앱이름}', fallback: '한자리', label: '앱 이름' },
+  app_name: { placeholder: '{앱이름}', fallback: '한자리', label: '러닝 모임 신청 앱 이름' },
 } as const;
+
+const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** Fill one given-name placeholder, fixing the particle after it (also after a closing quote). */
+function withGivenName(text: string, placeholder: string, value: string) {
+  return text.replace(
+    new RegExp(`${escapeRegExp(placeholder)}([’'”"」』]?)${PARTICLE}`, 'g'),
+    (_, quote: string, written: string | undefined) => value + quote + particle(value, written),
+  );
+}
 
 /** Fill `{가명}` and the placeholders of things the player named (`{앱이름}`, ...). */
 export function withNames(
@@ -79,7 +89,7 @@ export function withNames(
 ) {
   let filled = withPlayerName(alias ? hideRealName(text, name) : text, name);
   for (const [key, { placeholder, fallback }] of Object.entries(GIVEN_NAMES))
-    filled = filled.replaceAll(placeholder, given[key] ?? fallback);
+    filled = withGivenName(filled, placeholder, given[key] ?? fallback);
   return filled;
 }
 

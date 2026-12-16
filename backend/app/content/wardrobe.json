@@ -1,0 +1,40 @@
+{
+  "heroine_a": {
+    "default": [],
+    "date": [],
+    "bakery": [],
+    "christmas": [
+      "크리스마스"
+    ]
+  },
+  "heroine_b": {
+    "default": [],
+    "date": [],
+    "tutor": [],
+    "christmas": [
+      "크리스마스"
+    ]
+  },
+  "heroine_c": {
+    "default": [],
+    "sportswear": [],
+    "gym": [],
+    "christmas": [
+      "크리스마스"
+    ]
+  },
+  "minjae": {
+    "default": []
+  },
+  "player": {
+    "date": [],
+    "smart_casual": [],
+    "designer_casual": [],
+    "sportswear": [],
+    "under_armour": [],
+    "business_suit": [],
+    "christmas": [
+      "크리스마스"
+    ]
+  }
+}

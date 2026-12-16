@@ -5,7 +5,7 @@ from uuid import UUID, uuid4, uuid5
 from sqlalchemy import Connection, func, insert, select, update
 
 from app.affection import STARTING_AFFECTION, apply_affection
-from app.agents.scene_state import GeneratedPosition, SceneFact
+from app.agents.scene_state import GeneratedPosition, GeneratedSceneProgress, SceneFact
 from app.memory import remember_choice, store_memories
 from app.scenario_content import ChoiceRequest, Expression, Observation, StoryEvent
 from app.scenario_runtime import Cursor, Position, ScenarioEvent, Timeline, Transition
@@ -220,6 +220,55 @@ class HistoryWriter:
                 "generated": position,
             }
         )
+
+    def record_analysis(
+        self, scored: GeneratedSceneProgress, before: GeneratedSceneProgress
+    ) -> bool:
+        """
+        Write a choice analysis that finished after its scene was already committed.
+
+        Affection moves by the analysed change on top of the stored score, so a scene that
+        was committed meanwhile keeps its own changes. Writing the same analysis twice is a
+        no-op (the event ID is derived from the choice).
+        """
+        choice = scored.choice
+        if choice is None or scored.analysis_status not in ("accepted", "deferred"):
+            return False
+        event_id = uuid5(choice.event_id, "analysis")
+        exists = self.connection.execute(
+            select(game_events.c.id).where(game_events.c.id == event_id)
+        ).scalar_one_or_none()
+        run_id = self.connection.execute(
+            select(game_events.c.scene_run_id).where(game_events.c.id == choice.event_id)
+        ).scalar_one_or_none()
+        if exists is not None or run_id is None:
+            return False
+        proposal = scored.analysis
+        self._append(
+            run_id,
+            "choice_analysis",
+            {
+                "choice_event_id": str(choice.event_id),
+                "label": choice.option.label,
+                "status": scored.analysis_status,
+                "proposal": proposal.model_dump(mode="json") if proposal is not None else None,
+            },
+            event_id=event_id,
+        )
+        remember_choice(self.connection, self.session_id, scored)
+        self._apply_affection(
+            {
+                name: delta
+                for name, character in scored.characters.items()
+                if name in before.characters
+                and (
+                    delta := round(
+                        character.hidden_affection - before.characters[name].hidden_affection
+                    )
+                )
+            }
+        )
+        return True
 
     def _record_generated_turns(
         self, run_id: UUID, position: GeneratedPosition, previous_position: GeneratedPosition | None

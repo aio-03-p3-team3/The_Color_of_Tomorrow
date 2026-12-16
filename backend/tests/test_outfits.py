@@ -5,7 +5,7 @@
 from datetime import date
 from uuid import uuid4
 
-from app.outfits import Wardrobe, candidates, dress, location_group, options
+from app.outfits import Wardrobe, candidates, described, dress, location_group, options, tags
 from app.scenario_content import Condition, EventContent
 from app.scenario_runtime import Cursor, ScenarioEvent, Timeline
 
@@ -20,21 +20,36 @@ def test_location_group_reads_the_background_prefix() -> None:
     assert location_group("bakery_evening_snow") == "bakery"
     assert location_group("study_room_evening") == "study_room"
     assert location_group("fitness_gym_evening") == "fitness"
+    assert location_group("myeongdong_night_snow") == "christmas"
+    assert location_group("jamsil_christmas_market_night_snow") == "christmas"
+    assert location_group("namsan_tower_night_snow") == "christmas"
     assert location_group(None) == "everyday"
 
 
-def test_each_place_offers_outfit_candidates() -> None:
-    """List the outfits a character may wear in each location group."""
-    assert candidates("player", "everyday") == ["smart_casual", "designer_casual"]
+def test_every_outfit_in_the_folder_is_a_candidate() -> None:
+    """Offer the whole wardrobe off the sports ground, and only exercise clothes on it."""
+    everyday = ["date", "smart_casual", "designer_casual", "business_suit"]
+    assert candidates("player", "everyday") == everyday
+    assert candidates("player", "date") == everyday
     assert candidates("player", "sports") == ["sportswear", "under_armour"]
-    assert candidates("heroine_a", "date") == ["date"]
-    assert candidates("heroine_c", "date") == ["default"]
-    assert candidates("heroine_c", "sports") == ["sportswear"]
-    assert candidates("heroine_a", "bakery") == ["bakery"]
-    assert candidates("heroine_b", "study_room") == ["tutor"]
-    assert candidates("heroine_c", "fitness") == ["gym"]
     assert candidates("player", "fitness") == ["sportswear", "under_armour"]
+    assert candidates("heroine_a", "date") == ["default", "date", "bakery"]
+    assert candidates("heroine_c", "date") == ["default"]
+    assert candidates("heroine_c", "fitness") == ["sportswear", "gym"]
+    # A single outfit leaves nothing to choose.
     assert candidates("minjae", "everyday") == []
+
+
+def test_outfits_are_described_by_tags() -> None:
+    """Tag outfits from their names so staging can match them to the place and time."""
+    assert tags("player", "business_suit") == ["정장"]
+    assert tags("player", "smart_casual") == ["캐주얼"]
+    assert "운동" in tags("player", "under_armour")
+    assert tags("heroine_b", "tutor") == ["과외"]
+    assert tags("heroine_a", "default") == ["평상복"]
+    # A new folder with an unknown name is everyday wear.
+    assert tags("heroine_a", "winter_coat") == ["평상복"]
+    assert described("player", ["date"]) == {"date": ["데이트"]}
 
 
 def test_staging_picks_once_and_the_outfit_stays_for_the_day() -> None:
@@ -46,7 +61,7 @@ def test_staging_picks_once_and_the_outfit_stays_for_the_day() -> None:
     assert later.outfits()["player"] == "designer_casual"
     # Staging is shown only the kept outfit for that place.
     assert options("player", later, DAY, "classroom_day") == ["designer_casual"]
-    assert options("player", later, DAY, "cafe_023") == ["date", "designer_casual"]
+    assert options("player", later, DAY, "cafe_023") == candidates("player", "date")
 
 
 def test_changing_place_changes_clothes_and_a_new_day_picks_again() -> None:
@@ -87,11 +102,37 @@ def test_context_outfits_are_worn_only_at_their_locations() -> None:
     assert track.outfits()["heroine_c"] == "sportswear"
 
 
+def test_finale_outfits_are_reserved_for_christmas_scenes() -> None:
+    """The final date and ending keep the matching Christmas clothes for both characters."""
+    for letter, background in (
+        ("a", "myeongdong_night_snow"),
+        ("b", "jamsil_christmas_market_night_snow"),
+        ("c", "namsan_tower_night_snow"),
+    ):
+        heroine = f"heroine_{letter}"
+        assert candidates(heroine, "christmas") == ["christmas"]
+        assert "christmas" not in candidates(heroine, "date")
+        worn = dress(Wardrobe(), "2026-12-25", background, [heroine])
+        assert worn.outfits() == {"player": "christmas", heroine: "christmas"}
+        assert dress(worn, "2026-12-25", background, [heroine]).outfits() == worn.outfits()
+
+
 def test_fixed_scenes_without_staging_still_pick_a_candidate() -> None:
-    """Pick a candidate by date when no staging agent ran for the scene."""
+    """Pick a preferred candidate by date when no staging agent ran for the scene."""
     worn = dress(Wardrobe(), DAY, "palace_office_morning", ["minjae"]).outfits()
-    assert worn["player"] in candidates("player", "everyday")
+    assert worn["player"] in ["smart_casual", "designer_casual"]
     assert "minjae" not in worn
+    cafe = dress(Wardrobe(), DAY, "cafe_023", ["heroine_a"]).outfits()
+    assert cafe == {"player": "date", "heroine_a": "date"}
+
+
+def test_staging_may_pick_any_outfit_for_the_place() -> None:
+    """A suit picked for the palace is worn, even though no rule lists it there."""
+    palace = dress(Wardrobe(), DAY, "palace_office_morning", [], {"player": "business_suit"})
+    assert palace.outfits()["player"] == "business_suit"
+    # Exercise clothes are refused off the sports ground.
+    cafe = dress(Wardrobe(), DAY, "cafe_023", [], {"player": "under_armour"})
+    assert cafe.outfits()["player"] != "under_armour"
 
 
 def _event(name: str, background: str, required: Condition | None = None) -> ScenarioEvent:

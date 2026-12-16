@@ -20,10 +20,11 @@ import {
 } from './api/client';
 import { type GameActions, GameScreen } from './features/game/GameScreen';
 import { SaveList } from './features/game/SaveList';
+import { OpsScreen } from './features/ops/OpsScreen';
 import { StartScreen } from './features/start-screen/StartScreen';
 
 type Mode =
-  | { kind: 'title'; saves?: SaveSlot[] }
+  | { kind: 'title'; saves?: SaveSlot[]; ops?: boolean }
   | {
       kind: 'server';
       game: GameConnection;
@@ -136,7 +137,16 @@ export function App() {
     );
   return (
     <>
-      <StartScreen onStart={start} onResume={resume} onLoad={openSaves} />
+      <StartScreen
+        onStart={start}
+        onResume={resume}
+        onLoad={openSaves}
+        onOps={async () => {
+          setMode({ kind: 'title', ops: true });
+          return undefined;
+        }}
+      />
+      {mode.kind === 'title' && mode.ops && <OpsScreen onClose={toTitle} />}
       {mode.kind === 'title' && mode.saves && (
         <SaveList saves={mode.saves} onPick={load} onDelete={removeSave} onClose={toTitle} />
       )}

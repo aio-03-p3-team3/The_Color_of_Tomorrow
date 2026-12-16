@@ -33,11 +33,11 @@ class Settings(BaseSettings):
     # AutoHealing (app/recovery.py). Seconds one call may take: lines and reactions, which the
     # player waits for, and the Director's plan and draft, mostly written ahead in the background.
     openai_timeout_seconds: Annotated[float, Field(gt=0)] = 8
-    openai_planning_timeout_seconds: Annotated[float, Field(gt=0)] = 30
+    openai_planning_timeout_seconds: Annotated[float, Field(gt=0)] = 15
     # Retries of a call that timed out or failed (network, 429, 5xx) before giving up.
     openai_retries: Annotated[int, Field(ge=0, le=5)] = 2
     # The longest a player waits for one step before the urgent-call interlude takes over.
-    scene_wait_seconds: Annotated[float, Field(gt=0)] = 40
+    scene_wait_seconds: Annotated[float, Field(gt=0)] = 25
 
 
 @lru_cache
