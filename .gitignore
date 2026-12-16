@@ -4,6 +4,9 @@
 !.env.example
 !.env.prod.example
 
+# macOS metadata
+.DS_Store
+
 # Frontend
 node_modules/
 dist/
