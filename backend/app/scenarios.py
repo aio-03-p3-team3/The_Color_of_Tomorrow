@@ -17,11 +17,13 @@ from app.scenario_content import (
     AssetCatalog,
     ChoiceRequest,
     Condition,
+    ContentStep,
     Dialogue,
     DraftEvent,
     EndingStep,
     Expression,
     GenerateDialogue,
+    Narration,
     Observation,
     ScenarioDraft,
     StoryEvent,
@@ -484,6 +486,144 @@ def prologue_v8() -> ScenarioDraft:
         second = markers[1]
         second.objective = TRACK_SECOND_OBJECTIVE
         second.fallback_narration = "율의 손목시계가 짧게 진동한다."
+    return draft
+
+
+CHOICE_LINES = {
+    "laps_bet": "그럼 내기할래요? 누가 더 오래 뛰나.",
+    "ask_tip": "그럼 어떻게 뛰어야 하는데요?",
+    "keep_cool": "걱정 마요. 아직 여유 있으니까.",
+    "admit_mistake": "확인은… 안 했습니다. 그냥 다시 눌렀어요.",
+    "ask_question": "실패했는지는 어떻게 확인하는 겁니까?",
+    "deflect": "보통은 누가 알려 줘서요.",
+    "summary_check": "응답이 없으면 먼저 실패했는지부터 확인한다.",
+    "summary_joke": "진동벨은 제가 들고 기다리죠.",
+    "summary_ask": "확인하는 방법, 한 번만 더 알려 주세요.",
+}
+
+
+def prologue_v9() -> ScenarioDraft:
+    """Give each authored option the line 율 actually says when it is picked."""
+    draft = prologue_v8()
+    draft.version = 9
+    for event in draft.events:
+        for step in event.content.steps:
+            decision = step.decision if isinstance(step, GenerateDialogue) else step
+            if not isinstance(decision, ChoiceRequest):
+                continue
+            for option in decision.choices:
+                option.line = CHOICE_LINES.get(option.name, option.line)
+    return draft
+
+
+HEROINE_A_PERSONA = (
+    "한서윤. SK엔코아 동기이자 2인 프로젝트 짝, 화면 설계 담당. 주말엔 가족 빵집 일을 돕는다. "
+    "누구에게나 다정하고 작은 변화를 잘 알아챈다. 조심스러운 해요체로 시작해 동갑인 걸 안 뒤로는 "
+    "반말을 쓴다. 정말 속상하면 다시 존댓말을 쓴다. 율을 부를 때는 '{가명}'이라고 쓴다."
+)
+
+# 12/1~12/3 다듬기: 첫 만남마다 누가 누구인지, 왜 거기 있는지부터 분명하게.
+OPENING_LINES = [
+    {"type": "narration", "text": "35분 뒤, 궁의 차는 온유동 골목 하나 전에서 멈췄다."},
+]
+CLASSROOM_TAIL = [
+    {
+        "type": "dialogue",
+        "speaker_id": "heroine_a",
+        "text": "저는 한서윤이에요. 2인 실습은 옆자리끼리 짝이래요.",
+    },
+    {"type": "dialogue", "speaker_id": "player", "text": "{가명}입니다. 잘 부탁합니다."},
+    {
+        "type": "narration",
+        "text": "궁에서는 아무도 내 옆자리를 묻지 않는다. 여기서는 그게 첫 규칙이었다.",
+    },
+]
+FIRST_MEETING_SETUP = {
+    "track_first_meeting": (
+        "율은 궁 일정 틈에 체력 관리를 하러 동네 체육관에 처음 왔다. 달리와는 처음 보는 사이다. "
+    ),
+    "study_first_lesson": (
+        "율이 따로 구한 개인 과외 첫 시간이다. 도희가 자기를 현업 개발자 석도희라고 짧게 소개한다. "
+    ),
+}
+MEETING_INTROS = {
+    "track_first_meeting": "학원 수업이 끝난 저녁, 궁에 돌아가기 전 한 시간이 비었다.",
+    "study_first_lesson": "학원에서 못 따라간 부분을 메우려고, 따로 과외를 구했다.",
+}
+
+
+def prologue_v10() -> ScenarioDraft:
+    """설정집 연표대로 12/4~12/25까지 잇고, 12/1~12/3 첫 만남을 매끄럽게 다듬는다."""
+    draft = prologue_v9()
+    draft.version = 10
+    draft.events = [event for event in draft.events if event.name != "to_be_continued"]
+    for event in draft.events:
+        steps = event.content.steps
+        if event.name == "classroom_first_signup":
+            event.content.steps = [
+                *[Narration.model_validate(step) for step in OPENING_LINES],
+                *steps,
+                *TypeAdapter(list[ContentStep]).validate_python(CLASSROOM_TAIL),
+            ]
+        if event.name in FIRST_MEETING_SETUP:
+            first = next(step for step in steps if isinstance(step, GenerateDialogue))
+            first.objective = FIRST_MEETING_SETUP[event.name] + first.objective
+            steps.insert(1, Narration(type="narration", text=MEETING_INTROS[event.name]))
+    manuscript = (
+        files("app")
+        .joinpath("content", "december_v10.json")
+        .read_text(encoding="utf-8")
+        .replace("PLAYER_PERSONA", PLAYER_PERSONA)
+        .replace("HEROINE_A_PERSONA", HEROINE_A_PERSONA)
+        .replace("HEROINE_B_PERSONA", HEROINE_B_PERSONA)
+        .replace("HEROINE_C_PERSONA", HEROINE_C_PERSONA)
+    )
+    december = TypeAdapter(list[DraftEvent]).validate_json(manuscript)
+    draft.events = [*draft.events, *december]
+    draft.catalog.backgrounds |= {
+        event.content.background_id for event in december if event.content.background_id
+    }
+    draft.end_date = date(2026, 12, 25)
+    return draft
+
+
+HANJARI_ASK = (
+    "서윤이 2인 프로젝트 주제가 막막하다고 말한다. 율이 어제 체육관 러닝 모임 신청이 종이 "
+    "명단이라 매번 꼬인다는 얘기를 꺼내고, 서윤이 '모임 신청 앱'을 떠올린다. 서윤이 이름은 "
+    "율이 지어 달라며 노트를 내미는 데서 멈춘다. 앱 이름을 먼저 제안하지 않는다."
+)
+HANJARI_NAMED = (
+    "율이 지은 앱 이름은 '{앱이름}'이다. 서윤이 그 이름을 한 번 소리 내어 불러 보고 마음에 들어 "
+    "한다. 서윤은 신청 화면을, 율은 신청 처리를 맡는다. 서윤이 첫 시험 사용자로 러닝 모임 운영진을 "
+    "찾자고 하고, 율은 트랙의 그 사람(달리)을 떠올린다. 학원·과외·운동이 한 프로젝트로 이어진다."
+)
+
+
+def prologue_v11() -> ScenarioDraft:
+    """앱 이름처럼 무언가에 이름을 짓는 순간은 플레이어가 직접 입력한다."""
+    draft = prologue_v10()
+    draft.version = 11
+    renamed = (
+        TypeAdapter(list[DraftEvent]).dump_json(draft.events).decode().replace("한자리", "{앱이름}")
+    )
+    draft.events = TypeAdapter(list[DraftEvent]).validate_json(renamed)
+    pitch = next(event for event in draft.events if event.name == "hanjari_pitch")
+    pitch.content.title = "앱 이름 짓기"
+    opening, start, named = pitch.content.steps
+    start.objective = HANJARI_ASK
+    start.player_input = None
+    start.reaction_turns = None
+    start.turn_limit = 2
+    start.fallback_narration = "서윤이 노트 여백에 네모 칸 하나를 그리고 펜을 내민다."
+    named.objective = HANJARI_NAMED
+    named.fallback_narration = "서윤이 화면 맨 위에 앱 이름을 크게 적는다."
+    pitch.content.steps = [
+        opening,
+        start,
+        Narration(type="narration", text="앱 이름을 입력하세요.", input="app_name"),
+        Narration(type="narration", text="노트 여백의 네모 칸에 이름을 적었다. ‘{앱이름}’."),  # noqa: RUF001
+        named,
+    ]
     return draft
 
 

@@ -281,7 +281,10 @@ class Timeline:
         elif isinstance(step, ChoiceRequest):
             line = Line(text=step.prompt)
             if not cursor.ended:
-                choices = [Choice(id=option.name, label=option.label) for option in step.choices]
+                choices = [
+                    Choice(id=option.name, label=option.label, line=option.line)
+                    for option in step.choices
+                ]
         elif isinstance(step, EndingStep):
             result = _ending_text(step, cursor, affection)
             line = Line(text=result.text, speaker_id=result.result.target_id)
@@ -376,7 +379,11 @@ def _generated_line(
                 text=decision.prompt, speaker_id="player", input=None if ended else "chat"
             ), []
         choices = (
-            [] if ended else [Choice(id=item.name, label=item.label) for item in decision.choices]
+            []
+            if ended
+            else [
+                Choice(id=item.name, label=item.label, line=item.line) for item in decision.choices
+            ]
         )
         return Line(text=decision.prompt), choices
     if generated.beat == "turn" and last is not None:

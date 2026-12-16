@@ -4,8 +4,10 @@ import {
   chatGame,
   chooseGame,
   connectGame,
+  deleteSave,
   GameApiError,
   type GameConnection,
+  type GivenNames,
   listSaves,
   loadSave,
   type ResumedGame,
@@ -13,6 +15,7 @@ import {
   type SaveSlot,
   type SessionView,
   saveGame,
+  saveGivenName,
   savePlayerName,
 } from './api/client';
 import { type GameActions, GameScreen } from './features/game/GameScreen';
@@ -21,10 +24,22 @@ import { StartScreen } from './features/start-screen/StartScreen';
 
 type Mode =
   | { kind: 'title'; saves?: SaveSlot[] }
-  | { kind: 'server'; game: GameConnection; view: SessionView; playerName?: string };
+  | {
+      kind: 'server';
+      game: GameConnection;
+      view: SessionView;
+      playerName?: string;
+      givenNames?: GivenNames;
+    };
 
 const OFFLINE_MESSAGE =
   '게임 서버(api)에 닿지 못했습니다. 저장소 루트에서 make dev-up으로 실행해 주세요. docker compose up만 하면 api 포트(8000)가 열리지 않습니다.';
+
+/** The saves left after one is deleted; none left closes the list. */
+function remaining(saves: SaveSlot[], deleted: SaveSlot): SaveSlot[] | undefined {
+  const left = saves.filter((item) => item.id !== deleted.id);
+  return left.length > 0 ? left : undefined;
+}
 
 /** Explain why the server game could not start instead of silently playing offline. */
 function serverProblem(error: unknown) {
@@ -39,6 +54,7 @@ function bind(game: GameConnection): GameActions {
     advance: (revision) => advanceGame(game, revision),
     choose: (revision, choiceId) => chooseGame(game, revision, choiceId),
     saveName: (name) => savePlayerName(game, name),
+    saveGivenName: (key, name) => saveGivenName(game, key, name),
     save: (revision) => saveGame(game, revision),
     chat: (revision, text) => chatGame(game, revision, text),
   };
@@ -48,8 +64,8 @@ export function App() {
   const [mode, setMode] = useState<Mode>({ kind: 'title' });
   const actions = useMemo(() => (mode.kind === 'server' ? bind(mode.game) : null), [mode]);
   const toTitle = () => setMode({ kind: 'title' });
-  const play = ({ game, view, playerName }: ResumedGame) =>
-    setMode({ kind: 'server', game, view, playerName: playerName ?? undefined });
+  const play = ({ game, view, playerName, givenNames }: ResumedGame) =>
+    setMode({ kind: 'server', game, view, playerName: playerName ?? undefined, givenNames });
 
   async function start() {
     try {
@@ -84,6 +100,19 @@ export function App() {
     }
   }
 
+  async function removeSave(save: SaveSlot) {
+    try {
+      await deleteSave(save.id);
+      setMode((current) =>
+        current.kind === 'title' && current.saves
+          ? { kind: 'title', saves: remaining(current.saves, save) }
+          : current,
+      );
+    } catch (error) {
+      console.warn(error);
+    }
+  }
+
   async function load(save: SaveSlot) {
     try {
       play(await loadSave(save.id));
@@ -100,6 +129,7 @@ export function App() {
         focusOnMount
         initialView={mode.view}
         initialPlayerName={mode.playerName}
+        initialGivenNames={mode.givenNames}
         actions={actions}
         onReturn={toTitle}
       />
@@ -108,7 +138,7 @@ export function App() {
     <>
       <StartScreen onStart={start} onResume={resume} onLoad={openSaves} />
       {mode.kind === 'title' && mode.saves && (
-        <SaveList saves={mode.saves} onPick={load} onClose={toTitle} />
+        <SaveList saves={mode.saves} onPick={load} onDelete={removeSave} onClose={toTitle} />
       )}
     </>
   );

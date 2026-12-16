@@ -24,7 +24,7 @@ class Narration(ContentModel):
 
     type: Literal["narration"]
     text: Text
-    input: Literal["name"] | None = None
+    input: Literal["name", "app_name"] | None = None
 
 
 class Dialogue(ContentModel):
@@ -60,6 +60,8 @@ class Option(ContentModel):
 
     name: Name
     label: Text
+    # What 율 actually says when this option is picked, in his own voice ("어떻게 뛰면 돼요?").
+    line: Text | None = None
     jump_to: Name | None = None
     affection_delta: dict[Name, AffectionDelta] | None = None
 

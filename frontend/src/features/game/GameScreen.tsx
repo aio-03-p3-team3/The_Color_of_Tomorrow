@@ -1,12 +1,17 @@
 import { BookOpen, House, Play, Save, X } from 'lucide-react';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { SessionView } from '../../api/client';
+import type { GivenNameKey, GivenNames, SessionView } from '../../api/client';
 import { resolveBackground } from '../dialogue/backgrounds';
 import { DialogueBox } from '../dialogue/DialogueBox';
 import { fitPages } from '../dialogue/fitText';
 import { NameInput } from '../dialogue/NameInput';
 import { narrationPages } from '../dialogue/pages';
-import { DEFAULT_PLAYER_NAME, withPlayerName } from '../dialogue/playerName';
+import {
+  checkGivenName,
+  DEFAULT_PLAYER_NAME,
+  GIVEN_NAMES,
+  withNames,
+} from '../dialogue/playerName';
 import { assetUrl } from '../dialogue/prologue';
 import { useAdvanceKeys } from '../dialogue/useAdvanceKeys';
 import { ChatLine } from './ChatLine';
@@ -19,6 +24,7 @@ export interface GameActions {
   advance: (revision: number) => Promise<SessionView>;
   choose: (revision: number, choiceId: string) => Promise<SessionView>;
   saveName: (name: string) => Promise<string>;
+  saveGivenName?: (key: GivenNameKey, name: string) => Promise<GivenNames>;
   save: (revision: number) => Promise<unknown>;
   chat: (revision: number, text: string) => Promise<SessionView>;
 }
@@ -31,6 +37,8 @@ interface GameScreenProps {
   focusOnMount?: boolean;
   /** The alias saved earlier, when continuing or loading a game. */
   initialPlayerName?: string;
+  /** Names the player already gave things (the app, ...). */
+  initialGivenNames?: GivenNames;
 }
 
 interface HistoryLine {
@@ -47,12 +55,12 @@ function formatDate(date: string) {
   return month && day ? `${month}월 ${day}일` : date;
 }
 
-function lineOf(view: SessionView, name: string) {
+function lineOf(view: SessionView, fill: (text: string) => string) {
   const source = view.scene.lines.at(-1);
   return {
     speakerId: source?.speaker_id ?? undefined,
     speaker: speakerName(source?.speaker_id),
-    text: withPlayerName(source?.text ?? '', name),
+    text: fill(source?.text ?? ''),
     input: source?.input ?? undefined,
   };
 }
@@ -64,11 +72,13 @@ export function GameScreen({
   animateText = true,
   focusOnMount = false,
   initialPlayerName,
+  initialGivenNames,
 }: GameScreenProps) {
   const [view, setView] = useState(initialView);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [playerName, setPlayerName] = useState(initialPlayerName);
+  const [givenNames, setGivenNames] = useState<GivenNames>(initialGivenNames ?? {});
   const [notice, setNotice] = useState('');
   const [visibleLength, setVisibleLength] = useState(0);
   const [auto, setAuto] = useState(false);
@@ -87,9 +97,10 @@ export function GameScreen({
   const stage = useRef<HTMLElement>(null);
 
   const name = playerName ?? DEFAULT_PLAYER_NAME;
+  const fill = (text: string) => withNames(text, name, givenNames);
   const beat = echo
     ? { speakerId: 'player', speaker: speakerName('player'), text: echo, input: undefined }
-    : lineOf(view, name);
+    : lineOf(view, fill);
   const choices = !echo && view.status === 'awaiting_choice' ? view.scene.choices : [];
   // Narration reads one sentence per page, and any text longer than the fixed box is split
   // into pages that fit; the server is asked for the next beat after the last page.
@@ -106,7 +117,11 @@ export function GameScreen({
   const lastPage = part >= pages.length - 1;
   const line = { ...beat, text: pages[Math.min(part, pages.length - 1)] };
   const ended = !echo && view.status === 'ended';
-  const waitingForName = line.input === 'name' && playerName === undefined;
+  // The thing being named on this line, when it is a naming line (the app, ...).
+  const naming = line.input === 'app_name' ? line.input : undefined;
+  const waitingForName =
+    (line.input === 'name' && playerName === undefined) ||
+    (naming !== undefined && givenNames[naming] === undefined);
   const waitingForChat = line.input === 'chat' && !ended;
   const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const revealing =
@@ -225,12 +240,17 @@ export function GameScreen({
     waitingForChat,
   ]);
 
-  function choose(choiceId: string, label: string) {
-    setEcho(label);
+  function choose(choiceId: string, line: string | undefined) {
+    // Show 율's spoken line for the option (not the button's action text), when there is one.
+    if (!line) {
+      void run(() => actions.choose(view.revision, choiceId));
+      return;
+    }
+    setEcho(line);
     setVisibleLength(0);
     setHistory((lines) => [
       ...lines,
-      { key: `choice:${view.revision}`, speaker: '율', text: label },
+      { key: `choice:${view.revision}`, speaker: '율', text: line },
     ]);
     void run(() => actions.choose(view.revision, choiceId), true);
   }
@@ -243,8 +263,17 @@ export function GameScreen({
   }
 
   async function submitName(chosen: string) {
-    const saved = await actions.saveName(chosen).catch(() => chosen);
-    setPlayerName(saved);
+    if (naming) {
+      const key = naming;
+      const saved = await (actions.saveGivenName?.(key, chosen) ?? Promise.reject()).catch(() => ({
+        ...givenNames,
+        [key]: chosen,
+      }));
+      setGivenNames(saved);
+    } else {
+      const saved = await actions.saveName(chosen).catch(() => chosen);
+      setPlayerName(saved);
+    }
     await run(() => actions.advance(view.revision));
   }
 
@@ -328,9 +357,9 @@ export function GameScreen({
             <button
               type="button"
               disabled={busy}
-              onClick={() => choose(choice.id, withPlayerName(choice.label, name))}
+              onClick={() => choose(choice.id, choice.line ? fill(choice.line) : undefined)}
             >
-              {withPlayerName(choice.label, name)}
+              {fill(choice.label)}
             </button>
           </li>
         ))}
@@ -369,7 +398,7 @@ export function GameScreen({
         <header className="dialogue-stage__header">
           <div className="dialogue-stage__chapter">
             <p>{formatDate(view.scene.date)}</p>
-            <h1>{view.scene.title}</h1>
+            <h1>{fill(view.scene.title)}</h1>
           </div>
           <nav className="dialogue-stage__tools" aria-label="대화 메뉴">
             <button type="button" disabled={busy} onClick={save}>
@@ -422,7 +451,18 @@ export function GameScreen({
             waitingForChat && !busy ? (
               <ChatLine prompt={line.text} disabled={busy} onSend={sendChat} />
             ) : settled && waitingForName && !busy ? (
-              <NameInput prompt={line.text} onSubmit={submitName} />
+              naming ? (
+                <NameInput
+                  key={naming}
+                  prompt={line.text}
+                  label={GIVEN_NAMES[naming].label}
+                  fallback={GIVEN_NAMES[naming].fallback}
+                  check={(value) => checkGivenName(value, GIVEN_NAMES[naming].fallback)}
+                  onSubmit={submitName}
+                />
+              ) : (
+                <NameInput prompt={line.text} onSubmit={submitName} />
+              )
             ) : undefined
           }
         >
@@ -446,7 +486,7 @@ export function GameScreen({
           {history.map(({ key, speaker, text }) => (
             <li key={key}>
               <strong>{speaker ?? '내레이션'}</strong>
-              <p>{withPlayerName(text, name)}</p>
+              <p>{fill(text)}</p>
             </li>
           ))}
         </ol>

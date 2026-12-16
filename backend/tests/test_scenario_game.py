@@ -26,12 +26,12 @@ from app.affection import (
     qualifies_for_couple,
 )
 from app.main import app
-from app.scenario_content import Narration
+from app.scenario_content import ChoiceRequest, EndingStep, GenerateDialogue, Narration
 from app.scenario_runtime import Cursor, Timeline
 from app.scenarios import (
     InvalidScenarioError,
     prologue_v1,
-    prologue_v8,
+    prologue_v10,
     register_and_publish,
     validate_draft,
 )
@@ -529,20 +529,33 @@ def test_affection_scale_is_clamped_between_minus_two_and_ten() -> None:
 
 async def test_default_story_lets_the_director_write_first_meetings(client: AsyncClient) -> None:
     """Hand the 12/2 and 12/3 first meetings to the Director, next scene first."""
-    draft = prologue_v8()
-    assert "경호원" not in draft.model_dump_json()
+    draft = prologue_v10()
+    options = [
+        option
+        for event in draft.events
+        for step in event.content.steps
+        if isinstance(step, GenerateDialogue) and step.decision is not None
+        for option in step.decision.choices
+    ]
+    assert options
+    assert all(option.line for option in options)
+    assert not any(
+        "경호원" in event.model_dump_json()
+        for event in draft.events
+        if event.game_date.day <= 3  # noqa: PLR2004
+    )
     validate_draft(draft)
-    assert [event.name for event in draft.events] == [
+    assert [event.name for event in draft.events][:5] == [
         "palace_briefing",
         "classroom_first_signup",
         "track_first_meeting",
         "study_first_lesson",
-        "to_be_continued",
+        "hanjari_pitch",
     ]
     meetings = {
         event.name: (str(event.game_date), event.content.character_ids)
         for event in draft.events
-        if event.content.mode == "generated"
+        if event.content.mode == "generated" and event.game_date.day <= 3  # noqa: PLR2004
     }
     assert meetings == {
         "track_first_meeting": ("2026-12-02", ["player", "heroine_c"]),
@@ -571,7 +584,7 @@ async def test_default_story_lets_the_director_write_first_meetings(client: Asyn
         )
     rounds = []
     upcoming = timeline.next_marker(cursor)
-    while upcoming is not None:
+    while upcoming is not None and timeline.by_id[upcoming.event_id].date.day <= 3:  # noqa: PLR2004
         marker = timeline.marker(upcoming)
         rounds.append((timeline.by_id[upcoming.event_id].name, marker.player_input))
         upcoming = timeline.next_marker(upcoming)
@@ -582,3 +595,86 @@ async def test_default_story_lets_the_director_write_first_meetings(client: Asyn
         ("study_first_lesson", "choice"),
         ("study_first_lesson", "chat"),
     ]
+
+
+def _route(picks: dict[str, str]) -> list[str]:
+    """Walk the published December skeleton the way the runtime picks the next scene."""
+    draft = prologue_v10()
+    events = sorted(draft.events, key=lambda event: event.slot)
+    decisions: dict[str, list[str]] = {}
+    walked = []
+    for event in events:
+        if event.required is not None and not event.required.matches(decisions):
+            continue
+        walked.append(event.name)
+        for step in event.content.steps:
+            decision = step.decision if isinstance(step, GenerateDialogue) else step
+            if isinstance(decision, ChoiceRequest) and decision.name in picks:
+                decisions.setdefault(event.name, []).append(picks[decision.name])
+        if isinstance(event.content.steps[-1], EndingStep):
+            break
+    return walked
+
+
+@pytest.mark.parametrize("letter", ["a", "b", "c"])
+def test_december_skeleton_follows_one_route_to_its_ending(letter: str) -> None:
+    """Free evenings branch, the blank card locks one route, and 12/25 picks one of 7 endings."""
+    picks = {
+        "free_time_05_pick": f"free_time_05_{letter}",
+        "free_time_09_pick": "free_time_09_a",
+        "free_time_12_pick": "free_time_12_c",
+        "blank_card_pick": f"card_{letter}",
+        f"repair_{letter}": "repair_record",
+        f"confession_{letter}": "ask_out",
+    }
+    walked = _route(picks)
+    assert walked[4:6] == ["hanjari_pitch", "free_time_05"]
+    assert f"free05_{letter}" in walked
+    assert {"free09_a", "free12_c", "demo_failure", "rehearsal_notice"} <= set(walked)
+    route = [name for name in walked if name.endswith(f"_{letter}")]
+    assert route[-8:] == [
+        f"{scene}_{letter}"
+        for scene in (
+            "date",
+            "news",
+            "action",
+            "reconnect",
+            "reveal",
+            "repair",
+            "christmas",
+            "confession",
+        )
+    ] or route[-9:-1] == [
+        f"{scene}_{letter}"
+        for scene in (
+            "date",
+            "news",
+            "action",
+            "reconnect",
+            "reveal",
+            "repair",
+            "christmas",
+            "confession",
+        )
+    ]
+    assert walked[-1] == f"ending_couple_{letter}"
+    others = {"a", "b", "c"} - {letter}
+    assert not any(name.startswith(("date_", "reveal_")) and name[-1] in others for name in walked)
+    assert _route({**picks, f"repair_{letter}": "postpone"})[-1] == f"ending_open_{letter}"
+    assert _route({**picks, f"confession_{letter}": "stay"})[-1] == f"ending_colleague_{letter}"
+
+
+async def test_delete_snapshot_only_for_its_owner(client: AsyncClient) -> None:
+    """Delete a save from the list; another account cannot, and the session stays playable."""
+    headers = await account_headers(client, f"{uuid4().hex}@example.com")
+    stranger = await account_headers(client, f"{uuid4().hex}@example.com")
+    first = await start_game(client, headers)
+    stop, _ = await play_to_stop(client, headers, first)
+    saved = await _save_snapshot(client, headers, stop)
+    path = f"/api/game/snapshots/{saved['id']}"
+    assert (await client.delete(path, headers=stranger)).status_code == HTTPStatus.NOT_FOUND
+    assert (await client.delete(path, headers=headers)).status_code == HTTPStatus.NO_CONTENT
+    assert (await client.get("/api/game/snapshots", headers=headers)).json() == []
+    assert (await client.delete(path, headers=headers)).status_code == HTTPStatus.NOT_FOUND
+    resumed = await client.get(f"{ROOT}/latest", headers=headers)
+    assert resumed.status_code == HTTPStatus.OK, resumed.text

@@ -60,3 +60,9 @@ def restore_snapshot(
 ) -> SessionView:
     """Resume a snapshot in a fresh session belonging to the current account."""
     return SnapshotStore(store.engine).restore(snapshot_id, command.client_request_id, owner)
+
+
+@router.delete("/snapshots/{snapshot_id}", status_code=HTTPStatus.NO_CONTENT)
+def delete_snapshot(snapshot_id: UUID, owner: AccountOwner, store: Store) -> None:
+    """Delete one of the current account's saves."""
+    SnapshotStore(store.engine).delete(snapshot_id, owner)

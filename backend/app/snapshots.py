@@ -6,7 +6,7 @@ from http import HTTPStatus
 from uuid import UUID, uuid4, uuid5
 
 from pydantic import BaseModel
-from sqlalchemy import Connection, Numeric, Row, Table, Uuid, insert, select, update
+from sqlalchemy import Connection, Numeric, Row, Table, Uuid, delete, insert, select, update
 from sqlalchemy.engine import Engine
 
 from app.agents.scene_state import GeneratedPosition
@@ -204,11 +204,27 @@ class SnapshotStore:
             ).mappings()
             return [SnapshotView.model_validate(row) for row in rows]
 
+    def delete(self, snapshot_id: UUID, owner: UUID) -> None:
+        """Remove one of the account's saves; the played sessions themselves stay."""
+        owned = (
+            select(save_snapshots.c.id)
+            .select_from(snapshot_source)
+            .where(save_snapshots.c.id == snapshot_id, game_sessions.c.account_id == owner)
+        )
+        with self.engine.begin() as connection:
+            removed = connection.execute(
+                delete(save_snapshots).where(save_snapshots.c.id.in_(owned))
+            ).rowcount
+        if not removed:
+            raise session_error(
+                HTTPStatus.NOT_FOUND, "SNAPSHOT_NOT_FOUND", "스냅샷을 찾을 수 없습니다."
+            )
+
     def restore(self, snapshot_id: UUID, request_id: UUID, owner: UUID) -> SessionView:
         """Copy a snapshot into a new session, rewriting all session-owned references."""
         with self.engine.connect() as connection:
             source = connection.execute(
-                select(save_snapshots, game_sessions.c.player_name)
+                select(save_snapshots, game_sessions.c.player_name, game_sessions.c.given_names)
                 .select_from(snapshot_source)
                 .where(save_snapshots.c.id == snapshot_id, game_sessions.c.account_id == owner)
             ).one_or_none()
@@ -252,11 +268,14 @@ class SnapshotStore:
                 if rows:
                     connection.execute(insert(table), rows)
             # Keep the alias the player chose in the prologue.
-            player_name = getattr(source, "player_name", None)
-            if player_name is not None:
+            # Keep the alias and the names the player gave things.
+            kept = {
+                column: value
+                for column in ("player_name", "given_names")
+                if (value := getattr(source, column, None)) is not None
+            }
+            if kept:
                 connection.execute(
-                    update(game_sessions)
-                    .where(game_sessions.c.id == saved.id)
-                    .values(player_name=player_name)
+                    update(game_sessions).where(game_sessions.c.id == saved.id).values(**kept)
                 )
             return session_view(connection, saved)

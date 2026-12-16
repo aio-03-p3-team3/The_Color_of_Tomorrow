@@ -33,6 +33,26 @@ class ScenePlanInput(ContentModel):
     backgrounds: list[Name] = Field(default_factory=list)
     # The last confirmed lines of the play so far, oldest first (from the game record).
     recap: list[AgentText] = Field(default_factory=list)
+    # The record's report on each heroine, built from the game record without a model call.
+    report: "RecordReport | None" = None
+
+
+class HeroineReport(ContentModel):
+    """What the record knows about one heroine so far."""
+
+    character_id: Name
+    affection: float
+    stage: AgentText
+    meetings: int
+    memories: list[AgentText] = Field(default_factory=list)
+    recent_reasons: list[AgentText] = Field(default_factory=list)
+
+
+class RecordReport(ContentModel):
+    """The record and analysis results the Director plans the next scene with."""
+
+    heroines: list[HeroineReport]
+    days_until_christmas: int
 
 
 class ScenePlanProposal(ContentModel):

@@ -1,0 +1,2691 @@
+[
+  {
+    "name": "hanjari_pitch",
+    "game_date": "2026-12-04",
+    "event_order": 10,
+    "content": {
+      "mode": "generated",
+      "title": "한자리",
+      "character_ids": [
+        "player",
+        "heroine_a"
+      ],
+      "background_id": "classroom_day",
+      "steps": [
+        {
+          "type": "narration",
+          "text": "12월 4일 15:30, 402호. 2인 프로젝트 주제를 정하는 날이다."
+        },
+        {
+          "type": "generate_dialogue",
+          "objective": "서윤이 2인 프로젝트 주제가 막막하다고 말한다. 율이 어제 체육관 러닝 모임 신청이 종이 명단이라 매번 꼬인다는 얘기를 꺼내고, 서윤이 '모임 신청 앱'을 떠올린다. 서윤이 앱 이름을 같이 정하자고 하며 멈춘다.",
+          "turn_limit": 4,
+          "opening_turns": 2,
+          "personas": {
+            "player": "PLAYER_PERSONA",
+            "heroine_a": "HEROINE_A_PERSONA"
+          },
+          "fallback_narration": "서윤이 노트 여백에 네모 칸 하나를 그린다.",
+          "reaction_turns": 2,
+          "player_input": "director"
+        },
+        {
+          "type": "generate_dialogue",
+          "objective": "앱 이름이 '한자리'로 정해진다. 서윤은 신청 화면을, 율은 신청 처리를 맡는다. 서윤이 첫 시험 사용자로 러닝 모임 운영진을 찾자고 하고, 율은 트랙의 그 사람(달리)을 떠올린다. 학원·과외·운동이 한 프로젝트로 이어진다.",
+          "turn_limit": 2,
+          "opening_turns": 2,
+          "personas": {
+            "player": "PLAYER_PERSONA",
+            "heroine_a": "HEROINE_A_PERSONA"
+          },
+          "fallback_narration": "서윤이 화면 맨 위에 '한자리'라고 적는다."
+        }
+      ]
+    }
+  },
+  {
+    "name": "free_time_05",
+    "game_date": "2026-12-05",
+    "event_order": 10,
+    "content": {
+      "mode": "fixed",
+      "title": "누구와 저녁을",
+      "character_ids": [],
+      "background_id": null,
+      "steps": [
+        {
+          "type": "narration",
+          "text": "12월 5일 토요일 저녁. 오늘 저녁은 한 사람과 보낼 수 있다."
+        },
+        {
+          "type": "choice_request",
+          "name": "free_time_05_pick",
+          "prompt": "누구와 시간을 보낼까?",
+          "choices": [
+            {
+              "name": "free_time_05_a",
+              "label": "서윤의 빵집 마감을 돕는다."
+            },
+            {
+              "name": "free_time_05_b",
+              "label": "도희에게 선택 과제 피드백을 받는다."
+            },
+            {
+              "name": "free_time_05_c",
+              "label": "달리와 트랙에서 뛴다."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "free05_a",
+    "game_date": "2026-12-05",
+    "event_order": 20,
+    "content": {
+      "mode": "generated",
+      "title": "서윤와 보낸 저녁",
+      "character_ids": [
+        "player",
+        "heroine_a"
+      ],
+      "background_id": "bakery_evening_snow",
+      "steps": [
+        {
+          "type": "narration",
+          "text": "12월 5일 21:00, 오후빵집 앞."
+        },
+        {
+          "type": "generate_dialogue",
+          "objective": "오후빵집 마감. 서윤이 빵 포장지 뒷면에 한자리 신청 화면을 그린다. 율은 서윤의 첫 설계도가 빵집 주문표였다는 걸 알게 된다. 서윤은 그걸 '그냥 알바'라고 줄여 말한다.",
+          "turn_limit": 3,
+          "opening_turns": 2,
+          "personas": {
+            "player": "PLAYER_PERSONA",
+            "heroine_a": "HEROINE_A_PERSONA"
+          },
+          "fallback_narration": "서윤이 포장지를 뒤집어 펜을 든다.",
+          "reaction_turns": 1,
+          "player_input": "director",
+          "required_facts": [
+            {
+              "type": "story_event",
+              "name": "spent_05_a",
+              "affection_delta": {
+                "heroine_a": 2
+              },
+              "observations": [
+                {
+                  "character_id": "heroine_a",
+                  "observation_type": "experienced",
+                  "known_fact": "율이 이 저녁을 나와 함께 보냈다."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "required": {
+      "event_name": "free_time_05",
+      "choice_name": "free_time_05_a"
+    }
+  },
+  {
+    "name": "free05_b",
+    "game_date": "2026-12-05",
+    "event_order": 40,
+    "content": {
+      "mode": "generated",
+      "title": "도희와 보낸 저녁",
+      "character_ids": [
+        "player",
+        "heroine_b"
+      ],
+      "background_id": "study_room_evening",
+      "steps": [
+        {
+          "type": "narration",
+          "text": "12월 5일 19:00, 스터디룸."
+        },
+        {
+          "type": "generate_dialogue",
+          "objective": "짧은 피드백 시간. 율이 선택 과제의 틀린 답을 지우지 않고 왜 틀렸는지 이유를 붙여 왔다. 도희가 그 답 옆에 처음으로 별표를 남긴다.",
+          "turn_limit": 3,
+          "opening_turns": 2,
+          "personas": {
+            "player": "PLAYER_PERSONA",
+            "heroine_b": "HEROINE_B_PERSONA"
+          },
+          "fallback_narration": "도희가 과제 화면을 천천히 내린다.",
+          "reaction_turns": 1,
+          "player_input": "director",
+          "required_facts": [
+            {
+              "type": "story_event",
+              "name": "spent_05_b",
+              "affection_delta": {
+                "heroine_b": 2
+              },
+              "observations": [
+                {
+                  "character_id": "heroine_b",
+                  "observation_type": "experienced",
+                  "known_fact": "율이 이 저녁을 나와 함께 보냈다."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "required": {
+      "event_name": "free_time_05",
+      "choice_name": "free_time_05_b"
+    }
+  },
+  {
+    "name": "free05_c",
+    "game_date": "2026-12-05",
+    "event_order": 60,
+    "content": {
+      "mode": "generated",
+      "title": "달리와 보낸 저녁",
+      "character_ids": [
+        "player",
+        "heroine_c"
+      ],
+      "background_id": "gym_track_evening",
+      "steps": [
+        {
+          "type": "narration",
+          "text": "12월 5일 19:30, 한결생활체육관 트랙."
+        },
+        {
+          "type": "generate_dialogue",
+          "objective": "매점까지 먼저 도착하는 내기. 매번 앞서던 달리가 세 번째로 신발 끈을 묶는다. 율은 달리가 자기에게 속도를 맞춰 주고 있다는 걸 눈치챈다. 둘은 내기 뒤 반말로 바꾸기로 한다.",
+          "turn_limit": 3,
+          "opening_turns": 2,
+          "personas": {
+            "player": "PLAYER_PERSONA",
+            "heroine_c": "HEROINE_C_PERSONA"
+          },
+          "fallback_narration": "달리가 출발선에 운동화 앞코를 맞춘다.",
+          "reaction_turns": 1,
+          "player_input": "director",
+          "required_facts": [
+            {
+              "type": "story_event",
+              "name": "spent_05_c",
+              "affection_delta": {
+                "heroine_c": 2
+              },
+              "observations": [
+                {
+                  "character_id": "heroine_c",
+                  "observation_type": "experienced",
+                  "known_fact": "율이 이 저녁을 나와 함께 보냈다."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "required": {
+      "event_name": "free_time_05",
+      "choice_name": "free_time_05_c"
+    }
+  },
+  {
+    "name": "free_time_09",
+    "game_date": "2026-12-09",
+    "event_order": 10,
+    "content": {
+      "mode": "fixed",
+      "title": "누구와 저녁을",
+      "character_ids": [],
+      "background_id": null,
+      "steps": [
+        {
+          "type": "narration",
+          "text": "12월 9일 수요일 저녁. 오늘 저녁은 한 사람과 보낼 수 있다."
+        },
+        {
+          "type": "choice_request",
+          "name": "free_time_09_pick",
+          "prompt": "누구와 시간을 보낼까?",
+          "choices": [
+            {
+              "name": "free_time_09_a",
+              "label": "402호에 서윤과 늦게까지 남는다."
+            },
+            {
+              "name": "free_time_09_b",
+              "label": "도희의 초보자용 강연 예제를 읽는다."
+            },
+            {
+              "name": "free_time_09_c",
+              "label": "달리와 강변을 뛴다."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "free09_a",
+    "game_date": "2026-12-09",
+    "event_order": 20,
+    "content": {
+      "mode": "generated",
+      "title": "서윤와 보낸 저녁",
+      "character_ids": [
+        "player",
+        "heroine_a"
+      ],
+      "background_id": "classroom_day",
+      "steps": [
+        {
+          "type": "narration",
+          "text": "12월 9일 18:10, 402호."
+        },
+        {
+          "type": "generate_dialogue",
+          "objective": "늦은 자습. 둘만 남은 교실에서 율은 서윤이 자기 몫의 식빵 끝 조각을 남겨 놓았다는 걸 알게 된다. 서윤은 반 전체에 돌린 간식과 이건 다르다고 말하지 않는다.",
+          "turn_limit": 3,
+          "opening_turns": 2,
+          "personas": {
+            "player": "PLAYER_PERSONA",
+            "heroine_a": "HEROINE_A_PERSONA"
+          },
+          "fallback_narration": "서윤이 종이봉투를 율 쪽으로 민다.",
+          "reaction_turns": 1,
+          "player_input": "director",
+          "required_facts": [
+            {
+              "type": "story_event",
+              "name": "spent_09_a",
+              "affection_delta": {
+                "heroine_a": 2
+              },
+              "observations": [
+                {
+                  "character_id": "heroine_a",
+                  "observation_type": "experienced",
+                  "known_fact": "율이 이 저녁을 나와 함께 보냈다."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "required": {
+      "event_name": "free_time_09",
+      "choice_name": "free_time_09_a"
+    }
+  },
+  {
+    "name": "free09_b",
+    "game_date": "2026-12-09",
+    "event_order": 40,
+    "content": {
+      "mode": "generated",
+      "title": "도희와 보낸 저녁",
+      "character_ids": [
+        "player",
+        "heroine_b"
+      ],
+      "background_id": "study_room_evening",
+      "steps": [
+        {
+          "type": "narration",
+          "text": "12월 9일 19:00, 스터디룸."
+        },
+        {
+          "type": "generate_dialogue",
+          "objective": "율이 도희가 공개한 초보자용 강연 예제를 읽고 이해 안 가는 한 줄에 밑줄을 쳐 왔다. 도희는 그 줄을 보고 바로 고친다. 처음 쓰는 사람의 질문이 필요했다고 말한다.",
+          "turn_limit": 3,
+          "opening_turns": 2,
+          "personas": {
+            "player": "PLAYER_PERSONA",
+            "heroine_b": "HEROINE_B_PERSONA"
+          },
+          "fallback_narration": "도희가 밑줄 친 줄을 오래 본다.",
+          "reaction_turns": 1,
+          "player_input": "director",
+          "required_facts": [
+            {
+              "type": "story_event",
+              "name": "spent_09_b",
+              "affection_delta": {
+                "heroine_b": 2
+              },
+              "observations": [
+                {
+                  "character_id": "heroine_b",
+                  "observation_type": "experienced",
+                  "known_fact": "율이 이 저녁을 나와 함께 보냈다."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "required": {
+      "event_name": "free_time_09",
+      "choice_name": "free_time_09_b"
+    }
+  },
+  {
+    "name": "free09_c",
+    "game_date": "2026-12-09",
+    "event_order": 60,
+    "content": {
+      "mode": "generated",
+      "title": "달리와 보낸 저녁",
+      "character_ids": [
+        "player",
+        "heroine_c"
+      ],
+      "background_id": "riverside_park_evening_snow_02",
+      "steps": [
+        {
+          "type": "narration",
+          "text": "12월 9일 20:00, 강변 산책로."
+        },
+        {
+          "type": "generate_dialogue",
+          "objective": "두 사람이 달린 경로를 합쳐 보니 뒤집힌 오리 모양이다. 달리가 처음으로 율의 이름을 경로 제목에 넣는다.",
+          "turn_limit": 3,
+          "opening_turns": 2,
+          "personas": {
+            "player": "PLAYER_PERSONA",
+            "heroine_c": "HEROINE_C_PERSONA"
+          },
+          "fallback_narration": "달리가 휴대폰 지도를 율 쪽으로 기울인다.",
+          "reaction_turns": 1,
+          "player_input": "director",
+          "required_facts": [
+            {
+              "type": "story_event",
+              "name": "spent_09_c",
+              "affection_delta": {
+                "heroine_c": 2
+              },
+              "observations": [
+                {
+                  "character_id": "heroine_c",
+                  "observation_type": "experienced",
+                  "known_fact": "율이 이 저녁을 나와 함께 보냈다."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "required": {
+      "event_name": "free_time_09",
+      "choice_name": "free_time_09_c"
+    }
+  },
+  {
+    "name": "free_time_12",
+    "game_date": "2026-12-12",
+    "event_order": 10,
+    "content": {
+      "mode": "fixed",
+      "title": "누구와 저녁을",
+      "character_ids": [],
+      "background_id": null,
+      "steps": [
+        {
+          "type": "narration",
+          "text": "12월 12일 토요일 저녁. 오늘 저녁은 한 사람과 보낼 수 있다."
+        },
+        {
+          "type": "choice_request",
+          "name": "free_time_12_pick",
+          "prompt": "누구와 시간을 보낼까?",
+          "choices": [
+            {
+              "name": "free_time_12_a",
+              "label": "서윤의 빵집 마감 날에 간다."
+            },
+            {
+              "name": "free_time_12_b",
+              "label": "도희와 오류 재현 영상을 본다."
+            },
+            {
+              "name": "free_time_12_c",
+              "label": "달리와 정류장까지 걷는다."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "free12_a",
+    "game_date": "2026-12-12",
+    "event_order": 20,
+    "content": {
+      "mode": "generated",
+      "title": "서윤와 보낸 저녁",
+      "character_ids": [
+        "player",
+        "heroine_a"
+      ],
+      "background_id": "bakery_evening_snow",
+      "steps": [
+        {
+          "type": "narration",
+          "text": "12월 12일 21:00, 오후빵집 앞."
+        },
+        {
+          "type": "generate_dialogue",
+          "objective": "마감 날, 둘이 가게 유리문에 붙일 가족 휴무표를 새로 쓴다. 서윤이 자기 칸에 처음으로 '약속'이라고 적는다.",
+          "turn_limit": 3,
+          "opening_turns": 2,
+          "personas": {
+            "player": "PLAYER_PERSONA",
+            "heroine_a": "HEROINE_A_PERSONA"
+          },
+          "fallback_narration": "서윤이 휴무표 빈칸에 펜 끝을 댄다.",
+          "reaction_turns": 1,
+          "player_input": "director",
+          "required_facts": [
+            {
+              "type": "story_event",
+              "name": "spent_12_a",
+              "affection_delta": {
+                "heroine_a": 2
+              },
+              "observations": [
+                {
+                  "character_id": "heroine_a",
+                  "observation_type": "experienced",
+                  "known_fact": "율이 이 저녁을 나와 함께 보냈다."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "required": {
+      "event_name": "free_time_12",
+      "choice_name": "free_time_12_a"
+    }
+  },
+  {
+    "name": "free12_b",
+    "game_date": "2026-12-12",
+    "event_order": 40,
+    "content": {
+      "mode": "generated",
+      "title": "도희와 보낸 저녁",
+      "character_ids": [
+        "player",
+        "heroine_b"
+      ],
+      "background_id": "study_room_evening",
+      "steps": [
+        {
+          "type": "narration",
+          "text": "12월 12일 19:00, 스터디룸."
+        },
+        {
+          "type": "generate_dialogue",
+          "objective": "율이 찍어 온 오류 재현 영상을 같이 보며 피드백을 나눈다. 마지막에 녹음된 율의 '됐다!'를 도희가 한 번 더 재생한다.",
+          "turn_limit": 3,
+          "opening_turns": 2,
+          "personas": {
+            "player": "PLAYER_PERSONA",
+            "heroine_b": "HEROINE_B_PERSONA"
+          },
+          "fallback_narration": "도희가 재생 막대를 맨 끝으로 옮긴다.",
+          "reaction_turns": 1,
+          "player_input": "director",
+          "required_facts": [
+            {
+              "type": "story_event",
+              "name": "spent_12_b",
+              "affection_delta": {
+                "heroine_b": 2
+              },
+              "observations": [
+                {
+                  "character_id": "heroine_b",
+                  "observation_type": "experienced",
+                  "known_fact": "율이 이 저녁을 나와 함께 보냈다."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "required": {
+      "event_name": "free_time_12",
+      "choice_name": "free_time_12_b"
+    }
+  },
+  {
+    "name": "free12_c",
+    "game_date": "2026-12-12",
+    "event_order": 60,
+    "content": {
+      "mode": "generated",
+      "title": "달리와 보낸 저녁",
+      "character_ids": [
+        "player",
+        "heroine_c"
+      ],
+      "background_id": "riverside_park_evening_snow_02",
+      "steps": [
+        {
+          "type": "narration",
+          "text": "12월 12일 20:30, 강변 정류장."
+        },
+        {
+          "type": "generate_dialogue",
+          "objective": "정류장 유리벽에 입김으로 내기 점수를 적다가 달리가 숫자를 지운다. '우리 이제 내기 안 해도 만나는 거지?'라고 묻는다.",
+          "turn_limit": 3,
+          "opening_turns": 2,
+          "personas": {
+            "player": "PLAYER_PERSONA",
+            "heroine_c": "HEROINE_C_PERSONA"
+          },
+          "fallback_narration": "달리가 유리벽에 입김을 분다.",
+          "reaction_turns": 1,
+          "player_input": "director",
+          "required_facts": [
+            {
+              "type": "story_event",
+              "name": "spent_12_c",
+              "affection_delta": {
+                "heroine_c": 2
+              },
+              "observations": [
+                {
+                  "character_id": "heroine_c",
+                  "observation_type": "experienced",
+                  "known_fact": "율이 이 저녁을 나와 함께 보냈다."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "required": {
+      "event_name": "free_time_12",
+      "choice_name": "free_time_12_c"
+    }
+  },
+  {
+    "name": "rehearsal_notice",
+    "game_date": "2026-12-14",
+    "event_order": 10,
+    "content": {
+      "mode": "fixed",
+      "title": "회색 칸",
+      "character_ids": [
+        "minjae"
+      ],
+      "background_id": "palace_office_morning",
+      "steps": [
+        {
+          "type": "narration",
+          "text": "12월 14일 07:00, 서림궁 서쪽 집무실."
+        },
+        {
+          "type": "dialogue",
+          "speaker_id": "minjae",
+          "text": "전하, 18일 외빈 리허설이 오전으로 당겨질 수 있습니다."
+        },
+        {
+          "type": "dialogue",
+          "speaker_id": "player",
+          "text": "18일 오전은 비어 있었잖아."
+        },
+        {
+          "type": "dialogue",
+          "speaker_id": "minjae",
+          "text": "회색 칸이었습니다. 비워 두시라는 뜻이었죠."
+        },
+        {
+          "type": "dialogue",
+          "speaker_id": "player",
+          "text": "……시연이 10시야."
+        },
+        {
+          "type": "dialogue",
+          "speaker_id": "minjae",
+          "text": "제가 취소해 드릴 수는 있어도, 사과까지 대신할 순 없습니다."
+        },
+        {
+          "type": "narration",
+          "text": "일정표의 회색 칸이 처음으로 무겁게 보였다."
+        }
+      ]
+    }
+  },
+  {
+    "name": "late_notice",
+    "game_date": "2026-12-15",
+    "event_order": 10,
+    "content": {
+      "mode": "generated",
+      "title": "늦을 수도 있어",
+      "character_ids": [
+        "player",
+        "heroine_a"
+      ],
+      "background_id": "classroom_day",
+      "steps": [
+        {
+          "type": "narration",
+          "text": "12월 15일 16:50, 402호."
+        },
+        {
+          "type": "generate_dialogue",
+          "objective": "18일 시연을 사흘 앞두고 율이 서윤에게 그날 늦을 수도 있다고 알린다. 이유는 '집안일'이라고만 한다. 서윤은 괜찮다고 웃는다. 실행 방법을 같이 정리하자는 말은 둘 다 다음으로 미룬다. 준비를 충분히 넘기지 못했다는 복선만 남긴다.",
+          "turn_limit": 3,
+          "opening_turns": 2,
+          "personas": {
+            "player": "PLAYER_PERSONA",
+            "heroine_a": "HEROINE_A_PERSONA"
+          },
+          "fallback_narration": "서윤이 시연 순서표를 접었다 편다.",
+          "reaction_turns": 1,
+          "player_input": "director"
+        }
+      ]
+    }
+  },
+  {
+    "name": "last_lesson",
+    "game_date": "2026-12-15",
+    "event_order": 20,
+    "content": {
+      "mode": "generated",
+      "title": "마지막 수업",
+      "character_ids": [
+        "player",
+        "heroine_b"
+      ],
+      "background_id": "study_room_evening",
+      "steps": [
+        {
+          "type": "narration",
+          "text": "12월 15일 19:00, 스터디룸. 도희의 마지막 과외다."
+        },
+        {
+          "type": "generate_dialogue",
+          "objective": "도희가 첫날의 중복 신청 오류를 율 자신의 말로 설명해 보라고 한다. 플레이어가 직접 설명한다.",
+          "turn_limit": 3,
+          "opening_turns": 1,
+          "personas": {
+            "player": "PLAYER_PERSONA",
+            "heroine_b": "HEROINE_B_PERSONA"
+          },
+          "fallback_narration": "도희가 타이머를 50분에 맞춘다.",
+          "reaction_turns": 1,
+          "player_input": "chat"
+        },
+        {
+          "type": "generate_dialogue",
+          "objective": "50분 타이머가 울린다. 수업료 정산을 마친 뒤 도희가 책을 덮지 않고 '다음엔 수업 말고 농구 게임이나 해요'라고 먼저 말한다. 과외 관계가 끝나고 다른 관계가 시작될 수 있다는 신호.",
+          "turn_limit": 2,
+          "opening_turns": 2,
+          "personas": {
+            "player": "PLAYER_PERSONA",
+            "heroine_b": "HEROINE_B_PERSONA"
+          },
+          "fallback_narration": "타이머가 짧게 울린다."
+        }
+      ]
+    }
+  },
+  {
+    "name": "blank_card",
+    "game_date": "2026-12-16",
+    "event_order": 10,
+    "content": {
+      "mode": "fixed",
+      "title": "빈칸 카드",
+      "character_ids": [],
+      "background_id": null,
+      "steps": [
+        {
+          "type": "narration",
+          "text": "12월 16일. 온유동 문구점마다 빈칸 카드가 걸려 있다."
+        },
+        {
+          "type": "narration",
+          "text": "‘이번에는 ___일, ___에서. 네가 괜찮다면.’ 한 장만 사기로 한다."
+        },
+        {
+          "type": "choice_request",
+          "name": "blank_card_pick",
+          "prompt": "빈칸 카드를 누구에게 건넬까?",
+          "choices": [
+            {
+              "name": "card_a",
+              "label": "서윤에게 건넨다."
+            },
+            {
+              "name": "card_b",
+              "label": "도희에게 건넨다."
+            },
+            {
+              "name": "card_c",
+              "label": "달리에게 건넨다."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "card_a",
+    "game_date": "2026-12-16",
+    "event_order": 20,
+    "content": {
+      "mode": "generated",
+      "title": "빈칸 카드를 건네다",
+      "character_ids": [
+        "player",
+        "heroine_a"
+      ],
+      "background_id": "bakery_evening_snow",
+      "steps": [
+        {
+          "type": "narration",
+          "text": "12월 16일 21:00, 오후빵집 앞."
+        },
+        {
+          "type": "generate_dialogue",
+          "objective": "빵집 마감 뒤 율이 서윤에게 빈칸 카드를 건넨다. 서윤은 날짜 칸에 17일을 적고, 장소는 내일 같이 정하자고 한다. 둘의 첫 공식 약속이 잡힌다.",
+          "turn_limit": 3,
+          "opening_turns": 2,
+          "personas": {
+            "player": "PLAYER_PERSONA",
+            "heroine_a": "HEROINE_A_PERSONA"
+          },
+          "fallback_narration": "율이 주머니 속 카드를 만지작거린다.",
+          "reaction_turns": 1,
+          "player_input": "director"
+        }
+      ]
+    },
+    "required": {
+      "event_name": "blank_card",
+      "choice_name": "card_a"
+    }
+  },
+  {
+    "name": "card_b",
+    "game_date": "2026-12-16",
+    "event_order": 40,
+    "content": {
+      "mode": "generated",
+      "title": "빈칸 카드를 건네다",
+      "character_ids": [
+        "player",
+        "heroine_b"
+      ],
+      "background_id": "study_room_evening",
+      "steps": [
+        {
+          "type": "narration",
+          "text": "12월 16일 20:00, 스터디룸 앞."
+        },
+        {
+          "type": "generate_dialogue",
+          "objective": "다른 수강생 수업을 마치고 나온 도희에게 율이 빈칸 카드를 건넨다. 15일 농구 게임 제안에 대한 대답이다. 도희는 날짜 칸에 17일을 적고, 시선을 피한 채 '장소는 제가 정해요'라고 한다.",
+          "turn_limit": 3,
+          "opening_turns": 2,
+          "personas": {
+            "player": "PLAYER_PERSONA",
+            "heroine_b": "HEROINE_B_PERSONA"
+          },
+          "fallback_narration": "율이 주머니 속 카드를 만지작거린다.",
+          "reaction_turns": 1,
+          "player_input": "director"
+        }
+      ]
+    },
+    "required": {
+      "event_name": "blank_card",
+      "choice_name": "card_b"
+    }
+  },
+  {
+    "name": "card_c",
+    "game_date": "2026-12-16",
+    "event_order": 60,
+    "content": {
+      "mode": "generated",
+      "title": "빈칸 카드를 건네다",
+      "character_ids": [
+        "player",
+        "heroine_c"
+      ],
+      "background_id": "gym_track_evening",
+      "steps": [
+        {
+          "type": "narration",
+          "text": "12월 16일 19:40, 한결생활체육관 트랙."
+        },
+        {
+          "type": "generate_dialogue",
+          "objective": "트랙에서 율이 달리에게 빈칸 카드를 건넨다. 달리는 또 내기냐고 웃다가, 내기가 아니라는 말에 잠깐 조용해진다. 날짜 칸에 17일을 적는다.",
+          "turn_limit": 3,
+          "opening_turns": 2,
+          "personas": {
+            "player": "PLAYER_PERSONA",
+            "heroine_c": "HEROINE_C_PERSONA"
+          },
+          "fallback_narration": "율이 주머니 속 카드를 만지작거린다.",
+          "reaction_turns": 1,
+          "player_input": "director"
+        }
+      ]
+    },
+    "required": {
+      "event_name": "blank_card",
+      "choice_name": "card_c"
+    }
+  },
+  {
+    "name": "date_a",
+    "game_date": "2026-12-17",
+    "event_order": 20,
+    "content": {
+      "mode": "generated",
+      "title": "첫 공식 데이트",
+      "character_ids": [
+        "player",
+        "heroine_a"
+      ],
+      "background_id": "bakery_evening_snow",
+      "steps": [
+        {
+          "type": "narration",
+          "text": "12월 17일 21:10, 오후빵집 앞 정류장."
+        },
+        {
+          "type": "generate_dialogue",
+          "objective": "서윤이 둘이 만든 한자리 첫 화면을 인쇄해 왔다. '여기 봐. 네 이름이랑 내 이름이 나란히 있으니까 그럴듯하지?' 화면의 가명을 본 율의 미소가 잠깐 멎는다. 서윤이 언제부터 이 프로젝트가 좋았냐고 묻는다.",
+          "turn_limit": 4,
+          "opening_turns": 2,
+          "personas": {
+            "player": "PLAYER_PERSONA",
+            "heroine_a": "HEROINE_A_PERSONA"
+          },
+          "fallback_narration": "서윤가 율을 바라본다.",
+          "reaction_turns": 1,
+          "player_input": "choice",
+          "decision": {
+            "type": "choice_request",
+            "name": "date_answer_a",
+            "prompt": "서윤가 묻는다. 어떻게 답할까?",
+            "choices": [
+              {
+                "name": "honest_note",
+                "label": "노트 여백을 봐 준 날부터라고 말한다.",
+                "line": "네가 내 노트 여백을 봐 줬을 때. 그때부터 좋았어.",
+                "affection_delta": {
+                  "heroine_a": 1
+                }
+              },
+              {
+                "name": "honest_names",
+                "label": "두 이름이 나란히 있는 게 좋다고 말한다.",
+                "line": "여기, 우리 이름 나란히 있는 거. 이게 제일 좋아.",
+                "affection_delta": {
+                  "heroine_a": 1
+                }
+              },
+              {
+                "name": "joke_bread",
+                "label": "빵 때문이라고 농담으로 돌린다.",
+                "line": "솔직히 빵 때문이지."
+              }
+            ]
+          }
+        },
+        {
+          "type": "generate_dialogue",
+          "objective": "서윤이 카드 장소 칸에 '가게 앞, 셔터가 내려간 뒤'라고 적는다. 25일 약속이 정해진다.",
+          "turn_limit": 2,
+          "opening_turns": 2,
+          "personas": {
+            "player": "PLAYER_PERSONA",
+            "heroine_a": "HEROINE_A_PERSONA"
+          },
+          "fallback_narration": "서윤가 카드에 펜을 댄다."
+        }
+      ]
+    },
+    "required": {
+      "event_name": "blank_card",
+      "choice_name": "card_a"
+    }
+  },
+  {
+    "name": "date_b",
+    "game_date": "2026-12-17",
+    "event_order": 40,
+    "content": {
+      "mode": "generated",
+      "title": "첫 공식 데이트",
+      "character_ids": [
+        "player",
+        "heroine_b"
+      ],
+      "background_id": "arcade_evening",
+      "steps": [
+        {
+          "type": "narration",
+          "text": "12월 17일 19:30, 온유 지하상가 오락실."
+        },
+        {
+          "type": "generate_dialogue",
+          "objective": "농구 게임 기록판 1위에 도희의 옛 닉네임이 있다. 율이 웃자 도희가 아주 가까이 다가선다. '더 웃어 봐요. 지금 꽤 마음에 드니까.' 율이 눈을 맞추자 도희가 먼저 고개를 돌린다. 도희가 오늘 왜 나왔냐고 묻는다.",
+          "turn_limit": 4,
+          "opening_turns": 2,
+          "personas": {
+            "player": "PLAYER_PERSONA",
+            "heroine_b": "HEROINE_B_PERSONA"
+          },
+          "fallback_narration": "도희가 율을 바라본다.",
+          "reaction_turns": 1,
+          "player_input": "choice",
+          "decision": {
+            "type": "choice_request",
+            "name": "date_answer_b",
+            "prompt": "도희가 묻는다. 어떻게 답할까?",
+            "choices": [
+              {
+                "name": "honest_timer",
+                "label": "타이머가 울린 뒤의 대화가 좋았다고 말한다.",
+                "line": "수업 끝나고 타이머 울린 뒤에 하던 얘기요. 그게 좋았어요.",
+                "affection_delta": {
+                  "heroine_b": 1
+                }
+              },
+              {
+                "name": "honest_turn",
+                "label": "방금 고개 돌리는 모습이 좋았다고 말한다.",
+                "line": "방금 고개 돌리신 거. 그게 좀 좋았어요.",
+                "affection_delta": {
+                  "heroine_b": 1
+                }
+              },
+              {
+                "name": "joke_revenge",
+                "label": "설욕하러 왔다고 농담한다.",
+                "line": "설욕전이죠. 오늘은 제가 이깁니다."
+              }
+            ]
+          }
+        },
+        {
+          "type": "generate_dialogue",
+          "objective": "도희가 카드 장소 칸에 '지하상가 2번 기계 앞'이라고 적는다. 25일 약속이 정해진다.",
+          "turn_limit": 2,
+          "opening_turns": 2,
+          "personas": {
+            "player": "PLAYER_PERSONA",
+            "heroine_b": "HEROINE_B_PERSONA"
+          },
+          "fallback_narration": "도희가 카드에 펜을 댄다."
+        }
+      ]
+    },
+    "required": {
+      "event_name": "blank_card",
+      "choice_name": "card_b"
+    }
+  },
+  {
+    "name": "date_c",
+    "game_date": "2026-12-17",
+    "event_order": 60,
+    "content": {
+      "mode": "generated",
+      "title": "첫 공식 데이트",
+      "character_ids": [
+        "player",
+        "heroine_c"
+      ],
+      "background_id": "riverside_park_evening_snow_02",
+      "steps": [
+        {
+          "type": "narration",
+          "text": "12월 17일 20:00, 강변 산책로."
+        },
+        {
+          "type": "generate_dialogue",
+          "objective": "달리가 두 사람의 운동 기록을 동시에 끈다. '오늘은 얼마나 걸었는지 안 남겨도 돼.' 만두 가판대 앞에서 버스 한 대를 그냥 보낸다. 달리가 오늘 왜 걷자고 했냐고 묻는다.",
+          "turn_limit": 4,
+          "opening_turns": 2,
+          "personas": {
+            "player": "PLAYER_PERSONA",
+            "heroine_c": "HEROINE_C_PERSONA"
+          },
+          "fallback_narration": "달리가 율을 바라본다.",
+          "reaction_turns": 1,
+          "player_input": "choice",
+          "decision": {
+            "type": "choice_request",
+            "name": "date_answer_c",
+            "prompt": "달리가 묻는다. 어떻게 답할까?",
+            "choices": [
+              {
+                "name": "honest_walk",
+                "label": "뛰기 싫은 날에도 보고 싶었다고 말한다.",
+                "line": "뛰기 싫은 날에도 보고 싶었어.",
+                "affection_delta": {
+                  "heroine_c": 1
+                }
+              },
+              {
+                "name": "honest_record",
+                "label": "기록을 끄는 모습이 좋았다고 말한다.",
+                "line": "방금 기록 끈 거. 그게 좋았어.",
+                "affection_delta": {
+                  "heroine_c": 1
+                }
+              },
+              {
+                "name": "joke_dumpling",
+                "label": "만두 때문이라고 농담한다.",
+                "line": "만두. 솔직히 만두 때문이야."
+              }
+            ]
+          }
+        },
+        {
+          "type": "generate_dialogue",
+          "objective": "다음 버스를 보낸 뒤 도착 안내판이 꺼진다. 달리가 카드 장소 칸에 '만두 가판대, 버스 두 대 보내고'라고 적는다. 25일 약속이 정해진다.",
+          "turn_limit": 2,
+          "opening_turns": 2,
+          "personas": {
+            "player": "PLAYER_PERSONA",
+            "heroine_c": "HEROINE_C_PERSONA"
+          },
+          "fallback_narration": "달리가 카드에 펜을 댄다."
+        }
+      ]
+    },
+    "required": {
+      "event_name": "blank_card",
+      "choice_name": "card_c"
+    }
+  },
+  {
+    "name": "demo_failure",
+    "game_date": "2026-12-18",
+    "event_order": 10,
+    "content": {
+      "mode": "generated",
+      "title": "자동 재시도 1/2",
+      "character_ids": [
+        "player",
+        "heroine_a"
+      ],
+      "background_id": "classroom_day",
+      "steps": [
+        {
+          "type": "narration",
+          "text": "12월 18일 10:00, 402호. 율의 의자만 비어 있다."
+        },
+        {
+          "type": "narration",
+          "text": "율이 보낸 메시지에는 먼저 시작해 달라는 말과 사과 한 줄뿐이다. 서윤이 직접 시험용 신청 버튼을 누른다."
+        },
+        {
+          "type": "dialogue",
+          "speaker_id": "heroine_a",
+          "text": "지금 보시는 건, 신청이 끝났는지 아직 모를 때 나오는 화면이에요."
+        },
+        {
+          "type": "narration",
+          "text": "연결 지연. 자동 재시도 1/2. 신청자 명단에 ‘달리기초보’가 두 줄 뜬다."
+        },
+        {
+          "type": "dialogue",
+          "speaker_id": "heroine_a",
+          "text": "……그리고 지금 보시는 건, 저희가 어제까지 고쳤다고 믿었던 화면이고요."
+        },
+        {
+          "type": "narration",
+          "text": "잠깐 웃음이 돈다. 서윤이 화면을 닫으려다 손을 멈춘다."
+        },
+        {
+          "type": "dialogue",
+          "speaker_id": "heroine_a",
+          "text": "계속 띄워 둘게요. 이 두 줄에 찍힌 시각이 달라요."
+        },
+        {
+          "type": "narration",
+          "text": "10:18. 다른 조의 발표 중에 율이 들어온다. 서윤이 저장해 둔 두 줄을 가리킨다."
+        },
+        {
+          "type": "generate_dialogue",
+          "objective": "율이 원인을 짚는다. 처음 신청은 접수됐는데 됐다는 대답만 오지 않았고, 다시 보낸 요청에 새 신청 번호를 줘 버렸다. 서윤이 '그럼 내가 눌렀던 이 한 번을, 끝날 때까지 같은 번호로 따라가게 해 보자'고 한다. 점심에 같이 고쳐 오후 보충 시연에서는 한 줄만 남는다. 녹화본은 보충 시연부터라 서윤의 첫 발표는 영상에서 빠진다.",
+          "turn_limit": 4,
+          "opening_turns": 1,
+          "personas": {
+            "player": "PLAYER_PERSONA",
+            "heroine_a": "HEROINE_A_PERSONA"
+          },
+          "fallback_narration": "서윤이 두 줄의 시각을 손가락으로 짚는다.",
+          "reaction_turns": 2,
+          "player_input": "director"
+        }
+      ]
+    }
+  },
+  {
+    "name": "news_a",
+    "game_date": "2026-12-19",
+    "event_order": 20,
+    "content": {
+      "mode": "generated",
+      "title": "끊긴 통화",
+      "character_ids": [
+        "player",
+        "heroine_a"
+      ],
+      "background_id": "palace_street_night_snow_02",
+      "steps": [
+        {
+          "type": "narration",
+          "text": "12월 19일 22:10, 서림궁 담장 길."
+        },
+        {
+          "type": "narration",
+          "text": "오늘 아침 브리핑 첫 줄이 신년 산업 협력 발표였다. 저녁 뉴스에도 같은 말이 나왔다."
+        },
+        {
+          "type": "generate_dialogue",
+          "objective": "서윤이 협력 뉴스를 봤다며 전부터 알고 있었냐고 묻는다. 율은 '나도 오늘 뉴스로 처음 봤어'라고 거짓말한다. 서윤이 '사실 시연 끝나고 네가 제일 먼저 해 줬으면 했던 말이……'라고 하는 순간 궁에서 전화가 오고, 율이 통화를 끊는다. 통화는 전화 너머 목소리로만 진행된다.",
+          "turn_limit": 3,
+          "opening_turns": 3,
+          "personas": {
+            "player": "PLAYER_PERSONA",
+            "heroine_a": "HEROINE_A_PERSONA"
+          },
+          "fallback_narration": "휴대폰 화면에 궁의 번호가 뜬다."
+        }
+      ]
+    },
+    "required": {
+      "event_name": "blank_card",
+      "choice_name": "card_a"
+    }
+  },
+  {
+    "name": "news_b",
+    "game_date": "2026-12-19",
+    "event_order": 40,
+    "content": {
+      "mode": "generated",
+      "title": "끊긴 통화",
+      "character_ids": [
+        "player",
+        "heroine_b"
+      ],
+      "background_id": "palace_street_night_snow_02",
+      "steps": [
+        {
+          "type": "narration",
+          "text": "12월 19일 22:10, 서림궁 담장 길."
+        },
+        {
+          "type": "narration",
+          "text": "오늘 아침 브리핑 첫 줄이 신년 산업 협력 발표였다. 저녁 뉴스에도 같은 말이 나왔다."
+        },
+        {
+          "type": "generate_dialogue",
+          "objective": "도희와 영상 통화. 도희가 협력 뉴스를 봤냐며 전부터 알았냐고 묻는다. 율은 '저도 오늘 뉴스로 처음 봤어요'라고 거짓말한다. 질문하려고 띄운 율의 개인 연습 문단에 도희의 진동벨 비유가 들어 있다. 도희가 '그거 수업 노트 맞아요? 맨 위에 신년……'이라고 말하는 순간 궁에서 전화가 오고 통화가 끊긴다. 통화는 전화 너머 목소리로만 진행된다.",
+          "turn_limit": 3,
+          "opening_turns": 3,
+          "personas": {
+            "player": "PLAYER_PERSONA",
+            "heroine_b": "HEROINE_B_PERSONA"
+          },
+          "fallback_narration": "휴대폰 화면에 궁의 번호가 뜬다."
+        }
+      ]
+    },
+    "required": {
+      "event_name": "blank_card",
+      "choice_name": "card_b"
+    }
+  },
+  {
+    "name": "news_c",
+    "game_date": "2026-12-19",
+    "event_order": 60,
+    "content": {
+      "mode": "generated",
+      "title": "끊긴 통화",
+      "character_ids": [
+        "player",
+        "heroine_c"
+      ],
+      "background_id": "palace_street_night_snow_02",
+      "steps": [
+        {
+          "type": "narration",
+          "text": "12월 19일 22:10, 서림궁 담장 길."
+        },
+        {
+          "type": "narration",
+          "text": "오늘 아침 브리핑 첫 줄이 신년 산업 협력 발표였다. 저녁 뉴스에도 같은 말이 나왔다."
+        },
+        {
+          "type": "generate_dialogue",
+          "objective": "달리와 통화. 달리가 뉴스 봤냐며 전부터 알았냐고 묻는다. 율은 '나도 오늘 뉴스로 처음 봤어'라고 거짓말한다. 내일은 달리가 참가자로 뛰는 겨울 5km 행사다. 달리가 '너 내일 못 올 것 같으면……'까지 말했을 때 궁에서 전화가 오고 통화가 끊긴다. 통화는 전화 너머 목소리로만 진행된다.",
+          "turn_limit": 3,
+          "opening_turns": 3,
+          "personas": {
+            "player": "PLAYER_PERSONA",
+            "heroine_c": "HEROINE_C_PERSONA"
+          },
+          "fallback_narration": "휴대폰 화면에 궁의 번호가 뜬다."
+        }
+      ]
+    },
+    "required": {
+      "event_name": "blank_card",
+      "choice_name": "card_c"
+    }
+  },
+  {
+    "name": "action_a",
+    "game_date": "2026-12-20",
+    "event_order": 20,
+    "content": {
+      "mode": "generated",
+      "title": "어떻게 함께할까",
+      "character_ids": [
+        "player",
+        "heroine_a"
+      ],
+      "background_id": "classroom_day",
+      "steps": [
+        {
+          "type": "narration",
+          "text": "12월 20일 14:00, 402호."
+        },
+        {
+          "type": "generate_dialogue",
+          "objective": "서윤이 오늘 자정까지 낼 소개 영상 이야기를 꺼낸다. 18일 녹화본엔 서윤의 첫 발표가 빠져 있다. 율은 18일 오후 아는 사람(민재)에게 촬영 지원을 부탁해 둔 상태다. 서윤이 어떻게 할 거냐고 묻는다. 고른 행동에 따라 결과를 보여 준다. 카메라를 잡았다면 서윤이 직접 첫 40초를 설명해 제출한다. 아니면 서윤은 자기 휴대폰으로 다시 찍어 제시간에 혼자 제출한다.",
+          "turn_limit": 4,
+          "opening_turns": 2,
+          "personas": {
+            "player": "PLAYER_PERSONA",
+            "heroine_a": "HEROINE_A_PERSONA"
+          },
+          "fallback_narration": "서윤가 대답을 기다린다.",
+          "reaction_turns": 2,
+          "player_input": "choice",
+          "decision": {
+            "type": "choice_request",
+            "name": "action_a",
+            "prompt": "어떻게 할까?",
+            "choices": [
+              {
+                "name": "action_first",
+                "label": "어느 부분부터 다시 담고 싶은지 묻고 카메라를 잡는다.",
+                "line": "어느 부분부터 다시 담고 싶어? 카메라는 내가 잡을게.",
+                "affection_delta": {
+                  "heroine_a": 1
+                }
+              },
+              {
+                "name": "action_second",
+                "label": "이름은 첫 줄에 넣었다고 말한다.",
+                "line": "이름은 내가 첫 줄에 넣었어."
+              },
+              {
+                "name": "action_help",
+                "label": "아는 사람이 더 깔끔하게 다시 찍어 줄 수 있다고 한다.",
+                "line": "아는 사람이 다시 찍어 줄 수 있어. 더 깔끔하게."
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "required": {
+      "event_name": "blank_card",
+      "choice_name": "card_a"
+    }
+  },
+  {
+    "name": "action_b",
+    "game_date": "2026-12-20",
+    "event_order": 40,
+    "content": {
+      "mode": "generated",
+      "title": "어떻게 함께할까",
+      "character_ids": [
+        "player",
+        "heroine_b"
+      ],
+      "background_id": "study_room_evening",
+      "steps": [
+        {
+          "type": "narration",
+          "text": "12월 20일 19:00, 스터디룸."
+        },
+        {
+          "type": "generate_dialogue",
+          "objective": "도희가 19일 화면에서 본 문단을 다시 묻는다. 자기 비유가 어디에 쓰이는지 알고 싶어 한다. 고른 행동에 따라 결과를 보여 준다. 먼저 물었어야 했다고 하면 도희가 빼 달라고 하고 율이 그 자리에서 지운다. 아니면 도희가 '제 질문에 답이 안 됐어요'라며 대화를 멈춘다.",
+          "turn_limit": 4,
+          "opening_turns": 2,
+          "personas": {
+            "player": "PLAYER_PERSONA",
+            "heroine_b": "HEROINE_B_PERSONA"
+          },
+          "fallback_narration": "도희가 대답을 기다린다.",
+          "reaction_turns": 2,
+          "player_input": "choice",
+          "decision": {
+            "type": "choice_request",
+            "name": "action_b",
+            "prompt": "어떻게 할까?",
+            "choices": [
+              {
+                "name": "action_first",
+                "label": "발표 준비용으로 옮겼고 먼저 물었어야 했다고 말한다.",
+                "line": "제 발표 준비용으로 옮겼고, 아직 저만 봤어요. 써도 될지 먼저 물었어야 했어요.",
+                "affection_delta": {
+                  "heroine_b": 1
+                }
+              },
+              {
+                "name": "action_second",
+                "label": "선생님 이름은 안 들어간다고 말한다.",
+                "line": "선생님 이름은 안 들어가요."
+              },
+              {
+                "name": "action_dodge",
+                "label": "그냥 개인 노트라며 넘긴다.",
+                "line": "그냥 개인 노트예요. 신경 쓰실 거 없어요."
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "required": {
+      "event_name": "blank_card",
+      "choice_name": "card_b"
+    }
+  },
+  {
+    "name": "action_c",
+    "game_date": "2026-12-20",
+    "event_order": 60,
+    "content": {
+      "mode": "generated",
+      "title": "어떻게 함께할까",
+      "character_ids": [
+        "player",
+        "heroine_c"
+      ],
+      "background_id": "riverside_park_day_01",
+      "steps": [
+        {
+          "type": "narration",
+          "text": "12월 20일 09:40, 강변 겨울 5km 출발선."
+        },
+        {
+          "type": "generate_dialogue",
+          "objective": "출발 20분 전. 궁 리허설과 시간이 겹친다. 달리가 결승선에 올 수 있냐고 묻는다. 고른 행동에 따라 결과를 보여 준다. 일정을 바꿨다면 율이 결승선 바깥에서 '나 여기 있어!'라고 외친다. 아니면 달리는 혼자 완주하고 차를 돌려보낸 뒤 외투를 직접 찾아 입는다.",
+          "turn_limit": 4,
+          "opening_turns": 2,
+          "personas": {
+            "player": "PLAYER_PERSONA",
+            "heroine_c": "HEROINE_C_PERSONA"
+          },
+          "fallback_narration": "달리가 대답을 기다린다.",
+          "reaction_turns": 2,
+          "player_input": "choice",
+          "decision": {
+            "type": "choice_request",
+            "name": "action_c",
+            "prompt": "어떻게 할까?",
+            "choices": [
+              {
+                "name": "action_first",
+                "label": "민재와 일정 순서를 바꾸고 도착 장소를 미리 알려 준다.",
+                "line": "일정 순서 바꿨어. 결승선 오른쪽, 거기 있을게.",
+                "affection_delta": {
+                  "heroine_c": 1
+                }
+              },
+              {
+                "name": "action_second",
+                "label": "확답 없이 차를 보내 주겠다고 한다.",
+                "line": "시간은 장담 못 해. 대신 차를 보내 줄게."
+              },
+              {
+                "name": "action_later",
+                "label": "끝나면 연락하겠다고만 한다.",
+                "line": "끝나면 바로 연락할게."
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "required": {
+      "event_name": "blank_card",
+      "choice_name": "card_c"
+    }
+  },
+  {
+    "name": "reconnect_a",
+    "game_date": "2026-12-21",
+    "event_order": 20,
+    "content": {
+      "mode": "generated",
+      "title": "다시 이은 말",
+      "character_ids": [
+        "player",
+        "heroine_a"
+      ],
+      "background_id": "classroom_day",
+      "steps": [
+        {
+          "type": "narration",
+          "text": "12월 21일 17:30, 402호."
+        },
+        {
+          "type": "generate_dialogue",
+          "objective": "19일 끊긴 통화 이후 처음 둘만 남은 402호. 서윤은 먼저 말을 꺼내지 않는다.",
+          "turn_limit": 3,
+          "opening_turns": 1,
+          "personas": {
+            "player": "PLAYER_PERSONA",
+            "heroine_a": "HEROINE_A_PERSONA"
+          },
+          "fallback_narration": "서윤가 말없이 앞을 본다.",
+          "reaction_turns": 1,
+          "player_input": "choice",
+          "decision": {
+            "type": "choice_request",
+            "name": "reconnect_a",
+            "prompt": "서윤는 먼저 말을 꺼내지 않는다.",
+            "choices": [
+              {
+                "name": "first",
+                "label": "끊긴 말부터 먼저 다시 묻는다.",
+                "line": "그날 끊긴 말, 끝까지 듣고 싶어. 다시 얘기해도 될까?",
+                "affection_delta": {
+                  "heroine_a": 2
+                }
+              },
+              {
+                "name": "wait",
+                "label": "서윤가 먼저 말할 때까지 기다린다.",
+                "line": "……천천히 말해도 돼."
+              },
+              {
+                "name": "sorry",
+                "label": "전화를 끊어서 미안하다고만 한다.",
+                "line": "그날 전화 끊어서 미안해."
+              }
+            ]
+          }
+        },
+        {
+          "type": "generate_dialogue",
+          "objective": "서윤이 '나 혼자 시작한 거 봤냐고 물어보고 싶었어'라고 말한다. 율은 보지 못했다고 인정한다. 서윤이 원고를 건넨다. '그럼 지금 들어. 처음부터.' 율은 23일에 꼭 할 말이 있다며 약속을 잡는다.",
+          "turn_limit": 3,
+          "opening_turns": 2,
+          "personas": {
+            "player": "PLAYER_PERSONA",
+            "heroine_a": "HEROINE_A_PERSONA"
+          },
+          "fallback_narration": "서윤가 숨을 고른다."
+        }
+      ]
+    },
+    "required": {
+      "event_name": "blank_card",
+      "choice_name": "card_a"
+    }
+  },
+  {
+    "name": "reconnect_b",
+    "game_date": "2026-12-21",
+    "event_order": 40,
+    "content": {
+      "mode": "generated",
+      "title": "다시 이은 말",
+      "character_ids": [
+        "player",
+        "heroine_b"
+      ],
+      "background_id": "study_room_evening",
+      "steps": [
+        {
+          "type": "narration",
+          "text": "12월 21일 19:30, 스터디룸."
+        },
+        {
+          "type": "generate_dialogue",
+          "objective": "19일 끊긴 통화 이후 처음 마주한 스터디룸. 도희는 노트북을 열지 않는다.",
+          "turn_limit": 3,
+          "opening_turns": 1,
+          "personas": {
+            "player": "PLAYER_PERSONA",
+            "heroine_b": "HEROINE_B_PERSONA"
+          },
+          "fallback_narration": "도희가 말없이 앞을 본다.",
+          "reaction_turns": 1,
+          "player_input": "choice",
+          "decision": {
+            "type": "choice_request",
+            "name": "reconnect_b",
+            "prompt": "도희는 먼저 말을 꺼내지 않는다.",
+            "choices": [
+              {
+                "name": "first",
+                "label": "끊긴 말부터 먼저 다시 묻는다.",
+                "line": "그날 끊긴 말, 끝까지 듣고 싶어요. 다시 얘기해도 될까요?",
+                "affection_delta": {
+                  "heroine_b": 2
+                }
+              },
+              {
+                "name": "wait",
+                "label": "도희가 먼저 말할 때까지 기다린다.",
+                "line": "……천천히 말씀하셔도 돼요."
+              },
+              {
+                "name": "sorry",
+                "label": "전화를 끊어서 미안하다고만 한다.",
+                "line": "그날 전화 끊어서 죄송해요."
+              }
+            ]
+          }
+        },
+        {
+          "type": "generate_dialogue",
+          "objective": "도희가 '신년사 초안. 다 읽었어요. 누굴 위해 쓴 거예요?'라고 묻는다. 율은 자신의 연설임을 말하고, 23일에 자기가 누구인지 직접 설명하겠다고 한다. 도희가 시간을 정한다.",
+          "turn_limit": 3,
+          "opening_turns": 2,
+          "personas": {
+            "player": "PLAYER_PERSONA",
+            "heroine_b": "HEROINE_B_PERSONA"
+          },
+          "fallback_narration": "도희가 숨을 고른다."
+        }
+      ]
+    },
+    "required": {
+      "event_name": "blank_card",
+      "choice_name": "card_b"
+    }
+  },
+  {
+    "name": "reconnect_c",
+    "game_date": "2026-12-21",
+    "event_order": 60,
+    "content": {
+      "mode": "generated",
+      "title": "다시 이은 말",
+      "character_ids": [
+        "player",
+        "heroine_c"
+      ],
+      "background_id": "riverside_park_evening_snow_02",
+      "steps": [
+        {
+          "type": "narration",
+          "text": "12월 21일 20:00, 강변 산책로."
+        },
+        {
+          "type": "generate_dialogue",
+          "objective": "19일 끊긴 통화 이후 처음 같이 걷는 강변. 늘 먼저 오던 달리의 장난 문자가 이번엔 없었다.",
+          "turn_limit": 3,
+          "opening_turns": 1,
+          "personas": {
+            "player": "PLAYER_PERSONA",
+            "heroine_c": "HEROINE_C_PERSONA"
+          },
+          "fallback_narration": "달리가 말없이 앞을 본다.",
+          "reaction_turns": 1,
+          "player_input": "choice",
+          "decision": {
+            "type": "choice_request",
+            "name": "reconnect_c",
+            "prompt": "달리는 먼저 말을 꺼내지 않는다.",
+            "choices": [
+              {
+                "name": "first",
+                "label": "끊긴 말부터 먼저 다시 묻는다.",
+                "line": "그날 끊긴 말, 끝까지 듣고 싶어. 다시 얘기해도 될까?",
+                "affection_delta": {
+                  "heroine_c": 2
+                }
+              },
+              {
+                "name": "wait",
+                "label": "달리가 먼저 말할 때까지 기다린다.",
+                "line": "……천천히 말해도 돼."
+              },
+              {
+                "name": "sorry",
+                "label": "전화를 끊어서 미안하다고만 한다.",
+                "line": "그날 전화 끊어서 미안해."
+              }
+            ]
+          }
+        },
+        {
+          "type": "generate_dialogue",
+          "objective": "달리가 '못 올 것 같으면, 오라고 한 번 더 떼쓰려고 그랬어'라고 말한다. 율이 결승선에 왔다면 어느 자리에서 소리쳤는지 맞혀 보고, 놓쳤다면 그날 가장 외로웠던 순간을 듣는다. 달리가 23일 약속을 먼저 정한다.",
+          "turn_limit": 3,
+          "opening_turns": 2,
+          "personas": {
+            "player": "PLAYER_PERSONA",
+            "heroine_c": "HEROINE_C_PERSONA"
+          },
+          "fallback_narration": "달리가 숨을 고른다."
+        }
+      ]
+    },
+    "required": {
+      "event_name": "blank_card",
+      "choice_name": "card_c"
+    }
+  },
+  {
+    "name": "reveal_a",
+    "game_date": "2026-12-23",
+    "event_order": 20,
+    "content": {
+      "mode": "generated",
+      "title": "본명",
+      "character_ids": [
+        "player",
+        "heroine_a"
+      ],
+      "background_id": "greenhouse_evening_snow",
+      "steps": [
+        {
+          "type": "narration",
+          "text": "12월 23일 18:30, 은목정 옆 온실 앞뜰."
+        },
+        {
+          "type": "narration",
+          "text": "사흘 뒤면 공식 초상이 공개된다. 그 전에, 내 입으로 먼저 말하기로 했다."
+        },
+        {
+          "type": "dialogue",
+          "speaker_id": "player",
+          "text": "뉴스로 처음 봤다는 말, 거짓말이었어. 말할 수 없는 일이 있다고 했어야 했는데."
+        },
+        {
+          "type": "dialogue",
+          "speaker_id": "player",
+          "text": "내 본명은 이율이야. 새해에 즉위하는 그 사람. 18일엔 궁에서 리허설을 했어."
+        },
+        {
+          "type": "dialogue",
+          "speaker_id": "heroine_a",
+          "text": "……그럼 그날 네가 못 온 건, 아무도 어쩔 수 없었던 거네."
+        },
+        {
+          "type": "dialogue",
+          "speaker_id": "player",
+          "text": "일정은 그랬어. 네 노트북에 실행 방법을 미리 적어 둘 시간은 있었어."
+        },
+        {
+          "type": "dialogue",
+          "speaker_id": "heroine_a",
+          "text": "민재 씨가 새로 찍어 줄 수 있다고 했던 게, 그래서였구나."
+        },
+        {
+          "type": "dialogue",
+          "speaker_id": "player",
+          "text": "내가 부탁했어. 네가 고생한 걸 덮으면 될 줄 알았어."
+        },
+        {
+          "type": "dialogue",
+          "speaker_id": "heroine_a",
+          "text": "그날 내가 해낸 것까지 덮이잖아. 난 우리 둘이 한 일이 좋았단 말이야."
+        },
+        {
+          "type": "generate_dialogue",
+          "objective": "서윤이 '같이 한 일이라고 기억해도 돼?'라고 묻는다. 플레이어가 직접 답한다. 대답을 재촉하는 말이나 '날 좋아한 적 있어?' 같은 질문은 쓰지 않는다. 바로 해피엔딩으로 넘어가지 않고, 내일 다시 이야기하기로 하며 끝난다.",
+          "turn_limit": 3,
+          "opening_turns": 1,
+          "personas": {
+            "player": "PLAYER_PERSONA",
+            "heroine_a": "HEROINE_A_PERSONA"
+          },
+          "fallback_narration": "서윤가 율의 얼굴을 오래 본다.",
+          "reaction_turns": 2,
+          "player_input": "chat"
+        }
+      ]
+    },
+    "required": {
+      "event_name": "blank_card",
+      "choice_name": "card_a"
+    }
+  },
+  {
+    "name": "reveal_b",
+    "game_date": "2026-12-23",
+    "event_order": 40,
+    "content": {
+      "mode": "generated",
+      "title": "본명",
+      "character_ids": [
+        "player",
+        "heroine_b"
+      ],
+      "background_id": "greenhouse_evening_snow",
+      "steps": [
+        {
+          "type": "narration",
+          "text": "12월 23일 18:30, 은목정 옆 온실 앞뜰."
+        },
+        {
+          "type": "narration",
+          "text": "사흘 뒤면 공식 초상이 공개된다. 그 전에, 내 입으로 먼저 말하기로 했다."
+        },
+        {
+          "type": "dialogue",
+          "speaker_id": "player",
+          "text": "뉴스로 처음 봤다는 말, 거짓말이었어요. 말할 수 없는 일이 있다고 했어야 했는데."
+        },
+        {
+          "type": "dialogue",
+          "speaker_id": "player",
+          "text": "제가 그 연설을 합니다. 황태자 이율입니다."
+        },
+        {
+          "type": "dialogue",
+          "speaker_id": "heroine_b",
+          "text": "……제 수업을 어디까지 보고하셨어요?"
+        },
+        {
+          "type": "dialogue",
+          "speaker_id": "player",
+          "text": "아무에게도요. 선생님 말은 제 개인 노트 밖으로 나간 적이 없습니다."
+        },
+        {
+          "type": "dialogue",
+          "speaker_id": "heroine_b",
+          "text": "그럼 하나만 더. 열일곱 날, 오락실에서도 일하고 있었어요?"
+        },
+        {
+          "type": "dialogue",
+          "speaker_id": "player",
+          "text": "아뇨. 그날은 잘 보이고 싶어서 농구 게임만 사흘 연습했어요."
+        },
+        {
+          "type": "dialogue",
+          "speaker_id": "heroine_b",
+          "text": "……그래서 그렇게 못했구나. 사흘밖에 안 해서."
+        },
+        {
+          "type": "generate_dialogue",
+          "objective": "도희가 '제가 한 말, 어디까지 전해졌어요?'라고 다시 확인한다. 플레이어가 직접 답한다. 대답을 재촉하는 말이나 '날 좋아한 적 있어?' 같은 질문은 쓰지 않는다. 바로 해피엔딩으로 넘어가지 않고, 내일 다시 이야기하기로 하며 끝난다.",
+          "turn_limit": 3,
+          "opening_turns": 1,
+          "personas": {
+            "player": "PLAYER_PERSONA",
+            "heroine_b": "HEROINE_B_PERSONA"
+          },
+          "fallback_narration": "도희가 율의 얼굴을 오래 본다.",
+          "reaction_turns": 2,
+          "player_input": "chat"
+        }
+      ]
+    },
+    "required": {
+      "event_name": "blank_card",
+      "choice_name": "card_b"
+    }
+  },
+  {
+    "name": "reveal_c",
+    "game_date": "2026-12-23",
+    "event_order": 60,
+    "content": {
+      "mode": "generated",
+      "title": "본명",
+      "character_ids": [
+        "player",
+        "heroine_c"
+      ],
+      "background_id": "greenhouse_evening_snow",
+      "steps": [
+        {
+          "type": "narration",
+          "text": "12월 23일 18:30, 은목정 옆 온실 앞뜰."
+        },
+        {
+          "type": "narration",
+          "text": "사흘 뒤면 공식 초상이 공개된다. 그 전에, 내 입으로 먼저 말하기로 했다."
+        },
+        {
+          "type": "dialogue",
+          "speaker_id": "player",
+          "text": "뉴스로 처음 봤다는 말, 거짓말이었어. 말할 수 없는 일이 있다고 했어야 했는데."
+        },
+        {
+          "type": "dialogue",
+          "speaker_id": "player",
+          "text": "내 이름은 이율이야. 1월 1일에 황제가 돼."
+        },
+        {
+          "type": "dialogue",
+          "speaker_id": "heroine_c",
+          "text": "……잠깐. 그럼 매번 뒤에서 걷던 까만 코트 아저씨가……?"
+        },
+        {
+          "type": "dialogue",
+          "speaker_id": "player",
+          "text": "내 경호원이야."
+        },
+        {
+          "type": "dialogue",
+          "speaker_id": "heroine_c",
+          "text": "나 그분한테 걷기 모임 전단 세 번 줬는데."
+        },
+        {
+          "type": "narration",
+          "text": "둘 다 웃는다. 먼저 웃음을 멈추는 쪽은 달리다."
+        },
+        {
+          "type": "dialogue",
+          "speaker_id": "heroine_c",
+          "text": "그 사람들은 네가 언제 어디로 가는지 알았잖아. 나는 왜 맨날 네가 오고 나서야 알았어?"
+        },
+        {
+          "type": "dialogue",
+          "speaker_id": "player",
+          "text": "네가 오지 말라고 할까 봐. 내가 듣기 싫은 말이었어."
+        },
+        {
+          "type": "generate_dialogue",
+          "objective": "달리가 '너는 내가 기다린다는 걸 언제부터 알았어?'라고 묻는다. 플레이어가 직접 답한다. 대답을 재촉하는 말이나 '날 좋아한 적 있어?' 같은 질문은 쓰지 않는다. 바로 해피엔딩으로 넘어가지 않고, 내일 다시 이야기하기로 하며 끝난다.",
+          "turn_limit": 3,
+          "opening_turns": 1,
+          "personas": {
+            "player": "PLAYER_PERSONA",
+            "heroine_c": "HEROINE_C_PERSONA"
+          },
+          "fallback_narration": "달리가 율의 얼굴을 오래 본다.",
+          "reaction_turns": 2,
+          "player_input": "chat"
+        }
+      ]
+    },
+    "required": {
+      "event_name": "blank_card",
+      "choice_name": "card_c"
+    }
+  },
+  {
+    "name": "repair_a",
+    "game_date": "2026-12-24",
+    "event_order": 20,
+    "content": {
+      "mode": "generated",
+      "title": "두 번째 연락",
+      "character_ids": [
+        "player",
+        "heroine_a"
+      ],
+      "background_id": "bakery_evening_snow",
+      "steps": [
+        {
+          "type": "narration",
+          "text": "12월 24일 20:30, 오후빵집 앞."
+        },
+        {
+          "type": "generate_dialogue",
+          "objective": "율이 '어제 끊긴 데서 계속 얘기해도 될까?'라고 묻는다. 서윤은 황실이 다시 만들어 주는 영상은 필요 없다고 말한다. 율이 어떻게 수습할지 고른다. 이미 지나간 날을 봤다고 바꾸는 말은 쓰지 않는다. 미루면 상대는 서운함을 숨기고 대화를 짧게 끝낸다.",
+          "turn_limit": 4,
+          "opening_turns": 2,
+          "personas": {
+            "player": "PLAYER_PERSONA",
+            "heroine_a": "HEROINE_A_PERSONA"
+          },
+          "fallback_narration": "서윤가 대답을 기다린다.",
+          "reaction_turns": 2,
+          "player_input": "choice",
+          "decision": {
+            "type": "choice_request",
+            "name": "repair_a",
+            "prompt": "어떻게 수습할까?",
+            "choices": [
+              {
+                "name": "repair_record",
+                "label": "지원을 거두고 둘이 맡은 일을 적은 원본 이력을 건넨다.",
+                "line": "지원은 거둘게. 대신 이거. 우리가 각자 한 일, 처음부터 적어 왔어."
+              },
+              {
+                "name": "repair_ask",
+                "label": "서윤이 원하는 방식을 먼저 묻는다.",
+                "line": "네가 원하는 방식대로 할게. 뭐부터 하면 돼?"
+              },
+              {
+                "name": "postpone",
+                "label": "즉위식이 끝나면 다 괜찮아질 거라며 미룬다.",
+                "line": "즉위식만 끝나면 다 괜찮아질 거야. 그때 얘기하자."
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "required": {
+      "event_name": "blank_card",
+      "choice_name": "card_a"
+    }
+  },
+  {
+    "name": "repair_b",
+    "game_date": "2026-12-24",
+    "event_order": 40,
+    "content": {
+      "mode": "generated",
+      "title": "두 번째 연락",
+      "character_ids": [
+        "player",
+        "heroine_b"
+      ],
+      "background_id": "study_room_evening",
+      "steps": [
+        {
+          "type": "narration",
+          "text": "12월 24일 19:00, 스터디룸."
+        },
+        {
+          "type": "generate_dialogue",
+          "objective": "율이 '어제 끊긴 데서 계속 얘기해도 될까요?'라고 묻는다. 도희는 자기 비유가 공개 연설에 쓰이는 걸 원하지 않는다고 말한다. 율이 어떻게 수습할지 고른다. 이미 지나간 날을 봤다고 바꾸는 말은 쓰지 않는다. 미루면 상대는 서운함을 숨기고 대화를 짧게 끝낸다.",
+          "turn_limit": 4,
+          "opening_turns": 2,
+          "personas": {
+            "player": "PLAYER_PERSONA",
+            "heroine_b": "HEROINE_B_PERSONA"
+          },
+          "fallback_narration": "도희가 대답을 기다린다.",
+          "reaction_turns": 2,
+          "player_input": "choice",
+          "decision": {
+            "type": "choice_request",
+            "name": "repair_b",
+            "prompt": "어떻게 수습할까?",
+            "choices": [
+              {
+                "name": "repair_record",
+                "label": "해당 문단을 뺀 원고와 전달 범위를 보여 준다.",
+                "line": "그 문단 뺀 원고예요. 누구에게 갔는지도 전부 확인해 드릴게요."
+              },
+              {
+                "name": "repair_own",
+                "label": "연설엔 자기가 겪은 중복 신청 이야기를 쓰겠다고 한다.",
+                "line": "연설엔 제 얘기를 쓸게요. 같은 수업을 두 번 신청했던 얘기요."
+              },
+              {
+                "name": "postpone",
+                "label": "즉위식이 끝나면 다 괜찮아질 거라며 미룬다.",
+                "line": "즉위식만 끝나면 다 괜찮아질 거예요. 그때 얘기해요."
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "required": {
+      "event_name": "blank_card",
+      "choice_name": "card_b"
+    }
+  },
+  {
+    "name": "repair_c",
+    "game_date": "2026-12-24",
+    "event_order": 60,
+    "content": {
+      "mode": "generated",
+      "title": "두 번째 연락",
+      "character_ids": [
+        "player",
+        "heroine_c"
+      ],
+      "background_id": "gym_track_evening",
+      "steps": [
+        {
+          "type": "narration",
+          "text": "12월 24일 19:30, 한결생활체육관 트랙."
+        },
+        {
+          "type": "generate_dialogue",
+          "objective": "율이 '어제 끊긴 데서 계속 얘기해도 될까?'라고 묻는다. 달리는 20일을 그대로 다시 뛰자는 건 싫다고 말한다. 율이 어떻게 수습할지 고른다. 이미 지나간 날을 봤다고 바꾸는 말은 쓰지 않는다. 미루면 상대는 서운함을 숨기고 대화를 짧게 끝낸다.",
+          "turn_limit": 4,
+          "opening_turns": 2,
+          "personas": {
+            "player": "PLAYER_PERSONA",
+            "heroine_c": "HEROINE_C_PERSONA"
+          },
+          "fallback_narration": "달리가 대답을 기다린다.",
+          "reaction_turns": 2,
+          "player_input": "choice",
+          "decision": {
+            "type": "choice_request",
+            "name": "repair_c",
+            "prompt": "어떻게 수습할까?",
+            "choices": [
+              {
+                "name": "repair_record",
+                "label": "25일에 비는 시각과 변동 시 연락할 시각을 먼저 말한다.",
+                "line": "25일 저녁 7시부터 비어. 바뀌면 5시까지 먼저 연락할게."
+              },
+              {
+                "name": "repair_ask",
+                "label": "달리의 근무표에 맞추겠다고 한다.",
+                "line": "네 근무표 보고 정해. 내가 거기 맞출게."
+              },
+              {
+                "name": "postpone",
+                "label": "즉위식이 끝나면 다 괜찮아질 거라며 미룬다.",
+                "line": "즉위식만 끝나면 다 괜찮아질 거야. 그때 얘기하자."
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "required": {
+      "event_name": "blank_card",
+      "choice_name": "card_c"
+    }
+  },
+  {
+    "name": "christmas_a",
+    "game_date": "2026-12-25",
+    "event_order": 20,
+    "content": {
+      "mode": "generated",
+      "title": "카드에 적은 곳",
+      "character_ids": [
+        "player",
+        "heroine_a"
+      ],
+      "background_id": "bakery_evening_snow",
+      "steps": [
+        {
+          "type": "narration",
+          "text": "12월 25일 21:00, 오후빵집 앞."
+        },
+        {
+          "type": "generate_dialogue",
+          "objective": "빵집 셔터가 내려간다. 서윤이 '오늘은 데리러 온 거야, 빵 사러 온 거야?'라고 묻는다. 율이 빈손을 펴 보인다. 대답만 남은 순간에서 멈춘다.",
+          "turn_limit": 2,
+          "opening_turns": 2,
+          "personas": {
+            "player": "PLAYER_PERSONA",
+            "heroine_a": "HEROINE_A_PERSONA"
+          },
+          "fallback_narration": "서윤가 카드를 꺼내 보인다."
+        }
+      ]
+    },
+    "required": {
+      "event_name": "blank_card",
+      "choice_name": "card_a"
+    }
+  },
+  {
+    "name": "confession_a",
+    "game_date": "2026-12-25",
+    "event_order": 21,
+    "content": {
+      "mode": "fixed",
+      "title": "대답",
+      "character_ids": [
+        "heroine_a"
+      ],
+      "background_id": "bakery_evening_snow",
+      "steps": [
+        {
+          "type": "narration",
+          "text": "빈칸 카드의 마지막 칸이 남아 있다."
+        },
+        {
+          "type": "choice_request",
+          "name": "confession_a",
+          "prompt": "무엇을 말할까?",
+          "choices": [
+            {
+              "name": "ask_out",
+              "label": "교제를 청한다.",
+              "line": "네가 보고 싶어서. 내일도 그래도 될까?"
+            },
+            {
+              "name": "stay",
+              "label": "좋은 동료로 남자고 한다.",
+              "line": "이름을 바로잡아도, 같이한 시간은 남았으면 해."
+            }
+          ]
+        }
+      ]
+    },
+    "required": {
+      "event_name": "blank_card",
+      "choice_name": "card_a"
+    }
+  },
+  {
+    "name": "ending_colleague_a",
+    "game_date": "2026-12-25",
+    "event_order": 22,
+    "content": {
+      "mode": "fixed",
+      "title": "동료 결말",
+      "character_ids": [
+        "heroine_a"
+      ],
+      "background_id": "bakery_evening_snow",
+      "steps": [
+        {
+          "type": "dialogue",
+          "speaker_id": "heroine_a",
+          "text": "내일 402호에서 봐, {가명}."
+        },
+        {
+          "type": "narration",
+          "text": "1월 1일. 중계가 끝난 뒤 율은 민재에게 다음 주 하루를 비워 달라고 한다. 누구한테 시간이 되는지 물어보려고."
+        },
+        {
+          "type": "ending",
+          "default": {
+            "result": {
+              "outcome": "single",
+              "target_id": "heroine_a"
+            },
+            "text": "공통 동료 결말 · 이름을 바로잡아도 같이한 시간은 남았다."
+          }
+        }
+      ]
+    },
+    "required": {
+      "event_name": "confession_a",
+      "choice_name": "stay"
+    }
+  },
+  {
+    "name": "ending_open_a",
+    "game_date": "2026-12-25",
+    "event_order": 23,
+    "content": {
+      "mode": "fixed",
+      "title": "열린 결말",
+      "character_ids": [
+        "heroine_a"
+      ],
+      "background_id": "bakery_evening_snow",
+      "steps": [
+        {
+          "type": "narration",
+          "text": "서윤는 바로 대답하지 않는다. 어제 미룬 이야기가 아직 남아 있다."
+        },
+        {
+          "type": "ending",
+          "default": {
+            "result": {
+              "outcome": "rejected",
+              "target_id": "heroine_a"
+            },
+            "text": "서윤 열린 결말 · 서윤이 팀원 두 명의 이름을 쓴 포트폴리오 링크를 보낸다. “우리 같이 만든 건 자랑하고 싶어. 근데 다음 약속은 내가 먼저 하고 싶을 때 할게.”"
+          }
+        }
+      ]
+    },
+    "required": {
+      "event_name": "repair_a",
+      "choice_name": "postpone"
+    }
+  },
+  {
+    "name": "ending_couple_a",
+    "game_date": "2026-12-25",
+    "event_order": 24,
+    "content": {
+      "mode": "fixed",
+      "title": "크리스마스의 대답",
+      "character_ids": [
+        "heroine_a"
+      ],
+      "background_id": "bakery_evening_snow",
+      "steps": [
+        {
+          "type": "narration",
+          "text": "서윤가 율의 말을 끝까지 듣는다."
+        },
+        {
+          "type": "ending",
+          "affection_target": "heroine_a",
+          "matched": {
+            "result": {
+              "outcome": "couple",
+              "target_id": "heroine_a"
+            },
+            "text": "서윤 커플 결말 · 서윤이 먼저 장갑 낀 손을 잡는다. “내일은 내가 갈게. 나도 네 여자 친구니까.” 1월 1일, 빵집 식구들이 서윤의 발표 영상을 함께 본다. “봐, 맨 앞줄에 네 자리 비워 뒀어.”"
+          },
+          "default": {
+            "result": {
+              "outcome": "rejected",
+              "target_id": "heroine_a"
+            },
+            "text": "서윤 열린 결말 · 서윤이 팀원 두 명의 이름을 쓴 포트폴리오 링크를 보낸다. “우리 같이 만든 건 자랑하고 싶어. 근데 다음 약속은 내가 먼저 하고 싶을 때 할게.”"
+          }
+        }
+      ]
+    },
+    "required": {
+      "event_name": "blank_card",
+      "choice_name": "card_a"
+    }
+  },
+  {
+    "name": "christmas_b",
+    "game_date": "2026-12-25",
+    "event_order": 40,
+    "content": {
+      "mode": "generated",
+      "title": "카드에 적은 곳",
+      "character_ids": [
+        "player",
+        "heroine_b"
+      ],
+      "background_id": "arcade_evening",
+      "steps": [
+        {
+          "type": "narration",
+          "text": "12월 25일 20:00, 지하상가 2번 기계 앞."
+        },
+        {
+          "type": "generate_dialogue",
+          "objective": "도희가 게임 타이머를 10분으로 맞춘다. 카드에 적은 장소에서 만난 두 사람. 대답만 남은 순간에서 멈춘다.",
+          "turn_limit": 2,
+          "opening_turns": 2,
+          "personas": {
+            "player": "PLAYER_PERSONA",
+            "heroine_b": "HEROINE_B_PERSONA"
+          },
+          "fallback_narration": "도희가 카드를 꺼내 보인다."
+        }
+      ]
+    },
+    "required": {
+      "event_name": "blank_card",
+      "choice_name": "card_b"
+    }
+  },
+  {
+    "name": "confession_b",
+    "game_date": "2026-12-25",
+    "event_order": 41,
+    "content": {
+      "mode": "fixed",
+      "title": "대답",
+      "character_ids": [
+        "heroine_b"
+      ],
+      "background_id": "arcade_evening",
+      "steps": [
+        {
+          "type": "narration",
+          "text": "빈칸 카드의 마지막 칸이 남아 있다."
+        },
+        {
+          "type": "choice_request",
+          "name": "confession_b",
+          "prompt": "무엇을 말할까?",
+          "choices": [
+            {
+              "name": "ask_out",
+              "label": "교제를 청한다.",
+              "line": "오늘은 선생님이 아니라 연인으로 만나고 싶어요."
+            },
+            {
+              "name": "stay",
+              "label": "좋은 동료로 남자고 한다.",
+              "line": "이름을 바로잡아도, 같이한 시간은 남았으면 해요."
+            }
+          ]
+        }
+      ]
+    },
+    "required": {
+      "event_name": "blank_card",
+      "choice_name": "card_b"
+    }
+  },
+  {
+    "name": "ending_colleague_b",
+    "game_date": "2026-12-25",
+    "event_order": 42,
+    "content": {
+      "mode": "fixed",
+      "title": "동료 결말",
+      "character_ids": [
+        "heroine_b"
+      ],
+      "background_id": "arcade_evening",
+      "steps": [
+        {
+          "type": "dialogue",
+          "speaker_id": "heroine_b",
+          "text": "다음 강연, 맨 앞줄에서 질문해 줘요. {가명} 씨."
+        },
+        {
+          "type": "narration",
+          "text": "1월 1일. 중계가 끝난 뒤 율은 민재에게 다음 주 하루를 비워 달라고 한다. 누구한테 시간이 되는지 물어보려고."
+        },
+        {
+          "type": "ending",
+          "default": {
+            "result": {
+              "outcome": "single",
+              "target_id": "heroine_b"
+            },
+            "text": "공통 동료 결말 · 이름을 바로잡아도 같이한 시간은 남았다."
+          }
+        }
+      ]
+    },
+    "required": {
+      "event_name": "confession_b",
+      "choice_name": "stay"
+    }
+  },
+  {
+    "name": "ending_open_b",
+    "game_date": "2026-12-25",
+    "event_order": 43,
+    "content": {
+      "mode": "fixed",
+      "title": "열린 결말",
+      "character_ids": [
+        "heroine_b"
+      ],
+      "background_id": "arcade_evening",
+      "steps": [
+        {
+          "type": "narration",
+          "text": "도희는 바로 대답하지 않는다. 어제 미룬 이야기가 아직 남아 있다."
+        },
+        {
+          "type": "ending",
+          "default": {
+            "result": {
+              "outcome": "rejected",
+              "target_id": "heroine_b"
+            },
+            "text": "도희 열린 결말 · 도희가 강연 초대장을 보낸다. “질문은 받습니다. 개인적인 대답은 조금 더 생각해 볼게요.” 타이머가 울리고, 이번에는 각자 자기 노트북을 닫는다."
+          }
+        }
+      ]
+    },
+    "required": {
+      "event_name": "repair_b",
+      "choice_name": "postpone"
+    }
+  },
+  {
+    "name": "ending_couple_b",
+    "game_date": "2026-12-25",
+    "event_order": 44,
+    "content": {
+      "mode": "fixed",
+      "title": "크리스마스의 대답",
+      "character_ids": [
+        "heroine_b"
+      ],
+      "background_id": "arcade_evening",
+      "steps": [
+        {
+          "type": "narration",
+          "text": "도희가 율의 말을 끝까지 듣는다."
+        },
+        {
+          "type": "ending",
+          "affection_target": "heroine_b",
+          "matched": {
+            "result": {
+              "outcome": "couple",
+              "target_id": "heroine_b"
+            },
+            "text": "도희 커플 결말 · 도희가 바로 타이머를 끈다. “좋아. 오늘부터 우리 사귀자.” 잠시 뒤 귀 뒤를 만진다. “……왜요. 남은 시간 아까워요?” 1월 1일, 도희의 문자. “비유 합격. 끝나면 전화해. 오늘은 내가 발표 연습할 차례야.”"
+          },
+          "default": {
+            "result": {
+              "outcome": "rejected",
+              "target_id": "heroine_b"
+            },
+            "text": "도희 열린 결말 · 도희가 강연 초대장을 보낸다. “질문은 받습니다. 개인적인 대답은 조금 더 생각해 볼게요.” 타이머가 울리고, 이번에는 각자 자기 노트북을 닫는다."
+          }
+        }
+      ]
+    },
+    "required": {
+      "event_name": "blank_card",
+      "choice_name": "card_b"
+    }
+  },
+  {
+    "name": "christmas_c",
+    "game_date": "2026-12-25",
+    "event_order": 60,
+    "content": {
+      "mode": "generated",
+      "title": "카드에 적은 곳",
+      "character_ids": [
+        "player",
+        "heroine_c"
+      ],
+      "background_id": "riverside_park_evening_snow_02",
+      "steps": [
+        {
+          "type": "narration",
+          "text": "12월 25일 19:30, 체육관 앞 만두 가판대."
+        },
+        {
+          "type": "generate_dialogue",
+          "objective": "달리가 두 번째 버스를 보낸다. 카드에 적은 대로다. 대답만 남은 순간에서 멈춘다.",
+          "turn_limit": 2,
+          "opening_turns": 2,
+          "personas": {
+            "player": "PLAYER_PERSONA",
+            "heroine_c": "HEROINE_C_PERSONA"
+          },
+          "fallback_narration": "달리가 카드를 꺼내 보인다."
+        }
+      ]
+    },
+    "required": {
+      "event_name": "blank_card",
+      "choice_name": "card_c"
+    }
+  },
+  {
+    "name": "confession_c",
+    "game_date": "2026-12-25",
+    "event_order": 61,
+    "content": {
+      "mode": "fixed",
+      "title": "대답",
+      "character_ids": [
+        "heroine_c"
+      ],
+      "background_id": "riverside_park_evening_snow_02",
+      "steps": [
+        {
+          "type": "narration",
+          "text": "빈칸 카드의 마지막 칸이 남아 있다."
+        },
+        {
+          "type": "choice_request",
+          "name": "confession_c",
+          "prompt": "무엇을 말할까?",
+          "choices": [
+            {
+              "name": "ask_out",
+              "label": "교제를 청한다.",
+              "line": "세 번째는 타자. 내 여자 친구랑 맨 뒷자리에 앉고 싶은데."
+            },
+            {
+              "name": "stay",
+              "label": "좋은 동료로 남자고 한다.",
+              "line": "이름을 바로잡아도, 같이한 시간은 남았으면 해."
+            }
+          ]
+        }
+      ]
+    },
+    "required": {
+      "event_name": "blank_card",
+      "choice_name": "card_c"
+    }
+  },
+  {
+    "name": "ending_colleague_c",
+    "game_date": "2026-12-25",
+    "event_order": 62,
+    "content": {
+      "mode": "fixed",
+      "title": "동료 결말",
+      "character_ids": [
+        "heroine_c"
+      ],
+      "background_id": "riverside_park_evening_snow_02",
+      "steps": [
+        {
+          "type": "dialogue",
+          "speaker_id": "heroine_c",
+          "text": "다음 주 러닝 모임 나와, {가명}. 이번엔 진짜 초보반으로."
+        },
+        {
+          "type": "narration",
+          "text": "1월 1일. 중계가 끝난 뒤 율은 민재에게 다음 주 하루를 비워 달라고 한다. 누구한테 시간이 되는지 물어보려고."
+        },
+        {
+          "type": "ending",
+          "default": {
+            "result": {
+              "outcome": "single",
+              "target_id": "heroine_c"
+            },
+            "text": "공통 동료 결말 · 이름을 바로잡아도 같이한 시간은 남았다."
+          }
+        }
+      ]
+    },
+    "required": {
+      "event_name": "confession_c",
+      "choice_name": "stay"
+    }
+  },
+  {
+    "name": "ending_open_c",
+    "game_date": "2026-12-25",
+    "event_order": 63,
+    "content": {
+      "mode": "fixed",
+      "title": "열린 결말",
+      "character_ids": [
+        "heroine_c"
+      ],
+      "background_id": "riverside_park_evening_snow_02",
+      "steps": [
+        {
+          "type": "narration",
+          "text": "달리는 바로 대답하지 않는다. 어제 미룬 이야기가 아직 남아 있다."
+        },
+        {
+          "type": "ending",
+          "default": {
+            "result": {
+              "outcome": "rejected",
+              "target_id": "heroine_c"
+            },
+            "text": "달리 열린 결말 · 달리가 첫 완주 사진을 보여 준다. “사진 잘 나왔지? 나 이날 진짜 잘 뛰었어.” 같이 걷던 길이 갈라지는 곳에서 웃으며 손을 흔든다. 다시 보자는 내기는 걸지 않는다."
+          }
+        }
+      ]
+    },
+    "required": {
+      "event_name": "repair_c",
+      "choice_name": "postpone"
+    }
+  },
+  {
+    "name": "ending_couple_c",
+    "game_date": "2026-12-25",
+    "event_order": 64,
+    "content": {
+      "mode": "fixed",
+      "title": "크리스마스의 대답",
+      "character_ids": [
+        "heroine_c"
+      ],
+      "background_id": "riverside_park_evening_snow_02",
+      "steps": [
+        {
+          "type": "narration",
+          "text": "달리가 율의 말을 끝까지 듣는다."
+        },
+        {
+          "type": "ending",
+          "affection_target": "heroine_c",
+          "matched": {
+            "result": {
+              "outcome": "couple",
+              "target_id": "heroine_c"
+            },
+            "text": "달리 커플 결말 · 달리가 율의 소매를 잡는다. “좋아. 근데 우리 한 정거장만 가자. 나 너랑 좀 걷고 싶어.” 1월 1일, 율의 음성 메시지에 달리가 녹음 버튼을 누른다. “나 여기 있어.”"
+          },
+          "default": {
+            "result": {
+              "outcome": "rejected",
+              "target_id": "heroine_c"
+            },
+            "text": "달리 열린 결말 · 달리가 첫 완주 사진을 보여 준다. “사진 잘 나왔지? 나 이날 진짜 잘 뛰었어.” 같이 걷던 길이 갈라지는 곳에서 웃으며 손을 흔든다. 다시 보자는 내기는 걸지 않는다."
+          }
+        }
+      ]
+    },
+    "required": {
+      "event_name": "blank_card",
+      "choice_name": "card_c"
+    }
+  }
+]

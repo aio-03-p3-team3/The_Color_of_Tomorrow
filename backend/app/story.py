@@ -39,7 +39,7 @@ class Line(BaseModel):
     text: str
     speaker_id: str | None = None
     expression: str | None = None
-    input: Literal["name", "chat"] | None = None
+    input: Literal["name", "app_name", "chat"] | None = None
 
 
 class Choice(BaseModel):
@@ -47,6 +47,8 @@ class Choice(BaseModel):
 
     id: str
     label: str
+    # 율's spoken line for the option, shown in the dialogue box after it is picked.
+    line: str | None = None
 
 
 class Scene(BaseModel):

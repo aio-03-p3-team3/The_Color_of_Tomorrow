@@ -10,7 +10,7 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, FastAPI
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.agent_monitor import AgentCallMonitor
 from app.agents.scene_graph import CHAT_CHOICE
@@ -22,6 +22,7 @@ from app.api.errors import Error, error_responses, register_error_handlers
 from app.api.snapshots import router as snapshots_router
 from app.database import database_url, game_engine
 from app.generation import configured_graph
+from app.given_names import GIVEN_NAME_PATTERN, GIVEN_NAMES
 from app.memory import configured_embeddings
 from app.sessions import SessionStore
 from app.settings import Settings, get_settings
@@ -137,6 +138,31 @@ class PlayerName(BaseModel):
         return name
 
 
+class GivenName(BaseModel):
+    """A name the player gives something in the story; blank keeps the default."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    key: Literal["app_name"]
+    name: Annotated[str, Field(max_length=40)]
+
+    @model_validator(mode="after")
+    def normalize_name(self) -> "GivenName":
+        """Collapse spaces and apply the story's default name."""
+        name = " ".join(self.name.split()) or GIVEN_NAMES[self.key][1]
+        if not GIVEN_NAME_PATTERN.fullmatch(name):
+            message = "이름은 한글, 영문, 숫자, 공백으로 12자까지 쓸 수 있습니다."
+            raise ValueError(message)
+        self.name = name
+        return self
+
+
+class GivenNamesView(BaseModel):
+    """Names the player gave things in a session."""
+
+    given_names: dict[str, str]
+
+
 class PlayerNameView(BaseModel):
     """The saved display name of a session."""
 
@@ -200,6 +226,22 @@ def save_player_name(
 def read_player_name(session_id: UUID, store: Store, owner: Owner) -> PlayerNameView:
     """Read the saved display name, or null before it is chosen."""
     return PlayerNameView(player_name=store.player_name(session_id, owner))
+
+
+@game_router.put("/{session_id}/given-names")
+def save_given_name(
+    session_id: UUID, command: GivenName, store: Store, owner: Owner
+) -> GivenNamesView:
+    """Save a name the player gave something, such as the app."""
+    return GivenNamesView(
+        given_names=store.set_given_name(session_id, owner, command.key, command.name)
+    )
+
+
+@game_router.get("/{session_id}/given-names")
+def read_given_names(session_id: UUID, store: Store, owner: Owner) -> GivenNamesView:
+    """Read the names the player gave things so far."""
+    return GivenNamesView(given_names=store.given_names(session_id, owner))
 
 
 def _show_agent_logs() -> None:

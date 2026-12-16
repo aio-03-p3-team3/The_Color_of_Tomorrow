@@ -97,6 +97,8 @@ game_sessions = sa.Table(
     ),
     sa.Column("updated_at", UTCDateTime()),
     sa.Column("player_name", sa.String(12)),
+    # Names the player gave things in the story, such as the app (key → name).
+    sa.Column("given_names", json_document),
     sa.Index("ix_sessions_account_updated", "account_id", "updated_at"),
     sa.UniqueConstraint("account_id", "client_request_id", name="uq_sessions_account_request"),
 )

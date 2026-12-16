@@ -16,3 +16,27 @@ export function checkPlayerName(value: string): { name: string } | { error: stri
 export function withPlayerName(text: string, name: string) {
   return text.replaceAll('{가명}', name);
 }
+
+/** Placeholders for things the player names in the story, with the name used until then. */
+export const GIVEN_NAMES = {
+  app_name: { placeholder: '{앱이름}', fallback: '한자리', label: '앱 이름' },
+} as const;
+
+/** Fill `{가명}` and the placeholders of things the player named (`{앱이름}`, ...). */
+export function withNames(text: string, name: string, given: Partial<Record<string, string>> = {}) {
+  let filled = withPlayerName(text, name);
+  for (const [key, { placeholder, fallback }] of Object.entries(GIVEN_NAMES))
+    filled = filled.replaceAll(placeholder, given[key] ?? fallback);
+  return filled;
+}
+
+/** Same rules as the server (backend/app/main.py GivenName): blank keeps the default. */
+export function checkGivenName(
+  value: string,
+  fallback: string,
+): { name: string } | { error: string } {
+  const name = value.split(/\s+/).filter(Boolean).join(' ') || fallback;
+  if (!PATTERN.test(name))
+    return { error: '한글, 영문, 숫자, 공백으로 12자까지 입력할 수 있어요.' };
+  return { name };
+}

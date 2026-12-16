@@ -310,6 +310,38 @@ class SessionStore:
             raise _not_found()
         return name
 
+    def set_given_name(
+        self, session_id: UUID, owner: UUID | None, key: str, name: str
+    ) -> dict[str, str]:
+        """Save a name the player gave something in the story, keeping the others."""
+        with self.engine.begin() as connection:
+            row = connection.execute(
+                select(game_sessions.c.given_names).where(
+                    game_sessions.c.id == session_id, game_sessions.c.account_id == owner
+                )
+            ).one_or_none()
+            if row is None:
+                raise _not_found()
+            names = {**(row.given_names or {}), key: name}
+            connection.execute(
+                update(game_sessions)
+                .where(game_sessions.c.id == session_id)
+                .values(given_names=names)
+            )
+        return names
+
+    def given_names(self, session_id: UUID, owner: UUID | None) -> dict[str, str]:
+        """Return the names the player gave things so far."""
+        with self.engine.connect() as connection:
+            row = connection.execute(
+                select(game_sessions.c.given_names).where(
+                    game_sessions.c.id == session_id, game_sessions.c.account_id == owner
+                )
+            ).one_or_none()
+        if row is None:
+            raise _not_found()
+        return row.given_names or {}
+
     def player_name(self, session_id: UUID, owner: UUID | None) -> str | None:
         """Return the saved display name, or None before the prologue sets it."""
         with self.engine.connect() as connection:

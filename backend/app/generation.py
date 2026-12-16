@@ -6,6 +6,7 @@ from collections.abc import Callable, Iterator
 from concurrent.futures import Executor, Future
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from datetime import date
 from uuid import UUID, uuid4, uuid5
 
 import psycopg
@@ -33,10 +34,13 @@ from app.agents.scene_state import GeneratedPosition, GeneratedSceneInput, Gener
 from app.agents.schemas import (
     DecisionProposal,
     Emotion,
+    HeroineReport,
     KnownEvent,
+    RecordReport,
     SceneDraftProposal,
     ScenePlanInput,
 )
+from app.given_names import fill_given_names
 from app.memory import MemorySearch
 from app.outfits import allowed_outfits
 from app.scenario_content import AssetCatalog, GenerateDialogue, Option
@@ -46,6 +50,7 @@ from app.schema import (
     character_states,
     event_observers,
     game_events,
+    game_sessions,
     generated_scene_work,
     scenario_asset_catalogs,
 )
@@ -220,6 +225,10 @@ class GenerationService:
         if payload is None:
             return None
         early = GeneratedSceneProgress.model_validate(payload["progress"])
+        if early.scene.authored.objective != progress.scene.authored.objective:
+            # The player named something (the app, ...) after the early draft was written.
+            logger.info("director prefetch stale request_id=%s objective changed", thread_id)
+            return None
         basis = payload["basis"]
         for name, character in progress.characters.items():
             before = basis.get(name, STARTING_AFFECTION)
@@ -391,6 +400,7 @@ class GenerationService:
                     character_states.c.name,
                     game_events.c.id,
                     game_events.c.payload,
+                    game_events.c.scene_run_id,
                     character_memories.c.known_fact,
                 )
                 .select_from(
@@ -404,8 +414,21 @@ class GenerationService:
                 .where(event_observers.c.session_id == request.session_id)
                 .order_by(game_events.c.sequence.desc())
             ).all()
+            given_names = connection.execute(
+                select(game_sessions.c.given_names).where(game_sessions.c.id == request.session_id)
+            ).scalar_one_or_none()
+            analyses = connection.execute(
+                select(game_events.c.payload)
+                .where(
+                    game_events.c.session_id == request.session_id,
+                    game_events.c.type == "choice_analysis",
+                )
+                .order_by(game_events.c.sequence.desc())
+                .limit(REPORT_ANALYSES)
+            ).all()
         by_name = {row.name: row for row in rows}
         recap = _recap(observations)
+        report = _record_report(request, event, by_name, observations, analyses)
         characters = {}
         for name in event.content.character_ids:
             prior = by_name.get(name)
@@ -424,11 +447,11 @@ class GenerationService:
                 expressions=catalog.characters[name],
                 recent_events=list(reversed(recent[:12])),
             )
-        scene = _scene_input(event, marker, catalog, characters)
+        scene = _named(_scene_input(event, marker, catalog, characters), given_names)
         day_background = request.timeline.day_start_background(event)
         scene = scene.model_copy(
             update={
-                "authored": scene.authored.model_copy(update={"recap": recap}),
+                "authored": scene.authored.model_copy(update={"recap": recap, "report": report}),
                 "outfits": {
                     name: allowed_outfits(name, day_background)
                     for name in event.content.character_ids
@@ -440,6 +463,66 @@ class GenerationService:
 
 
 RECAP_LINES = 10
+REPORT_ANALYSES = 12
+REPORT_MEMORIES = 3
+REPORT_REASONS = 2
+HEROINE_IDS = ("heroine_a", "heroine_b", "heroine_c")
+CHRISTMAS = (12, 25)
+
+
+def _stage(affection: float) -> str:
+    """Name the relationship stage on the -2..10 scale (couple at 8)."""
+    if affection < 0:
+        return "서먹함(호감 음수)"
+    if affection < 3:  # noqa: PLR2004 - stage bounds of the 설정집 scale.
+        return "아는 사이"
+    if affection < 6:  # noqa: PLR2004
+        return "호감"
+    if not qualifies_for_couple(affection):
+        return "설렘(고백 직전 단계)"
+    return "커플 가능(고백 수락 기준 이상)"
+
+
+def _record_report(
+    request: GenerationRequest,
+    event: ScenarioEvent,
+    states: dict[str, Row],
+    observations: list[Row],
+    analyses: list[Row],
+) -> RecordReport:
+    """
+    Gather the record for the Director: affection stage, meetings, memories and reasons.
+
+    Built from the game record in code, so planning gets no extra model call or delay.
+    """
+    heroines = []
+    for name in HEROINE_IDS:
+        state = states.get(name)
+        affection = _entry_score(request, name, state)
+        seen = [row for row in observations if row.name == name]
+        meetings = len({row.scene_run_id for row in seen})
+        memories = list(dict.fromkeys(row.known_fact for row in seen if row.known_fact))[
+            :REPORT_MEMORIES
+        ]
+        reasons = [
+            proposal["reason"]
+            for row in analyses
+            if (proposal := (row.payload or {}).get("proposal"))
+            and name in proposal.get("affection_delta_proposal", {})
+            and proposal.get("reason")
+        ][:REPORT_REASONS]
+        heroines.append(
+            HeroineReport(
+                character_id=name,
+                affection=affection,
+                stage=_stage(affection),
+                meetings=meetings,
+                memories=memories,
+                recent_reasons=reasons,
+            )
+        )
+    christmas = date(event.date.year, *CHRISTMAS)
+    return RecordReport(heroines=heroines, days_until_christmas=(christmas - event.date).days)
 
 
 def _recap(observations: list[Row]) -> list[str]:
@@ -483,6 +566,20 @@ def _quietly(job: Callable[[], object], key: UUID) -> None:
 
 def _prefetch_key(thread_id: UUID) -> UUID:
     return uuid5(thread_id, "director-prefetch")
+
+
+def _named(scene: GeneratedSceneInput, names: dict[str, str] | None) -> GeneratedSceneInput:
+    """Write the player's names (the app, ...) into the authored objective and fallback."""
+    return scene.model_copy(
+        update={
+            "authored": scene.authored.model_copy(
+                update={"objective": fill_given_names(scene.authored.objective, names)}
+            ),
+            "fallback": scene.fallback.model_copy(
+                update={"narration": fill_given_names(scene.fallback.narration, names)}
+            ),
+        }
+    )
 
 
 def _scene_input(

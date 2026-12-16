@@ -19,9 +19,10 @@ export interface SessionView {
       text: string;
       speaker_id: string | null;
       expression: string | null;
-      input?: 'name' | 'chat' | null;
+      input?: 'name' | 'app_name' | 'chat' | null;
     }[];
-    choices: { id: string; label: string }[];
+    /** `line` is what 율 says when the option is picked; shown after the choice. */
+    choices: { id: string; label: string; line?: string | null }[];
     background_id: string | null;
     bgm_id: string | null;
     character_expressions: Record<string, string>;
@@ -63,6 +64,7 @@ async function request<T>(path: string, init: RequestInit = {}, token?: string):
         `${init.method ?? 'GET'} ${path} → ${response.status}`,
     );
   }
+  if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
 }
 
@@ -128,15 +130,27 @@ export interface ResumedGame {
   game: GameConnection;
   view: SessionView;
   playerName: string | null;
+  givenNames: GivenNames;
 }
 
+/** Names the player gave things in the story, by key (app_name: the app). */
+export type GivenNames = Partial<Record<GivenNameKey, string>>;
+export type GivenNameKey = 'app_name';
+
 async function withName(game: GameConnection, view: SessionView): Promise<ResumedGame> {
-  const { player_name } = await request<{ player_name: string | null }>(
-    `/api/game/sessions/${game.sessionId}/player-name`,
-    {},
-    game.token,
-  );
-  return { game, view, playerName: player_name };
+  const [{ player_name }, { given_names }] = await Promise.all([
+    request<{ player_name: string | null }>(
+      `/api/game/sessions/${game.sessionId}/player-name`,
+      {},
+      game.token,
+    ),
+    request<{ given_names: GivenNames }>(
+      `/api/game/sessions/${game.sessionId}/given-names`,
+      {},
+      game.token,
+    ).catch(() => ({ given_names: {} })),
+  ]);
+  return { game, view, playerName: player_name, givenNames: given_names };
 }
 
 /** 이어하기: the account's most recently played session, or null when there is none. */
@@ -174,6 +188,11 @@ export async function listSaves(): Promise<SaveSlot[]> {
   if (!storedGuest()) return [];
   const saves = await request<SaveSlot[]>('/api/game/snapshots', {}, await guestToken());
   return [...saves].sort((a, b) => b.saved_at.localeCompare(a.saved_at));
+}
+
+/** 저장 삭제: remove one manual save (played sessions stay). */
+export async function deleteSave(saveId: string): Promise<void> {
+  await request<void>(`/api/game/snapshots/${saveId}`, { method: 'DELETE' }, await guestToken());
 }
 
 /** Continue a save in a new session (the save itself stays untouched). */
@@ -220,6 +239,20 @@ export function chooseGame(
     { method: 'POST', body: JSON.stringify({ revision, choice_id: choiceId }) },
     game.token,
   );
+}
+
+/** Save a name the player gave something (the app, ...); returns all names so far. */
+export async function saveGivenName(
+  game: GameConnection,
+  key: GivenNameKey,
+  name: string,
+): Promise<GivenNames> {
+  const { given_names } = await request<{ given_names: GivenNames }>(
+    `/api/game/sessions/${game.sessionId}/given-names`,
+    { method: 'PUT', body: JSON.stringify({ key, name }) },
+    game.token,
+  );
+  return given_names;
 }
 
 /** Save the prologue display name; the server returns the normalized name. */

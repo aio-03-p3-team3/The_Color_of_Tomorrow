@@ -42,7 +42,7 @@ it('plays server beats, saves the name, fills it in, and submits a choice', asyn
       {
         choices: [
           { id: 'a', label: '같이 걷는다.' },
-          { id: 'b', label: '내기를 건다.' },
+          { id: 'b', label: '내기를 건다.', line: '그럼 내기할래?' },
           { id: 'c', label: '먼저 나간다.' },
         ],
       },
@@ -76,7 +76,7 @@ it('plays server beats, saves the name, fills it in, and submits a choice', asyn
   fireEvent.click(choice);
   await waitFor(() => expect(actions.choose).toHaveBeenCalledWith(2, 'b'));
   // The chosen line is shown once more as 율's line, then the reply follows.
-  expect(screen.getAllByRole('status')[0].textContent).toContain('율, 내기를 건다.');
+  expect(screen.getAllByRole('status')[0].textContent).toContain('율, 그럼 내기할래?');
   await waitFor(() =>
     expect(screen.getByRole('button', { name: '다음 대사' })).toHaveProperty('disabled', false),
   );
@@ -239,4 +239,37 @@ it('reads narration one sentence per page before asking the server', () => {
 it('keeps the outfit the server sends, even for an expression that outfit lacks', () => {
   expect(portraitPath('heroine_a', 'smile', 'date')).toBe('characters/heroine_a/date/smile.png');
   expect(portraitPath('prince', 'sad', 'sportswear')).toMatch(/^characters\/prince\/sportswear\//);
+});
+
+it('asks the player to name the app and fills the name in later lines', async () => {
+  const actions = {
+    advance: vi.fn(async () =>
+      beat(
+        2,
+        { text: '노트 여백의 네모 칸에 이름을 적었다. ‘{앱이름}’.' },
+        { title: '앱 이름 짓기' },
+      ),
+    ),
+    choose: vi.fn(),
+    saveName: vi.fn(),
+    saveGivenName: vi.fn(async (key: 'app_name', name: string) => ({ [key]: name })),
+    save: vi.fn(),
+    chat: vi.fn(),
+  };
+  render(
+    <GameScreen
+      animateText={false}
+      initialPlayerName="하준"
+      initialView={beat(1, { text: '앱 이름을 입력하세요.', input: 'app_name' })}
+      actions={actions}
+      onReturn={() => {}}
+    />,
+  );
+  expect(screen.getByRole('button', { name: '다음 대사' })).toHaveProperty('disabled', true);
+  const input = screen.getByLabelText('앱 이름');
+  fireEvent.change(input, { target: { value: '모여라' } });
+  fireEvent.submit(input);
+  await waitFor(() => expect(actions.saveGivenName).toHaveBeenCalledWith('app_name', '모여라'));
+  expect(actions.saveName).not.toHaveBeenCalled();
+  expect(await screen.findByText(/‘모여라’/)).toBeTruthy();
 });

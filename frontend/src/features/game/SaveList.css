@@ -19,7 +19,9 @@
 
 .save-list ol { display: grid; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; overflow: auto; }
 
-.save-list li button {
+.save-list li { display: flex; gap: 6px; align-items: stretch; }
+
+.save-list li .save-list__pick {
   width: 100%;
   display: grid;
   gap: 2px;
@@ -37,3 +39,36 @@
 .save-list li button:focus-visible { outline: 2px solid #3b2f4a; }
 
 .save-list li span { font-size: .85em; color: #6b5f52; }
+
+.save-list__delete {
+  flex: none;
+  padding: 0 12px;
+  border: 1px solid #d6c9b6;
+  border-radius: 10px;
+  background: #fff;
+  color: #8a3b32;
+  cursor: pointer;
+}
+
+.save-list__confirm {
+  flex: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: .9em;
+}
+
+.save-list__confirm button {
+  padding: 6px 10px;
+  border: 1px solid #d6c9b6;
+  border-radius: 8px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.save-list__confirm button:first-of-type { border-color: #8a3b32; color: #8a3b32; }
