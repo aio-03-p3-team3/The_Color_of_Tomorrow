@@ -17,10 +17,24 @@ from app.affection import STARTING_AFFECTION
 from app.agent_monitor import AgentCallMonitor
 from app.agents.scene_graph import GeneratedSceneGraph
 from app.database import upgrade_sqlite
-from app.generation import GeneratedWork, GenerationRequest, GenerationService
+from app.generation import (
+    GeneratedWork,
+    GenerationRequest,
+    GenerationService,
+    GenerationUnavailableError,
+)
 from app.history import HistoryWriter, ensure_history
+from app.interlude import interlude_lines
 from app.memory import EmbeddingModel, MemorySearch
-from app.scenario_runtime import Cursor, InvalidMoveError, MoveError, Timeline, Transition
+from app.recovery import RecoveryLog, install, report
+from app.scenario_runtime import (
+    Cursor,
+    Interlude,
+    InvalidMoveError,
+    MoveError,
+    Timeline,
+    Transition,
+)
 from app.scenarios import DEFAULT_SCENARIO
 from app.schema import character_states, game_sessions, generated_scene_work, scenario_metadata
 from app.story import NEXT_STEP, GameState, SessionView, Step, apply_choice, present
@@ -164,6 +178,8 @@ class PreparedMove:
     transition: Transition | None
     before: GeneratedWork | None = None
     after: GeneratedWork | None = None
+    # Set while the urgent-call interlude is shown (AutoHealing); None clears it.
+    interlude: Interlude | None = None
 
     def record(
         self,
@@ -191,7 +207,7 @@ class PreparedMove:
             writer.connection.execute(
                 delete(generated_scene_work).where(generated_scene_work.c.id.in_(ids))
             )
-        return previous
+        return previous.model_copy(update={"interlude": self.interlude})
 
 
 def _record_decision(cursor: Cursor, timeline: Timeline) -> Cursor:
@@ -219,6 +235,8 @@ class SessionStore:
         embeddings: EmbeddingModel | None = None,
         embedding_name: str = "text-embedding-3-small",
         prefetch: Executor | None = None,
+        foreground: Executor | None = None,
+        scene_wait_seconds: float | None = None,
     ) -> None:
         """Migrate local SQLite or use the remotely migrated PostgreSQL schema."""
         self.engine = engine
@@ -231,8 +249,16 @@ class SessionStore:
             else None
         )
         self.generation = GenerationService(
-            self.engine, graph, monitor=monitor, memory=memory, prefetch=prefetch
+            self.engine,
+            graph,
+            monitor=monitor,
+            memory=memory,
+            prefetch=prefetch,
+            foreground=foreground,
+            scene_wait_seconds=scene_wait_seconds,
         )
+        self.recovery = RecoveryLog(self.engine)
+        install(self.recovery)
 
     def create(self, request_id: UUID, owner: UUID | None, scenario_id: UUID | None) -> SessionView:
         """Create a game pinned to a published version or recover an existing request."""
@@ -394,7 +420,7 @@ class SessionStore:
                     Timeline.load(connection, current.scenario_id) if current.scenario_id else None
                 )
             prepared = (
-                self._prepare_move(current, timeline, choice, chat)
+                self._prepare_move(current, timeline, choice, chat, foreground=True)
                 if timeline is not None
                 else None
             )
@@ -506,6 +532,8 @@ class SessionStore:
         timeline: Timeline,
         transition: Transition,
         before: GeneratedWork | None = None,
+        *,
+        foreground: bool = False,
     ) -> PreparedMove:
         after = None
         if not transition.cursor.ended and timeline.marker(transition.cursor) is not None:
@@ -517,38 +545,67 @@ class SessionStore:
                 if before is not None
                 else {}
             )
-            after = self.generation.prepare(
-                GenerationRequest(
-                    saved.id,
-                    saved.scenario_id,
-                    saved.revision,
-                    timeline,
-                    transition.cursor,
-                    scores=scores,
-                    deltas=transition.choice_affection or {},
-                )
-            )
-        return PreparedMove(transition, before, after)
-
-    def _prepare_move(
-        self, saved: SavedSession, timeline: Timeline, choice: str | None, chat: str | None = None
-    ) -> PreparedMove:
-        cursor = saved.state
-        if cursor.generated is None:
-            if chat is not None:
-                raise InvalidMoveError(MoveError.CHOICE_NOT_PENDING)
-            return self._prepare_entry(saved, timeline, timeline.move(cursor, choice))
-        before = self.generation.prepare(
-            GenerationRequest(
+            request = GenerationRequest(
                 saved.id,
                 saved.scenario_id,
                 saved.revision,
                 timeline,
-                cursor,
-                choice,
-                chat=chat,
+                transition.cursor,
+                scores=scores,
+                deltas=transition.choice_affection or {},
             )
+            after = (
+                self.generation.prepare_now(request)
+                if foreground
+                else self.generation.prepare(request)
+            )
+        return PreparedMove(transition, before, after)
+
+    def _prepare_move(
+        self,
+        saved: SavedSession,
+        timeline: Timeline,
+        choice: str | None,
+        chat: str | None = None,
+        *,
+        foreground: bool = False,
+    ) -> PreparedMove:
+        """
+        Prepare the player's next step.
+
+        For the player's own step (foreground), a step the AI cannot write in time turns into
+        the urgent-call interlude instead of an error. Background write-ahead just fails.
+        """
+        cursor = saved.state
+        if cursor.interlude is not None:
+            if choice is not None or chat is not None:
+                raise InvalidMoveError(MoveError.CHOICE_NOT_PENDING)
+            return self._continue_interlude(
+                saved, timeline, cursor.interlude, foreground=foreground
+            )
+        if cursor.generated is None:
+            if chat is not None:
+                raise InvalidMoveError(MoveError.CHOICE_NOT_PENDING)
+            return self._entry_or_interlude(
+                saved, timeline, timeline.move(cursor, choice), foreground=foreground
+            )
+        request = GenerationRequest(
+            saved.id,
+            saved.scenario_id,
+            saved.revision,
+            timeline,
+            cursor,
+            choice,
+            chat=chat,
         )
+        try:
+            before = (
+                self.generation.prepare_now(request)
+                if foreground
+                else self.generation.prepare(request)
+            )
+        except GenerationUnavailableError as error:
+            return PreparedMove(None, interlude=self._interlude(saved, timeline, cursor, error))
         if not before.position.progress.completed:
             return PreparedMove(None, before)
         completed = _record_decision(
@@ -556,4 +613,76 @@ class SessionStore:
         )
         if before.position.progress.closed:
             completed = timeline.skip_closed(completed)
-        return self._prepare_entry(saved, timeline, timeline.move(completed, None), before)
+        return self._entry_or_interlude(
+            saved, timeline, timeline.move(completed, None), before, foreground=foreground
+        )
+
+    def _entry_or_interlude(
+        self,
+        saved: SavedSession,
+        timeline: Timeline,
+        transition: Transition,
+        before: GeneratedWork | None = None,
+        *,
+        foreground: bool,
+    ) -> PreparedMove:
+        try:
+            return self._prepare_entry(saved, timeline, transition, before, foreground=foreground)
+        except GenerationUnavailableError as error:
+            interlude = self._interlude(saved, timeline, transition.cursor, error)
+            return PreparedMove(transition, before, interlude=interlude)
+
+    def _interlude(
+        self,
+        saved: SavedSession,
+        timeline: Timeline,
+        cursor: Cursor,
+        error: GenerationUnavailableError,
+    ) -> Interlude:
+        """Second line of defence: show the urgent call and resume the story further on."""
+        event_id, step, next_day = timeline.recovery_target(cursor)
+        here = timeline.by_id[cursor.event_id]
+        report(
+            scope="scene",
+            category=error.category,
+            outcome="interlude",
+            session_id=saved.id,
+            detail=f"{here.name} -> {timeline.by_id[event_id].name}:{step}",
+        )
+        return Interlude(
+            lines=interlude_lines(here, next_day=next_day),
+            resume_event_id=event_id,
+            resume_step=step,
+            next_day=next_day,
+        )
+
+    def _continue_interlude(
+        self,
+        saved: SavedSession,
+        timeline: Timeline,
+        interlude: Interlude,
+        *,
+        foreground: bool,
+    ) -> PreparedMove:
+        if not interlude.last:
+            return PreparedMove(
+                None, interlude=interlude.model_copy(update={"index": interlude.index + 1})
+            )
+        transition = timeline.enter(saved.state, interlude.resume_event_id, interlude.resume_step)
+        try:
+            return self._prepare_entry(saved, timeline, transition, foreground=foreground)
+        except GenerationUnavailableError as error:
+            # Third line: the scene after the interlude failed too. A person is needed.
+            target = timeline.by_id[interlude.resume_event_id].name
+            report(
+                scope="scene",
+                category=error.category,
+                outcome="escalated",
+                session_id=saved.id,
+                detail=f"resume {target}:{interlude.resume_step}",
+            )
+            raise session_error(
+                HTTPStatus.SERVICE_UNAVAILABLE,
+                "SCENE_DELAYED",
+                "AI 응답이 늦어 다음 장면을 아직 준비하지 못했습니다. 잠시 후 다시 눌러 주세요.",
+            ) from error

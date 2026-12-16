@@ -27,7 +27,7 @@ from app.affection import (
 )
 from app.agent_monitor import AgentCallMonitor
 from app.agents.dialogue_block import DialogueCharacter
-from app.agents.model import OpenAIProposalModel
+from app.agents.model import ModelUnavailableError, OpenAIProposalModel
 from app.agents.runtime import SceneRuntime
 from app.agents.scene_graph import CHAT_CHOICE, GeneratedSceneGraph
 from app.agents.scene_state import GeneratedPosition, GeneratedSceneInput, GeneratedSceneProgress
@@ -43,8 +43,16 @@ from app.agents.schemas import (
 from app.given_names import fill_given_names
 from app.memory import MemorySearch
 from app.outfits import options
+from app.recovery import current_session
 from app.scenario_content import AssetCatalog, GenerateDialogue, Option
-from app.scenario_runtime import Cursor, InvalidMoveError, MoveError, ScenarioEvent, Timeline
+from app.scenario_runtime import (
+    Cursor,
+    InvalidMoveError,
+    MoveError,
+    ScenarioEvent,
+    Timeline,
+    scene_thread,
+)
 from app.schema import (
     character_memories,
     character_states,
@@ -91,6 +99,15 @@ def configured_graph(settings: Settings, database: URL) -> Iterator[GeneratedSce
         )
 
 
+class GenerationUnavailableError(RuntimeError):
+    """The AI could not write this step in time, even after retrying its calls."""
+
+    def __init__(self, category: str) -> None:
+        """Keep the kind of failure for the incident record."""
+        super().__init__(f"Generation unavailable: {category}")
+        self.category = category
+
+
 @dataclass(frozen=True, slots=True)
 class GeneratedWork:
     """A ready graph checkpoint for an expected game revision."""
@@ -117,7 +134,7 @@ class GenerationRequest:
 class GenerationService:
     """Share ready work across retries while isolating concurrent graph attempts."""
 
-    def __init__(
+    def __init__(  # noqa: PLR0913 - service wiring stays keyword-only.
         self,
         engine: Engine,
         graph: GeneratedSceneGraph | None,
@@ -125,6 +142,8 @@ class GenerationService:
         monitor: AgentCallMonitor | None = None,
         memory: MemorySearch | None = None,
         prefetch: Executor | None = None,
+        foreground: Executor | None = None,
+        scene_wait_seconds: float | None = None,
     ) -> None:
         """Use the game database for atomic checkpoint receipts on both dialects."""
         self.engine = engine
@@ -132,6 +151,9 @@ class GenerationService:
         self.monitor = monitor
         self.memory = memory
         self.prefetch = prefetch
+        # The player's own steps run here so a stuck step can be abandoned after the wait.
+        self.foreground = foreground
+        self.scene_wait_seconds = scene_wait_seconds
         self._pending: dict[UUID, Future[None]] = {}
         # Re-entrant: an inline executor (tests) runs a write-ahead job while the lock is held.
         self._lock = threading.RLock()
@@ -154,10 +176,18 @@ class GenerationService:
         """Let the Director write the next generated scene while the player is still playing."""
         if self.graph is None or self.prefetch is None:
             return
-        upcoming = timeline.next_marker(cursor)
+        upcoming = None
+        if cursor.interlude is not None:
+            # Write the scene the story resumes at while the interlude is being read.
+            interlude = cursor.interlude
+            resumed = timeline.enter(cursor, interlude.resume_event_id, interlude.resume_step)
+            cursor = resumed.cursor
+            if timeline.marker(cursor) is not None and not cursor.ended:
+                upcoming = cursor
+        upcoming = upcoming or timeline.next_marker(cursor)
         if upcoming is None:
             return
-        thread_id = uuid5(session_id, f"{upcoming.event_id}:{upcoming.step_index}")
+        thread_id = scene_thread(session_id, upcoming)
         with self._lock:
             running = self._pending.get(thread_id)
             if (running is not None and not running.done()) or self._written(thread_id):
@@ -173,6 +203,7 @@ class GenerationService:
             future.result(timeout=PREFETCH_WAIT_SECONDS)
 
     def _write_scene(self, request: GenerationRequest, thread_id: UUID) -> None:
+        current_session.set(request.session_id)
         try:
             progress = self._initial_progress(request, thread_id)
             services = SceneRuntime(
@@ -263,16 +294,47 @@ class GenerationService:
                 select(generated_scene_work.c.payload).where(generated_scene_work.c.id == work_id)
             ).scalar_one()
 
+    def prepare_now(self, request: GenerationRequest) -> GeneratedWork:
+        """
+        Prepare a step the player is waiting for, within the scene wait.
+
+        Raises GenerationUnavailableError when the model is out of retries, fails in another
+        way, or the step takes longer than the wait (the work keeps running and is kept).
+        """
+        if self.foreground is None or self.scene_wait_seconds is None:
+            return self._unavailable_as_error(request)
+        future = self.foreground.submit(self._unavailable_as_error, request)
+        try:
+            return future.result(timeout=self.scene_wait_seconds)
+        except TimeoutError:
+            category = "scene_timeout"
+            raise GenerationUnavailableError(category) from None
+
+    def _unavailable_as_error(self, request: GenerationRequest) -> GeneratedWork:
+        try:
+            return self.prepare(request)
+        except InvalidMoveError:
+            raise
+        except ModelUnavailableError as error:
+            raise GenerationUnavailableError(error.category) from error
+        except Exception as error:
+            logger.exception("generation failed session=%s", request.session_id)
+            category = "llm_other"
+            raise GenerationUnavailableError(category) from error
+
     def prepare(self, request: GenerationRequest) -> GeneratedWork:
         """Resolve a stable operation key and persist the first ready result."""
+        token = current_session.set(request.session_id)
+        try:
+            return self._prepare(request)
+        finally:
+            current_session.reset(token)
+
+    def _prepare(self, request: GenerationRequest) -> GeneratedWork:
         cursor = request.cursor
         previous = cursor.generated
         _validate_command(cursor, request.choice, request.chat)
-        thread_id = (
-            previous.thread_id
-            if previous
-            else uuid5(request.session_id, f"{cursor.event_id}:{cursor.step_index}")
-        )
+        thread_id = previous.thread_id if previous else scene_thread(request.session_id, cursor)
         work_id = uuid5(
             thread_id, f"{request.revision}:{request.choice or ''}:{request.chat or ''}"
         )

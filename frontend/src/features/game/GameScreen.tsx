@@ -16,6 +16,7 @@ import { assetUrl } from '../dialogue/prologue';
 import { useAdvanceKeys } from '../dialogue/useAdvanceKeys';
 import { ChatLine } from './ChatLine';
 import { displaySecretaryName, portraitPath, princePortrait, speakerName } from './cast';
+import { DateCard } from './DateCard';
 import '../dialogue/DialogueScreen.css';
 import './GameScreen.css';
 
@@ -51,6 +52,7 @@ interface HistoryLine {
 }
 
 const HEROINES = new Set(['heroine_a', 'heroine_b', 'heroine_c']);
+const DATE_CARD_MS = 1200;
 const ENDING_LABELS = { couple: '커플 엔딩', rejected: '고백 실패', single: '싱글 엔딩' };
 
 function formatDate(date: string) {
@@ -110,6 +112,9 @@ export function GameScreen({
   const [boxSize, setBoxSize] = useState(0);
   // The text area exists only after the beat renders without an editor; measure again then.
   const [measuredFor, setMeasuredFor] = useState('');
+  // A short card when the story reaches a new day (not for scene changes within a day).
+  const [dateCard, setDateCard] = useState<string>();
+  const shownDate = useRef(initialView.scene.date);
   const dialog = useRef<HTMLDialogElement>(null);
   const historyTitle = useId();
   const stage = useRef<HTMLElement>(null);
@@ -138,20 +143,24 @@ export function GameScreen({
           input: served.input,
         }
       : served;
+  const keepsLastLine = !echo && asking && Boolean(said);
   const question = asking ? served.text : '';
   const choices = !echo && view.status === 'awaiting_choice' ? view.scene.choices : [];
   // Narration reads one sentence per page, and any text longer than the fixed box is split
   // into pages that fit; the server is asked for the next beat after the last page.
   const whole = Boolean(beat.input) || choices.length > 0;
   const pages = useMemo(() => {
-    if (whole) return [beat.text];
+    if (whole && !keepsLastLine) return [beat.text];
     const area =
       boxSize > 0 && measuredFor === beat.text
         ? stage.current?.querySelector<HTMLElement>('.dialogue-box__text')
         : null;
     const sentences = beat.speaker ? [beat.text] : narrationPages(beat.text);
-    return sentences.flatMap((sentence) => fitPages(sentence, area));
-  }, [beat.text, beat.speaker, whole, boxSize, measuredFor]);
+    const all = sentences.flatMap((sentence) => fitPages(sentence, area));
+    // At a choice turn the box keeps the line already read: show only where it ended,
+    // instead of paging through it a second time.
+    return keepsLastLine ? all.slice(-1) : all;
+  }, [beat.text, beat.speaker, whole, boxSize, measuredFor, keepsLastLine]);
   const lastPage = part >= pages.length - 1;
   const line = { ...beat, text: pages[Math.min(part, pages.length - 1)] };
   const ended = !echo && view.status === 'ended';
@@ -196,6 +205,18 @@ export function GameScreen({
     ...(onStage && supportingPortrait ? [{ id: onStage, path: supportingPortrait }] : []),
   ];
   const background = resolveBackground(view.scene.background_id ?? undefined);
+
+  useEffect(() => {
+    const date = view.scene.date;
+    if (date && date !== shownDate.current) setDateCard(date);
+    shownDate.current = date;
+  }, [view.scene.date]);
+
+  useEffect(() => {
+    if (!dateCard) return;
+    const timer = window.setTimeout(() => setDateCard(undefined), DATE_CARD_MS);
+    return () => window.clearTimeout(timer);
+  }, [dateCard]);
 
   // Record each new beat once, so the history dialog shows what the player actually read.
   useEffect(() => {
@@ -257,6 +278,10 @@ export function GameScreen({
   }, []);
 
   const advance = useCallback(() => {
+    if (dateCard) {
+      setDateCard(undefined);
+      return;
+    }
     if (dialog.current?.open || busy) return;
     if (revealing) {
       setVisibleLength(line.text.length);
@@ -283,6 +308,7 @@ export function GameScreen({
     actions,
     busy,
     choices.length,
+    dateCard,
     echo,
     ended,
     lastPage,
@@ -497,6 +523,8 @@ export function GameScreen({
             />
           ))}
         </div>
+
+        {dateCard && <DateCard date={dateCard} onDone={() => setDateCard(undefined)} />}
 
         <DialogueBox
           speaker={line.speaker}

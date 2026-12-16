@@ -108,6 +108,20 @@ generated_scene_work = sa.Table(
     sa.Column("id", sa.Uuid, primary_key=True),
     sa.Column("payload", json_document, nullable=False),
 )
+# AutoHealing incidents (app/recovery.py): one row per retry, recovery, interlude or escalation.
+recovery_events = sa.Table(
+    "recovery_events",
+    metadata,
+    sa.Column("id", sa.Uuid, primary_key=True),
+    sa.Column("occurred_at", sa.DateTime(timezone=True), nullable=False),
+    sa.Column("session_id", sa.Uuid, nullable=True),
+    sa.Column("scope", sa.String(16), nullable=False),
+    sa.Column("category", sa.String(32), nullable=False),
+    sa.Column("outcome", sa.String(16), nullable=False),
+    sa.Column("attempts", sa.Integer, nullable=False),
+    sa.Column("detail", sa.String(500), nullable=False),
+)
+sa.Index("ix_recovery_events_occurred_at", recovery_events.c.occurred_at)
 sa.Index(
     "uq_sessions_demo_request",
     game_sessions.c.client_request_id,

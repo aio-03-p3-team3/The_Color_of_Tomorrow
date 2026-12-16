@@ -11,7 +11,7 @@ from sqlalchemy.engine import Engine
 
 from app.agents.scene_state import GeneratedPosition
 from app.history import HistoryWriter, ensure_history
-from app.scenario_runtime import Cursor, Timeline
+from app.scenario_runtime import Cursor, Timeline, scene_thread
 from app.schema import (
     character_memories,
     character_states,
@@ -109,7 +109,7 @@ def _restore_generation(
     generated = cursor.generated
     if generated is None:
         return None
-    thread_id = uuid5(session_id, f"{cursor.event_id}:{cursor.step_index}")
+    thread_id = scene_thread(session_id, cursor)
     mapping = {**ids, str(generated.progress.run_id): thread_id}
     for phase, block in (
         ("opening", generated.progress.opening),

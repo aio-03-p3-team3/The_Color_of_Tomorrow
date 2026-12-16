@@ -380,3 +380,67 @@ it('keeps the last spoken line in the box and shows the question only over the c
   );
   expect(screen.getAllByText('그렇게 뛰면 세 바퀴 못 가요.').length).toBeGreaterThan(0);
 });
+
+it('does not page through the narration again when the choices appear', async () => {
+  const actions = {
+    advance: vi.fn(async () =>
+      beat(
+        2,
+        { text: '누구와 시간을 보낼까?' },
+        { choices: [{ id: 'a', label: '서윤과 보낸다.' }] },
+        'awaiting_choice',
+      ),
+    ),
+    choose: vi.fn(),
+    saveName: vi.fn(),
+    save: vi.fn(),
+    chat: vi.fn(),
+  };
+  render(
+    <GameScreen
+      animateText={false}
+      initialPlayerName="하준"
+      initialView={beat(1, { text: '12월 5일 토요일 저녁. 오늘 저녁은 한 사람과 보낼 수 있다.' })}
+      actions={actions}
+      onReturn={() => {}}
+    />,
+  );
+  const next = () => fireEvent.click(screen.getByRole('button', { name: '다음 대사' }));
+  expect(screen.getAllByRole('status')[0].textContent).toBe('12월 5일 토요일 저녁.');
+  next();
+  expect(screen.getAllByRole('status')[0].textContent).toBe('오늘 저녁은 한 사람과 보낼 수 있다.');
+  next();
+  await screen.findByRole('button', { name: '서윤과 보낸다.' });
+  expect(screen.getAllByRole('status')[0].textContent).toBe('오늘 저녁은 한 사람과 보낼 수 있다.');
+});
+
+it('shows a short date card only when the day changes, and Space skips it', async () => {
+  const actions = {
+    advance: vi
+      .fn()
+      .mockResolvedValueOnce(beat(2, { text: '같은 날 다른 장면.' }, { id: 'later_today' }))
+      .mockResolvedValueOnce(beat(3, { text: '다음 날 아침.' }, { date: '12-05' })),
+    choose: vi.fn(),
+    saveName: vi.fn(),
+    save: vi.fn(),
+    chat: vi.fn(),
+  };
+  render(
+    <GameScreen
+      animateText={false}
+      initialPlayerName="하준"
+      initialView={beat(1, { text: '첫 장면.' })}
+      actions={actions}
+      onReturn={() => {}}
+    />,
+  );
+  const next = () => fireEvent.click(screen.getByRole('button', { name: '다음 대사' }));
+  next();
+  await screen.findByText('같은 날 다른 장면.', { selector: '[role="status"]' });
+  expect(screen.queryByText('12월 1일 (화)')).toBeNull();
+  next();
+  expect(await screen.findByText('12월 5일 (토)')).toBeTruthy();
+  fireEvent.keyDown(window, { key: ' ' });
+  await waitFor(() => expect(screen.queryByText('12월 5일 (토)')).toBeNull());
+  expect(actions.advance).toHaveBeenCalledTimes(2);
+});

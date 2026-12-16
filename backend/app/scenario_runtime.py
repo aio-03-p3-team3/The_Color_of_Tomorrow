@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import date
 from enum import Enum
 from typing import Self
-from uuid import UUID
+from uuid import UUID, uuid5
 
 from pydantic import BaseModel, Field
 from sqlalchemy import Connection, select
@@ -46,6 +46,28 @@ class InvalidMoveError(Exception):
         self.error = error
 
 
+class Interlude(BaseModel):
+    """
+    Lines shown while the AI cannot write the scene (AutoHealing, app/recovery.py).
+
+    An urgent call takes 율 away; the story resumes at `resume_event_id`/`resume_step`, the
+    next day unless a decision the story needs comes first.
+    """
+
+    lines: list[str]
+    index: int = 0
+    resume_event_id: UUID
+    resume_step: int
+    next_day: bool
+    # True once the scene after the interlude also failed: a person is needed.
+    escalated: bool = False
+
+    @property
+    def last(self) -> bool:
+        """Whether the player is reading the final line."""
+        return self.index >= len(self.lines) - 1
+
+
 class Cursor(BaseModel):
     """The current visible step and the facts needed to evaluate later branches."""
 
@@ -60,6 +82,21 @@ class Cursor(BaseModel):
     generated: GeneratedPosition | None = None
     # Outfits worn so far today per location group (outfits.py).
     wardrobe: Wardrobe = Field(default_factory=Wardrobe)
+    interlude: Interlude | None = None
+    # How many times a generated scene was started again after an interlude, by marker.
+    marker_retries: dict[str, int] = Field(default_factory=dict)
+
+
+def marker_key(cursor: Cursor) -> str:
+    """Name a generated scene's position in the event."""
+    return f"{cursor.event_id}:{cursor.step_index}"
+
+
+def scene_thread(session_id: UUID, cursor: Cursor) -> UUID:
+    """Identify one run of a generated scene; a retry after an interlude is a new run."""
+    retries = cursor.marker_retries.get(marker_key(cursor), 0)
+    suffix = f":retry{retries}" if retries else ""
+    return uuid5(session_id, f"{marker_key(cursor)}{suffix}")
 
 
 @dataclass(frozen=True, slots=True)
@@ -181,6 +218,57 @@ class Timeline:
                 last = index
         return cursor.model_copy(update={"step_index": last})
 
+    def recovery_target(self, cursor: Cursor) -> tuple[UUID, int, bool]:
+        """
+        Where the story resumes after the AI failed here: the next day's first scene.
+
+        It stops earlier at a fixed choice or ending, and at a generated choice a later scene
+        or ending depends on, so no branch loses its decision. Returns event, step, next day.
+        """
+        needed = self._needed_choices()
+        event = self.by_id[cursor.event_id]
+        today = event.date
+        index = cursor.step_index
+        destination = cursor.pending_jump
+        first = True
+        while event is not None:
+            if not first and event.date > today:
+                return event.id, 0, True
+            for offset in range(index, len(event.content.steps)):
+                step = event.content.steps[offset]
+                if isinstance(step, (ChoiceRequest, EndingStep)) or (
+                    isinstance(step, GenerateDialogue)
+                    and _undecided(step, event.name, needed, cursor.decisions)
+                ):
+                    return event.id, offset if first else 0, False
+            event = self._following(event, cursor.decisions, destination or event.content.jump_to)
+            index, destination, first = 0, None, False
+        last = self.events[-1]
+        return last.id, len(last.content.steps) - 1, True
+
+    def enter(self, cursor: Cursor, event_id: UUID, index: int) -> Transition:
+        """Resume the story at an authored position (after an interlude)."""
+        resumed = cursor.model_copy(update={"generated": None, "interlude": None})
+        if event_id != cursor.event_id:
+            resumed = resumed.model_copy(update={"pending_jump": None})
+        key = f"{event_id}:{index}"
+        # Starting the same generated scene again: give it a new run so nothing collides.
+        retries = {**cursor.marker_retries, key: cursor.marker_retries.get(key, 0) + 1}
+        return self._seek(resumed.model_copy(update={"marker_retries": retries}), event_id, index)
+
+    def _needed_choices(self) -> dict[str, set[str]]:
+        needed: dict[str, set[str]] = {}
+        conditions = [event.required for event in self.events if event.required is not None]
+        conditions += [
+            step.when
+            for event in self.events
+            for step in event.content.steps
+            if isinstance(step, EndingStep) and step.when is not None
+        ]
+        for condition in conditions:
+            needed.setdefault(condition.event_name, set()).add(condition.choice_name)
+        return needed
+
     def marker(self, cursor: Cursor) -> GenerateDialogue | None:
         """Read the generation marker at this authored position, if any."""
         step = self.by_id[cursor.event_id].content.steps[cursor.step_index]
@@ -198,7 +286,12 @@ class Timeline:
                 break
             for offset in range(index, len(event.content.steps)):
                 if isinstance(event.content.steps[offset], GenerateDialogue):
-                    return Cursor(event_id=event.id, step_index=offset, decisions=cursor.decisions)
+                    return Cursor(
+                        event_id=event.id,
+                        step_index=offset,
+                        decisions=cursor.decisions,
+                        marker_retries=cursor.marker_retries,
+                    )
             event = self._following(event, cursor.decisions, destination or event.content.jump_to)
             index, destination = 0, None
         return None
@@ -307,7 +400,12 @@ class Timeline:
         choices = []
         ending = None
         background, bgm = content.background_id, content.bgm_id
-        if cursor.generated is not None:
+        if cursor.interlude is not None:
+            line = Line(text=cursor.interlude.lines[cursor.interlude.index])
+            if cursor.generated is not None:
+                draft = cursor.generated.progress.draft
+                background, bgm = draft.background_id, draft.bgm_id
+        elif cursor.generated is not None:
             line, choices = _generated_line(cursor.generated, expressions, ended=cursor.ended)
             draft = cursor.generated.progress.draft
             background, bgm = draft.background_id, draft.bgm_id
@@ -362,6 +460,21 @@ class Timeline:
             ),
             ending=ending,
         )
+
+
+def _undecided(
+    step: GenerateDialogue,
+    event_name: str,
+    needed: dict[str, set[str]],
+    decisions: dict[str, list[str]],
+) -> bool:
+    """Check for a generated choice a later scene needs that the player has not made yet."""
+    if step.decision is None:
+        return False
+    names = {option.name for option in step.decision.choices}
+    return bool(names & needed.get(event_name, set())) and not names & set(
+        decisions.get(event_name, [])
+    )
 
 
 def _ending_text(step: EndingStep, cursor: Cursor, affection: float) -> EndingText:

@@ -1,0 +1,27 @@
+.date-card {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: rgb(18 15 13 / 82%);
+  color: #f4ede1;
+  cursor: pointer;
+  animation: date-card-fade 1.2s ease both;
+}
+
+.date-card__label {
+  font: 600 clamp(28px, 4cqw, 64px) / 1.2 var(--vn-display, inherit);
+  letter-spacing: .04em;
+}
+
+@keyframes date-card-fade {
+  0% { opacity: 0; }
+  20%, 75% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .date-card { animation: none; }
+}

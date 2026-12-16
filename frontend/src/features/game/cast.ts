@@ -29,8 +29,9 @@ export function displaySecretaryName(text: string) {
     와: '과',
     야: '아',
   };
-  return text.replace(/민재(이랑|랑|으로|로|는|가|를|와|야)?/g, (_, ending: string) =>
-    `진영${particles[ending] ?? ending ?? ''}`,
+  return text.replace(
+    /민재(이랑|랑|으로|로|는|가|를|와|야)?/g,
+    (_, ending: string) => `진영${particles[ending] ?? ending ?? ''}`,
   );
 }
 

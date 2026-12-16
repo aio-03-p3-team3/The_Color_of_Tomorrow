@@ -38,15 +38,29 @@ const authoredLines: readonly DialogueLine[] = [
     text: '이름을 입력하세요. 이 이름은 수업 중 다른 수강생에게 표시됩니다.',
     input: 'name',
   },
-  { scene: 'palace', text: '태어나서 처음으로, 내 이름을 정하는 데 내 의견이 들어갔다.' },
+  {
+    scene: 'palace',
+    text: '황태자로 태어나 처음으로, 이율은 남이 정해 주지 않은 이름을 직접 골랐다.',
+  },
   {
     scene: 'classroom',
-    text: '09:58, SK엔코아 신대방 교육관 402호. 화면에 ‘신청 결과를 확인하고 있습니다’가 남아 있다.',
+    text: '09:58, SK엔코아 신대방 교육관 402호. 첫 수업 전, 실습 명단에 이름을 올리는 시간이다.',
+  },
+  {
+    scene: 'classroom',
+    text: '율은 노트북으로 신청 버튼을 눌렀지만, 화면은 ‘신청 결과를 확인하고 있습니다’에서 멈춰 있다. 율은 버튼을 한 번 더 눌렀다.',
   },
   { scene: 'classroom', speaker: '서윤', text: '어, 잠깐만요. 지금 한 번 더 누르셨어요?' },
   { scene: 'classroom', speaker: '율', text: '네. 대답이 없길래요.' },
-  { scene: 'classroom', speaker: '서윤', text: '그럼 실습 명단에 {가명} 님이 두 명인데요.' },
-  { scene: 'classroom', text: '궁에 한 명. 여기 두 명. 9시 58분인데 벌써 내가 셋이다.' },
+  {
+    scene: 'classroom',
+    speaker: '서윤',
+    text: '그럼 실습 명단에 {가명} 님이 두 번 올라갔어요. 첫 신청도 들어갔던 거예요.',
+  },
+  {
+    scene: 'classroom',
+    text: '응답이 늦었을 뿐, 첫 신청은 이미 처리되어 있었다. 명단에는 같은 이름이 두 줄 나란히 떠 있다.',
+  },
   { scene: 'classroom', speaker: '서윤', text: '어느 쪽을 지워 드릴까요?' },
   { scene: 'classroom', speaker: '율', text: '……늦게 온 쪽으로 부탁합니다.' },
 ];

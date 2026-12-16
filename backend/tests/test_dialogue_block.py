@@ -329,3 +329,15 @@ def test_player_line_that_gives_away_the_palace_is_rewritten(
     result = DialogueBlock(model).advance(state)
     assert result.turn is not None
     assert result.turn.line.text == "집안일 사이에 뛰는 중이에요."
+
+
+def test_a_line_longer_than_two_sentences_is_asked_again_then_trimmed(
+    state: DialogueBlockState, plan: dict[str, object]
+) -> None:
+    """Retry a four-sentence line once; if it is still long, keep its first two sentences."""
+    long = "흐름이 좋아. 화면도 선명해졌어. 이름 후보를 적어볼까? 편하게 말하자."
+    model = ScriptedModel(plan, {"dialogue": long}, {"dialogue": long})
+    result = DialogueBlock(model).advance(state)
+    assert result.turn is not None
+    assert result.turn.line.text == "흐름이 좋아. 화면도 선명해졌어."
+    assert len(model.actors) == 2  # noqa: PLR2004 - one retry.

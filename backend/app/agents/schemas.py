@@ -215,6 +215,10 @@ class AnalysisInput(ContentModel):
     request_id: UUID | None = None
     choice_id: Name
     choice_label: AgentText
+    # The screenwriter's hidden intent for the option (warm, neutral, off), if any.
+    choice_tone: Literal["warm", "neutral", "off"] | None = None
+    # True when the player typed 율's words: their content must be judged.
+    player_wrote: bool = False
     choice_event_id: UUID
     reaction_events: list[KnownEvent]
     eligible_character_ids: list[Name] = Field(default_factory=list)

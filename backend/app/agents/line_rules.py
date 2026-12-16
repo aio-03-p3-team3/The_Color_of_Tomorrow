@@ -36,6 +36,20 @@ def reveals_identity(text: str) -> bool:
     return bool(_IDENTITY.search(text))
 
 
+MAX_SENTENCES = 2
+_SENTENCE_END = re.compile(r"(?<=[.!?…])\s+")
+
+
+def sentences(text: str) -> list[str]:
+    """Split a line into sentences at ., !, ? and … followed by a space."""
+    return [part for part in _SENTENCE_END.split(text.strip()) if part]
+
+
+def first_sentences(text: str, limit: int = MAX_SENTENCES) -> str:
+    """Keep the first sentences of a line that runs longer than the rule allows."""
+    return " ".join(sentences(text)[:limit])
+
+
 def narration_has_speech(text: str) -> bool:
     """Return True when narration quotes someone's words or tags a speaker."""
     return bool(_DOUBLE_QUOTES.search(text) or _SPEAKER_TAG.search(text))

@@ -4,8 +4,9 @@
 
 import asyncio
 import os
+import time
 from collections.abc import Callable, Iterator
-from concurrent.futures import Executor, Future
+from concurrent.futures import Executor, Future, ThreadPoolExecutor
 from contextlib import ExitStack
 from http import HTTPStatus
 from pathlib import Path
@@ -19,7 +20,7 @@ from sqlalchemy import insert, select, update
 
 from app.affection import MAX_AFFECTION, MIN_AFFECTION, SMALL_CHANGE, STANDARD_CHANGE
 from app.agent_monitor import AgentCallMonitor
-from app.agents.model import OpenAIProposalModel
+from app.agents.model import ModelUnavailableError, OpenAIProposalModel
 from app.agents.runtime import SceneRuntime
 from app.agents.schemas import (
     ActorInput,
@@ -105,9 +106,9 @@ class SceneModel:
                         "name": "pick",
                         "prompt": "무엇을 할까?",
                         "choices": [
-                            {"name": "invite", "label": "초대한다."},
-                            {"name": "wait", "label": "기다린다."},
-                            {"name": "leave", "label": "돌아간다."},
+                            {"name": "invite", "label": "초대한다.", "tone": "warm"},
+                            {"name": "wait", "label": "기다린다.", "tone": "neutral"},
+                            {"name": "leave", "label": "돌아간다.", "tone": "off"},
                         ],
                     }
                     if context.decision_required
@@ -706,3 +707,115 @@ async def test_replies_to_every_option_are_written_while_the_player_chooses(
     reply = await _move(client, headers, pending, choice="wait")
     assert _line(reply) == "좋아!"
     assert len(model.calls) == calls
+
+
+class BrokenSceneModel(SceneModel):
+    """A model whose line calls are out of retries (the provider keeps timing out)."""
+
+    def __init__(self) -> None:
+        """Start broken."""
+        super().__init__()
+        self.broken = True
+        self.broken_all = False
+
+    def propose(self, instructions: str, context: BaseModel, schema: type[BaseModel], /) -> object:
+        """Fail every actor call while broken, or every call."""
+        if self.broken_all or (self.broken and isinstance(context, ActorInput)):
+            self.calls.append(context)
+            category = "llm_timeout"
+            raise ModelUnavailableError(category)
+        return super().propose(instructions, context, schema)
+
+
+async def _read_interlude(client: AsyncClient, headers: dict[str, str], step: dict) -> list[dict]:
+    steps = [step]
+    for _ in range(INTERLUDE_LINES - 1):
+        steps.append(await _move(client, headers, steps[-1]))
+    return steps
+
+
+INTERLUDE_LINES = 5
+
+
+async def test_a_line_the_ai_cannot_write_turns_into_the_urgent_call_interlude(
+    client: AsyncClient,
+    install_graph: Callable[[SceneModel], None],
+) -> None:
+    """Second line of defence: show the prepared scene, then resume where the story needs it."""
+    model = BrokenSceneModel()
+    install_graph(model)
+    headers = await account_headers(client, f"{uuid4().hex}@example.com")
+    first = await _start(client, headers)
+    intro = await _move(client, headers, first)
+    interlude = await _move(client, headers, intro)
+    assert interlude["status"] == "reading"
+    assert _line(interlude) == "그때 주머니 속 휴대폰이 길게 울렸다. 진영의 번호였다."
+    steps = await _read_interlude(client, headers, interlude)
+    lines = [_line(step) for step in steps]
+    assert "서윤과 도희에게 집에 급한 일이 생겼다고" in lines[2]
+    # The cafe's choice decides the ending, so the story comes back to it the same day.
+    assert lines[-1] == "급한 일은 생각보다 빨리 끝났고, 율은 서둘러 돌아왔다."
+    model.broken = False
+    resumed = await _move(client, headers, steps[-1])
+    assert _line(resumed) == "카페에 도착했다."
+    summary = app.state.session_store.recovery.summary()
+    assert summary.recovered_by_interlude == 1
+    assert summary.escalated == 0
+    assert summary.success_rate == 1
+
+
+async def test_a_scene_that_fails_again_after_the_interlude_asks_for_a_person(
+    client: AsyncClient,
+    install_graph: Callable[[SceneModel], None],
+) -> None:
+    """Third line of defence: say so and count the incident as not healed."""
+    model = BrokenSceneModel()
+    install_graph(model)
+    headers = await account_headers(client, f"{uuid4().hex}@example.com")
+    first = await _start(client, headers)
+    intro = await _move(client, headers, first)
+    interlude = await _move(client, headers, intro)
+    last = (await _read_interlude(client, headers, interlude))[-1]
+    model.calls.clear()
+    # Resuming re-enters the cafe: its intro needs no line, so break the plan as well.
+    model.broken_all = True
+    for _ in range(2):
+        response = await _move_request(client, headers, last)
+        assert response.status_code == HTTPStatus.SERVICE_UNAVAILABLE, response.text
+        assert response.json()["detail"]["code"] == "SCENE_DELAYED"
+    summary = app.state.session_store.recovery.summary()
+    assert summary.recovered_by_interlude == 1
+    assert summary.escalated == 1
+    assert summary.success_rate == 0.5  # noqa: PLR2004
+
+
+class SlowSceneModel(SceneModel):
+    """A model whose lines take longer than the player is allowed to wait."""
+
+    def propose(self, instructions: str, context: BaseModel, schema: type[BaseModel], /) -> object:
+        """Stall on actor calls."""
+        if isinstance(context, ActorInput):
+            time.sleep(STALL_SECONDS)
+        return super().propose(instructions, context, schema)
+
+
+STALL_SECONDS = 0.5
+
+
+async def test_a_step_longer_than_the_scene_wait_turns_into_the_interlude(
+    client: AsyncClient,
+    install_graph: Callable[[SceneModel], None],
+) -> None:
+    """A stuck step is abandoned after the wait; the player reads the interlude instead."""
+    install_graph(SlowSceneModel())
+    generation = app.state.session_store.generation
+    headers = await account_headers(client, f"{uuid4().hex}@example.com")
+    first = await _start(client, headers)
+    intro = await _move(client, headers, first)
+    with ThreadPoolExecutor(max_workers=2) as foreground:
+        generation.foreground = foreground
+        generation.scene_wait_seconds = STALL_SECONDS / 5
+        interlude = await _move(client, headers, intro)
+    assert _line(interlude) == "그때 주머니 속 휴대폰이 길게 울렸다. 진영의 번호였다."
+    (incident,) = app.state.session_store.recovery.summary().recent
+    assert (incident.category, incident.outcome) == ("scene_timeout", "interlude")

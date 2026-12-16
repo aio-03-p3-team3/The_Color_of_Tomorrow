@@ -68,5 +68,5 @@ it('keeps the name prompt inside the dialogue box', () => {
 it('reads narration one sentence per page', () => {
   const place = prologueLines.findIndex((line) => line.text.startsWith('09:58'));
   expect(prologueLines[place].text).toBe('09:58, SK엔코아 신대방 교육관 402호.');
-  expect(prologueLines[place + 1].text).toMatch(/^화면에/);
+  expect(prologueLines[place + 1].text).toBe('첫 수업 전, 실습 명단에 이름을 올리는 시간이다.');
 });

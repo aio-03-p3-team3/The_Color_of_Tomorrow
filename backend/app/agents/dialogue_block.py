@@ -8,7 +8,14 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
 from pydantic import Field, model_validator
 
-from app.agents.line_rules import line_has_other_speaker, own_part, reveals_identity
+from app.agents.line_rules import (
+    MAX_SENTENCES,
+    first_sentences,
+    line_has_other_speaker,
+    own_part,
+    reveals_identity,
+    sentences,
+)
 from app.agents.model import InvalidModelResponseError, ProposalModel, request_proposal
 from app.agents.runtime import SceneRuntime
 from app.agents.schemas import (
@@ -318,14 +325,10 @@ class DialogueBlock:
                 continue
             if proposal.expression is not None and proposal.expression not in character.expressions:
                 continue
-            if speaker == "player" and state.hide_identity and reveals_identity(proposal.dialogue):
+            last_try = attempt > self._policy.invalid_turn_retries
+            proposal = _checked_line(state, speaker, proposal, last_try=last_try)
+            if proposal is None:
                 continue
-            # One person's line per box: keep only the speaker's own words.
-            if line_has_other_speaker(proposal.dialogue):
-                own = own_part(proposal.dialogue)
-                if not own:
-                    continue
-                proposal = proposal.model_copy(update={"dialogue": own})
             emotion = proposal.emotion_proposal
             if emotion is not None and emotion.trigger_event_id not in observed_ids:
                 emotion = None
@@ -379,3 +382,23 @@ class DialogueBlock:
                 }
             )
         }
+
+
+def _checked_line(
+    state: DialogueBlockState, speaker: str, proposal: ActorProposal, *, last_try: bool
+) -> ActorProposal | None:
+    """Apply the line rules; None asks the Actor again."""
+    text = proposal.dialogue
+    if speaker == "player" and state.hide_identity and reveals_identity(text):
+        return None
+    # 1~2 sentences per line: ask again once, then keep the first two sentences.
+    if len(sentences(text)) > MAX_SENTENCES:
+        if not last_try:
+            return None
+        text = first_sentences(text)
+    # One person's line per box: keep only the speaker's own words.
+    if line_has_other_speaker(text):
+        text = own_part(text)
+        if not text:
+            return None
+    return proposal if text == proposal.dialogue else proposal.model_copy(update={"dialogue": text})

@@ -3,10 +3,12 @@
 # ruff: noqa: S101, RUF001
 
 from app.agents.line_rules import (
+    first_sentences,
     line_has_other_speaker,
     narration_has_speech,
     own_part,
     reveals_identity,
+    sentences,
 )
 
 
@@ -33,3 +35,16 @@ def test_identity_words_are_caught_but_everyday_words_are_not() -> None:
     assert not reveals_identity("그게 궁금했어요.")
     assert not reveals_identity("말 좀 전해 줄래요? 꼭 전하고 싶어요.")
     assert not reveals_identity("집안일 사이에 운동하는데 벌써 네 바퀴째예요.")
+
+
+def test_long_lines_keep_their_first_two_sentences() -> None:
+    """Split sentences at end marks and keep the first two."""
+    text = "흐름이 좋아. 화면도 선명해졌어. 이름 후보를 적어볼까? 편하게 말하자."
+    assert sentences(text) == [
+        "흐름이 좋아.",
+        "화면도 선명해졌어.",
+        "이름 후보를 적어볼까?",
+        "편하게 말하자.",
+    ]
+    assert first_sentences(text) == "흐름이 좋아. 화면도 선명해졌어."
+    assert first_sentences("짧아요.") == "짧아요."

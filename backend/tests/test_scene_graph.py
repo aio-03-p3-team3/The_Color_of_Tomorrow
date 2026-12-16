@@ -11,7 +11,7 @@ import pytest
 from langgraph.checkpoint.memory import InMemorySaver
 from pydantic import BaseModel, ValidationError
 
-from app.affection import MAJOR_CHANGE
+from app.affection import MAJOR_CHANGE, SMALL_CHANGE
 from app.agents.dialogue_block import IDENTITY_RULE, DialogueCharacter
 from app.agents.scene_graph import (
     CAST_RULE,
@@ -75,9 +75,9 @@ def scene() -> GeneratedSceneInput:
                 "name": "invitation",
                 "prompt": "무엇을 할까?",
                 "choices": [
-                    {"name": "invite", "label": "함께 가자고 말한다."},
-                    {"name": "stay", "label": "조금 더 머무른다."},
-                    {"name": "leave", "label": "인사하고 돌아간다."},
+                    {"name": "invite", "label": "함께 가자고 말한다.", "tone": "warm"},
+                    {"name": "stay", "label": "조금 더 머무른다.", "tone": "neutral"},
+                    {"name": "leave", "label": "인사하고 돌아간다.", "tone": "off"},
                 ],
             },
         }
@@ -185,7 +185,11 @@ def test_scene_resumes_same_thread_and_analyzes_the_whole_reaction_once(  # noqa
     model = ScriptedSceneModel(responses)
     started = GeneratedSceneGraph(model, checkpointer=saver).start(scene, thread_id=THREAD)
     assert started.pending_choice is not None
-    assert [choice.id for choice in started.pending_choice.choices] == ["invite", "stay", "leave"]
+    assert sorted(choice.id for choice in started.pending_choice.choices) == [
+        "invite",
+        "leave",
+        "stay",
+    ]
     assert started.progress.draft is not None
     assert started.progress.draft.narration == "따뜻한 카페다."
     assert started.progress.draft.background_id == "cafe"
@@ -315,12 +319,19 @@ def test_r1_accepts_a_corrected_draft_and_rejects_unpublished_jumps(
     model = ScriptedSceneModel(responses)
     result = GeneratedSceneGraph(model, checkpointer=InMemorySaver()).start(scene, thread_id=THREAD)
     assert not result.progress.used_fallback
-    assert result.progress.draft == scene.fallback
+    assert _unordered(result.progress.draft) == _unordered(scene.fallback)
 
 
-@pytest.mark.parametrize(
-    ("policy_rejects", "authored_delta"), [(True, None), (False, None), (True, MAJOR_CHANGE)]
-)
+def _unordered(draft: SceneDraftProposal | None) -> object:
+    assert draft is not None
+    assert draft.decision is not None
+    choices = sorted(draft.decision.choices, key=lambda choice: choice.name)
+    return draft.model_copy(
+        update={"decision": draft.decision.model_copy(update={"choices": choices})}
+    )
+
+
+@pytest.mark.parametrize(("policy_rejects", "authored_delta"), [(True, None), (True, MAJOR_CHANGE)])
 def test_r2_defers_an_invalid_analysis_without_any_partial_relationship_change(
     scene: GeneratedSceneInput,
     responses: dict[type[BaseModel], list[object]],
@@ -430,3 +441,68 @@ def test_director_plan_reads_the_story_guide() -> None:
     assert "필수 사건 ID와 순서를 유지한다." in PLAN_INSTRUCTIONS
     assert PLAN_INSTRUCTIONS.endswith(f"{PLACE_RULE} {SPEECH_RULE} {IDENTITY_RULE}")
     assert CAST_RULE in PLAN_INSTRUCTIONS
+
+
+def test_writer_must_hide_exactly_one_off_answer_and_the_order_is_mixed(
+    scene: GeneratedSceneInput, responses: dict[type[BaseModel], list[object]]
+) -> None:
+    """Retry a draft without one quietly wrong answer; mix the order of the accepted one."""
+    plan = responses[ScenePlanProposal][0]
+    responses[ScenePlanProposal] = [plan, plan]
+    assert scene.fallback.decision is not None
+    all_neutral = scene.fallback.model_copy(deep=True)
+    assert all_neutral.decision is not None
+    for choice in all_neutral.decision.choices:
+        choice.tone = "neutral"
+    responses[SceneDraftProposal] = [all_neutral, scene.fallback]
+    model = ScriptedSceneModel(responses)
+    result = GeneratedSceneGraph(model, checkpointer=InMemorySaver()).start(scene, thread_id=THREAD)
+    assert not result.progress.used_fallback
+    assert any("정확히 하나의 tone" in instructions for instructions, _ in model.calls)
+    draft = result.progress.draft
+    assert draft is not None
+    assert draft.decision is not None
+    assert [choice.tone for choice in draft.decision.choices].count("off") == 1
+    assert _unordered(draft) == _unordered(scene.fallback)
+
+
+def test_analysis_knows_the_tone_and_keeps_a_judgement_with_wrong_ids(
+    scene: GeneratedSceneInput, responses: dict[type[BaseModel], list[object]]
+) -> None:
+    """Score every answer: fix a wrong evidence ID and drop characters who were not there."""
+
+    def sloppy(context: AnalysisInput) -> dict[str, object]:
+        return {
+            **_valid_analysis(context),
+            "event_id": uuid4(),
+            "affection_delta_proposal": {A: -SMALL_CHANGE, C: 5},
+        }
+
+    responses[AnalysisProposal] = [sloppy]
+    model = ScriptedSceneModel(responses)
+    graph = GeneratedSceneGraph(model, checkpointer=InMemorySaver())
+    graph.start(scene, thread_id=THREAD)
+    progress = graph.submit_choice("leave", thread_id=THREAD).progress
+    context = next(context for _, context in model.calls if isinstance(context, AnalysisInput))
+    assert context.choice_tone == "off"
+    assert not context.player_wrote
+    assert progress.analysis_status == "accepted"
+    assert progress.choice is not None
+    assert progress.analysis is not None
+    assert progress.analysis.affection_delta_proposal == {A: -SMALL_CHANGE}
+    assert progress.analysis.event_id in {progress.choice.event_id} | {
+        turn.event_id for turn in (progress.reaction.turns if progress.reaction else [])
+    }
+
+
+def test_an_off_answer_costs_a_little_even_when_the_analysis_fails(
+    scene: GeneratedSceneInput, responses: dict[type[BaseModel], list[object]]
+) -> None:
+    """Without a usable analysis, the quietly wrong answer still lowers affection by one."""
+    responses[AnalysisProposal] = [{"choice_id": "broken"}] * THREE_ATTEMPTS
+    graph = GeneratedSceneGraph(ScriptedSceneModel(responses), checkpointer=InMemorySaver())
+    graph.start(scene, thread_id=THREAD)
+    progress = graph.submit_choice("leave", thread_id=THREAD).progress
+    assert progress.analysis_status == "deferred"
+    assert progress.characters[A].hidden_affection == -SMALL_CHANGE
+    assert progress.characters[C].hidden_affection == 0

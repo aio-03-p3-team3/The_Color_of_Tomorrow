@@ -64,6 +64,9 @@ class Option(ContentModel):
     line: Text | None = None
     jump_to: Name | None = None
     affection_delta: dict[Name, AffectionDelta] | None = None
+    # Hidden from the player: how the screenwriter meant the option to land with the heroine.
+    # "off" is plausible but misses what she wants, and lowers affection.
+    tone: Literal["warm", "neutral", "off"] | None = None
 
 
 class ChoiceRequest(ContentModel):

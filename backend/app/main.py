@@ -19,6 +19,7 @@ from app.api.auth import AccountOwner, Owner, require_token
 from app.api.auth import router as auth_router
 from app.api.dependencies import Store
 from app.api.errors import Error, error_responses, register_error_handlers
+from app.api.recovery import router as recovery_router
 from app.api.snapshots import router as snapshots_router
 from app.database import database_url, game_engine
 from app.generation import configured_graph
@@ -38,6 +39,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         with (
             configured_graph(settings, engine.url) as graph,
             ThreadPoolExecutor(max_workers=6, thread_name_prefix="director-prefetch") as prefetch,
+            ThreadPoolExecutor(max_workers=16, thread_name_prefix="scene") as foreground,
         ):
             application.state.session_store = SessionStore(
                 engine,
@@ -46,6 +48,8 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
                 embeddings=configured_embeddings(settings) if graph is not None else None,
                 embedding_name=settings.openai_embedding_model,
                 prefetch=prefetch,
+                foreground=foreground,
+                scene_wait_seconds=settings.scene_wait_seconds,
             )
             yield
     finally:
@@ -270,6 +274,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     if config.app_env == "development":
         application.state.agent_monitor = AgentCallMonitor()
         application.include_router(agent_calls_router)
+        application.include_router(recovery_router)
     return application
 
 

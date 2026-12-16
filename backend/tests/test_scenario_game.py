@@ -25,6 +25,7 @@ from app.affection import (
     apply_affection,
     qualifies_for_couple,
 )
+from app.interlude import interlude_lines
 from app.main import app
 from app.scenario_content import (
     ChoiceRequest,
@@ -33,7 +34,7 @@ from app.scenario_content import (
     GenerateDialogue,
     Narration,
 )
-from app.scenario_runtime import Cursor, Timeline
+from app.scenario_runtime import Cursor, ScenarioEvent, Timeline, scene_thread
 from app.scenarios import (
     InvalidScenarioError,
     prologue_v1,
@@ -42,6 +43,9 @@ from app.scenarios import (
     prologue_v13,
     prologue_v14,
     prologue_v15,
+    prologue_v16,
+    prologue_v17,
+    prologue_v18,
     register_and_publish,
     validate_draft,
 )
@@ -741,3 +745,93 @@ def test_secretary_changes_pose_only_at_chosen_lines() -> None:
         if isinstance(step, Dialogue) and step.expression is not None
     ]
     assert poses == [(1, "reporting"), (12, "working")]
+
+
+def test_double_sign_up_is_explained() -> None:
+    """The 402호 scene shows the button press and why the alias is listed twice."""
+    text = prologue_v16().model_dump_json()
+    assert "셋이다" not in text
+    assert "세 사람이 되었다" not in text
+    assert "버튼을 한 번 더 눌렀다" in text
+    assert "첫 신청은 이미 처리되어 있었다" in text
+
+
+def test_days_are_bridged_with_summaries_teasers_and_messages() -> None:
+    """Skipped days get a summary, days end with what comes next, long gaps get a message."""
+    events = {event.name: event for event in prologue_v17().events}
+
+    def texts(name: str) -> list[str]:
+        return [step.text for step in events[name].content.steps if hasattr(step, "text")]
+
+    assert texts("free_time_09")[0].startswith("일요일부터 화요일까지")
+    assert texts("rehearsal_notice")[0].startswith("일요일은 궁에서")
+    assert texts("hanjari_pitch")[-1].startswith("내일은 토요일이다.")
+    steps = events["free05_c"].content.steps
+    assert isinstance(steps[-2], Dialogue)
+    assert steps[-2].speaker_id == "heroine_c"
+    assert texts("free05_c")[-3:] == [
+        "그날 밤, 휴대폰에 달리의 메시지가 왔다.",
+        "다음 주에도 트랙 나와! 이번엔 안 봐준다.",
+        "다음 빈 저녁은 수요일이다.",
+    ]
+    assert texts("card_b")[-1] == "도희와의 첫 약속은 내일이다."
+
+
+def test_quiet_misses_cost_one_point_and_the_typo_is_fixed() -> None:
+    """Plausible but wrong authored answers lower that heroine's affection by one."""
+    scores = {
+        (event.name, option.name): option.affection_delta
+        for event in prologue_v18().events
+        for step in event.content.steps
+        if isinstance(step, GenerateDialogue) and step.decision is not None
+        for option in step.decision.choices
+    }
+    assert scores["track_first_meeting", "keep_cool"] == {"heroine_c": -1}
+    assert scores["date_a", "joke_bread"] == {"heroine_a": -1}
+    assert scores["reconnect_b", "wait"] == {"heroine_b": -1}
+    assert scores["repair_c", "postpone"] == {"heroine_c": -1}
+    assert scores["date_a", "honest_note"] == {"heroine_a": 1}
+    assert scores["track_first_meeting", "ask_tip"] is None
+    assert "서윤가" not in prologue_v18().model_dump_json()
+
+
+def _story_timeline() -> Timeline:
+    events = sorted(prologue_v18().events, key=lambda event: event.slot)
+    return Timeline(
+        tuple(
+            ScenarioEvent(uuid4(), event.name, event.game_date, event.required, event.content)
+            for event in events
+        )
+    )
+
+
+def _at_scene(timeline: Timeline, name: str, decisions: dict[str, list[str]]) -> Cursor:
+    event = timeline.by_name[name]
+    index = next(
+        index
+        for index, step in enumerate(event.content.steps)
+        if isinstance(step, GenerateDialogue)
+    )
+    return Cursor(event_id=event.id, step_index=index, decisions=decisions)
+
+
+def test_after_an_ai_failure_the_story_resumes_the_next_day() -> None:
+    """The interlude skips the rest of the day: the next day's first scene comes next."""
+    timeline = _story_timeline()
+    cursor = _at_scene(timeline, "track_first_meeting", {})
+    event_id, step, next_day = timeline.recovery_target(cursor)
+    assert (timeline.by_id[event_id].name, step, next_day) == ("study_first_lesson", 0, True)
+    lines = interlude_lines(timeline.by_id[cursor.event_id], next_day=next_day)
+    assert lines[2].startswith("율은 달리에게 집에 급한 일이 생겼다고")
+    assert lines[-1] == "그날 남은 일정은 궁에서 보냈다."
+
+
+def test_a_choice_the_ending_needs_is_not_skipped_after_an_ai_failure() -> None:
+    """The 12/24 choice decides the ending: the same scene is written again that day."""
+    timeline = _story_timeline()
+    cursor = _at_scene(timeline, "repair_a", {"blank_card": ["card_a"]})
+    event_id, step, next_day = timeline.recovery_target(cursor)
+    assert (event_id, step, next_day) == (cursor.event_id, cursor.step_index, False)
+    resumed = timeline.enter(cursor, event_id, step).cursor
+    session = uuid4()
+    assert scene_thread(session, resumed) != scene_thread(session, cursor)

@@ -7,6 +7,8 @@ from datetime import date
 from unittest.mock import Mock, call
 from uuid import uuid4
 
+import httpx
+import openai
 import pytest
 from langchain_openai import ChatOpenAI
 from pydantic import BaseModel, SecretStr, ValidationError
@@ -15,6 +17,7 @@ from app.agents import model
 from app.agents.model import (
     InvalidModelResponseError,
     ModelConfigurationError,
+    ModelUnavailableError,
     OpenAIProposalModel,
     request_proposal,
 )
@@ -27,6 +30,8 @@ from app.agents.schemas import (
     ScenePlanProposal,
 )
 from app.settings import Settings
+
+RETRIED_CALLS = 3
 
 
 @pytest.fixture
@@ -90,12 +95,14 @@ def test_model_client_uses_configured_credentials_and_structured_output(
             model="test-model",
             api_key=settings.openai_api_key,
             max_retries=0,
+            timeout=8,
             reasoning_effort="low",
         ),
         call(
             model="test-model",
             api_key=settings.openai_api_key,
             max_retries=0,
+            timeout=30,
             reasoning_effort="medium",
         ),
     ]
@@ -195,3 +202,52 @@ def test_proposal_schemas_reject_invalid_agent_outputs(
     """Reject invalid block, choice, emotion and importance fields at the model boundary."""
     with pytest.raises(ValidationError, match=message):
         schema.model_validate(response)
+
+
+class _FlakyChat:
+    """A chat client whose first calls time out."""
+
+    def __init__(self, failures: int, reply: object) -> None:
+        self.failures = failures
+        self.reply = reply
+        self.calls = 0
+
+    def with_structured_output(self, *_args: object, **_kwargs: object) -> "_FlakyChat":
+        return self
+
+    def invoke(self, _messages: object) -> dict[str, object]:
+        self.calls += 1
+        if self.calls <= self.failures:
+            raise openai.APITimeoutError(request=httpx.Request("POST", "https://api.openai.com"))
+        return {"parsed": self.reply}
+
+
+def test_a_timed_out_call_heals_by_a_retry(
+    scene_context: ScenePlanInput, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """First line of defence: retry a call that timed out and record that it healed."""
+    monkeypatch.setattr(model.time, "sleep", lambda _seconds: None)
+    reports: list[dict[str, object]] = []
+    monkeypatch.setattr(model, "report", lambda **kwargs: reports.append(kwargs))
+    chat = _FlakyChat(failures=2, reply={"ok": True})
+    flaky = OpenAIProposalModel(chat, retries=2)  # type: ignore[arg-type]
+    assert flaky.propose("지시", scene_context, ScenePlanProposal) == {"ok": True}
+    assert chat.calls == RETRIED_CALLS
+    assert [item["outcome"] for item in reports] == ["retried", "retried", "recovered"]
+    assert reports[-1]["category"] == "llm_timeout"
+
+
+def test_a_call_out_of_retries_reports_the_model_unavailable(
+    scene_context: ScenePlanInput, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """After every retry fails, raise so the scene can turn to the interlude."""
+    monkeypatch.setattr(model.time, "sleep", lambda _seconds: None)
+    reports: list[dict[str, object]] = []
+    monkeypatch.setattr(model, "report", lambda **kwargs: reports.append(kwargs))
+    chat = _FlakyChat(failures=5, reply=None)
+    flaky = OpenAIProposalModel(chat, retries=2)  # type: ignore[arg-type]
+    with pytest.raises(ModelUnavailableError) as raised:
+        flaky.propose("지시", scene_context, ScenePlanProposal)
+    assert raised.value.category == "llm_timeout"
+    assert chat.calls == RETRIED_CALLS
+    assert reports[-1]["outcome"] == "exhausted"

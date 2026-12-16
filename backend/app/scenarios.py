@@ -10,7 +10,7 @@ from uuid import UUID, uuid4
 from pydantic import TypeAdapter
 from sqlalchemy import Connection, insert, update
 
-from app.affection import MAJOR_CHANGE, STANDARD_CHANGE
+from app.affection import MAJOR_CHANGE, SMALL_CHANGE, STANDARD_CHANGE
 from app.database import database_url, game_engine, upgrade_sqlite
 from app.scenario_content import (
     ORDINARY_CHOICE_COUNT,
@@ -843,6 +843,145 @@ def prologue_v15() -> ScenarioDraft:
                 message = f"{event.name} step {index} is not 진영's line"
                 raise InvalidScenarioError(message)
             step.expression = pose
+    return draft
+
+
+CLEAR_SIGNUP = {
+    "태어나서 처음으로, 자기 이름을 자기 뜻으로 정했다.": (
+        "황태자로 태어나 처음으로, 이율은 남이 정해 주지 않은 이름을 직접 골랐다."
+    ),
+    "09:58, SK엔코아 신대방 교육관 402호. 화면에 ‘신청 결과를 확인하고 있습니다’가 남아 있다.": (  # noqa: RUF001
+        "09:58, SK엔코아 신대방 교육관 402호. 첫 수업 전, 실습 명단에 이름을 올리는 시간이다."
+    ),
+    "그럼 실습 명단에 {가명} 님이 두 명인데요.": (
+        "그럼 실습 명단에 {가명} 님이 두 번 올라갔어요. 첫 신청도 들어갔던 거예요."
+    ),
+    "본명 하나에 명단 속 가명 둘. 9시 58분인데 그는 벌써 세 사람이 되었다.": (
+        "응답이 늦었을 뿐, 첫 신청은 이미 처리되어 있었다. "
+        "명단에는 같은 이름이 두 줄 나란히 떠 있다."
+    ),
+}
+SIGNUP_PRESS = (
+    "율은 노트북으로 신청 버튼을 눌렀지만, 화면은 ‘신청 결과를 확인하고 있습니다’에서 "  # noqa: RUF001
+    "멈춰 있다. 율은 버튼을 한 번 더 눌렀다."
+)
+
+
+def prologue_v16() -> ScenarioDraft:
+    """402호 중복 신청 장면을 처음 보는 사람도 따라갈 수 있게 풀어 쓴다."""
+    draft = prologue_v15()
+    draft.version = 16
+    dumped = TypeAdapter(list[DraftEvent]).dump_json(draft.events).decode()
+    for before, after in CLEAR_SIGNUP.items():
+        if _json_text(before) not in dumped:
+            message = f"Missing line to rewrite: {before}"
+            raise InvalidScenarioError(message)
+        dumped = dumped.replace(_json_text(before), _json_text(after))
+    draft.events = TypeAdapter(list[DraftEvent]).validate_json(dumped)
+    signup = next(event for event in draft.events if event.name == "classroom_first_signup")
+    signup.content.steps.insert(2, Narration(type="narration", text=SIGNUP_PRESS))
+    return draft
+
+
+# Days the story skips, told in a line or two at the start of the next day's first scene.
+GAP_SUMMARIES = {
+    "free_time_09": (
+        "일요일부터 화요일까지는 금방 지나갔다. 일요일엔 궁에서 즉위식 예복을 맞췄고, "
+        "평일엔 402호에서 {앱이름} 신청 화면을 다듬었다."
+    ),
+    "free_time_12": (
+        "목요일과 금요일, 실습 시간마다 {앱이름} 신청 화면을 붙잡았다. "
+        "저녁이면 궁으로 돌아가 신년 협력 자료를 읽었다."
+    ),
+    "rehearsal_notice": "일요일은 궁에서 보냈다. 즉위식까지 남은 날을 세는 달력이 한 장 넘어갔다.",
+    "reveal": "22일은 하루 종일 궁에 묶여 있었다. 내일 할 말을 몇 번이나 고쳐 적었다.",
+}
+# What comes next, at the end of the day's last scene.
+TEASERS = {
+    "classroom_first_signup": "내일 저녁엔 궁에 돌아가기 전 한 시간이 빈다.",
+    "track_first_meeting": "내일 저녁엔 따로 구한 과외 선생님과 첫 수업이 있다.",
+    "study_first_lesson": "내일은 402호에서 2인 프로젝트 주제를 정하는 날이다.",
+    "hanjari_pitch": "내일은 토요일이다. 학원도 궁 일정도 없는 저녁이 하나 생긴다.",
+    "free05": "다음 빈 저녁은 수요일이다.",
+    "free09": "토요일 저녁이 또 하나 남아 있다.",
+    "free12": "월요일 아침엔 궁에서 일정 보고가 있다.",
+    "rehearsal_notice": "내일은 402호 수업 뒤에 도희의 마지막 과외가 있다.",
+    "last_lesson": "남은 열흘을 누구와 보낼지, 내일은 정해야 한다.",
+    "card": "{nm}{wa}의 첫 약속은 내일이다.",
+    "date": "내일 오전 10시, 402호에서 시연이 있다.",
+}
+# A short bridge over a long gap: a message from the heroine the evening was spent with.
+EVENING_MESSAGES = {
+    "free05": {
+        "a": "오늘 고마웠어. 월요일에 신청 화면 같이 마저 보자.",
+        "b": "오늘 정리한 내용, 다음 수업 전까지 한 번 더 읽어 오세요.",
+        "c": "다음 주에도 트랙 나와! 이번엔 안 봐준다.",
+    },
+    "free12": {
+        "a": "주말 잘 보내. 월요일에 {앱이름} 시연 연습하자.",
+        "b": "월요일 수업 자료 보냈어요. 미리 한 번 봐 두세요.",
+        "c": "일요일 아침 한 바퀴, 올 거지?",
+    },
+}
+MESSAGE_ARRIVES = "그날 밤, 휴대폰에 {nm}의 메시지가 왔다."
+
+
+def prologue_v17() -> ScenarioDraft:
+    """날짜가 넘어갈 때 건너뛴 날 요약, 다음 일정 예고, 저녁 뒤 메시지 한 통을 넣는다."""
+    draft = prologue_v16()
+    draft.version = 17
+    for event in draft.events:
+        prefix, _, letter = event.name.rpartition("_")
+        route = prefix if letter in NAMES else event.name
+        name = NAMES.get(letter, "")
+        wa = _with(name) if name else ""
+        steps = event.content.steps
+        summary = GAP_SUMMARIES.get(route)
+        if summary:
+            steps.insert(0, Narration(type="narration", text=summary))
+        message = EVENING_MESSAGES.get(route, {}).get(letter)
+        if message:
+            hero = f"heroine_{letter}"
+            steps.append(Narration(type="narration", text=MESSAGE_ARRIVES.format(nm=name)))
+            steps.append(Dialogue(type="dialogue", speaker_id=hero, text=message))
+        teaser = TEASERS.get(route)
+        if teaser:
+            steps.append(Narration(type="narration", text=teaser.format(nm=name, wa=wa)))
+    return draft
+
+
+# Plausible answers that miss what she wanted. They cost a little, without saying so on screen.
+QUIET_MISSES = {
+    "track_first_meeting": {"keep_cool"},
+    "study_first_lesson": {"deflect"},
+    "date": {"joke_bread", "joke_revenge", "joke_dumpling"},
+    "action": {"action_help", "action_dodge", "action_later"},
+    "reconnect": {"wait"},
+    "repair": {"postpone"},
+}
+QUIET_MISS_HEROINE = {"track_first_meeting": "heroine_c", "study_first_lesson": "heroine_b"}
+
+
+def prologue_v18() -> ScenarioDraft:
+    """티 나지 않게 어긋난 고정 선택지에 호감 -1을 붙이고, '서윤가' 오타를 고친다."""
+    draft = prologue_v17()
+    draft.version = 18
+    dumped = TypeAdapter(list[DraftEvent]).dump_json(draft.events).decode()
+    dumped = dumped.replace(_json_text("서윤가 "), _json_text("서윤이 "))
+    draft.events = TypeAdapter(list[DraftEvent]).validate_json(dumped)
+    for event in draft.events:
+        prefix, _, letter = event.name.rpartition("_")
+        route = prefix if letter in NAMES else event.name
+        misses = QUIET_MISSES.get(route)
+        if not misses:
+            continue
+        heroine = QUIET_MISS_HEROINE.get(route, f"heroine_{letter}")
+        for step in event.content.steps:
+            if step.type != "generate_dialogue" or step.decision is None:
+                continue
+            for option in step.decision.choices:
+                if option.name in misses:
+                    option.affection_delta = {heroine: -SMALL_CHANGE}
     return draft
 
 
