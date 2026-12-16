@@ -64,6 +64,9 @@ class Option(ContentModel):
     line: Text | None = None
     jump_to: Name | None = None
     affection_delta: dict[Name, AffectionDelta] | None = None
+    # A confession: the named heroine answers by her affection, adding "accepted" or "declined"
+    # to this scene's decisions so later scenes can follow her answer.
+    verdict: Name | None = None
     # Hidden from the player: how the screenwriter meant the option to land with the heroine.
     # "off" is plausible but misses what she wants, and lowers affection.
     tone: Literal["warm", "neutral", "off"] | None = None
@@ -148,6 +151,9 @@ class EventContent(ContentModel):
     character_ids: list[Name] = Field(default_factory=list)
     background_id: Name | None = None
     bgm_id: Name | None = None
+    # A places.json group (date): the screenwriter picks the place; background_id is the
+    # fallback. Later scenes with the same venue that day stay at the chosen place.
+    venue: Name | None = None
     jump_to: Name | None = None
     steps: Annotated[list[ContentStep], Field(min_length=1)]
 

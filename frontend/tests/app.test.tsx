@@ -22,7 +22,6 @@ it('renders the start menu and updates the status for each selection', async () 
   const menuFeedback = [
     ['이어하기', '이어할 기록이 없습니다.'],
     ['불러오기', '불러올 저장 기록이 없습니다.'],
-    ['환경설정', '환경설정 화면은 다음 단계에서 연결됩니다.'],
     ['게임 종료', '게임을 종료하려면 이 창을 닫아 주세요.'],
   ];
 

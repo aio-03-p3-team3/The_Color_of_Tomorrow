@@ -10,13 +10,18 @@ from pydantic import Field, model_validator
 
 from app.agents.line_rules import (
     MAX_SENTENCES,
+    addresses_self,
     first_sentences,
+    leaks_internal,
     line_has_other_speaker,
+    narrates,
     own_part,
     reveals_identity,
     sentences,
+    spoken_part,
 )
 from app.agents.model import InvalidModelResponseError, ProposalModel, request_proposal
+from app.agents.moods import upset_expression, upset_note
 from app.agents.runtime import SceneRuntime
 from app.agents.schemas import (
     ActorInput,
@@ -29,6 +34,7 @@ from app.agents.schemas import (
     KnownEvent,
     PositiveTurns,
 )
+from app.guard import report_output
 from app.scenario_content import ContentModel, Dialogue, Name
 
 type ForcedStop = Literal["decision_point", "urgent_event", "scene_limit", "objective_complete"]
@@ -49,6 +55,36 @@ IDENTITY_RULE = (
     "대사로 궁, 황실, 황태자, 전하, 즉위, 의전 같은 신분이 드러나는 말을 하지 않는다. "
     "궁 일정은 '집안일', '가족 일', '집 일정'처럼 돌려 말한다. 내레이션은 예외다."
 )
+# Objectives quote lines from the setting book. Pasted as is, they jump past their cause.
+QUOTE_RULE = (
+    "목표에 따옴표로 적힌 말은 예시다. 그 뜻을 지금 흐름에 맞는 말로 쓰고, 그 말이 나올 "
+    "계기(질문, 행동, 제안)가 앞에 없으면 계기부터 만든다. 질문 없이 대답만, 제안 없이 수락만 "
+    "하지 않는다."
+)
+# Objectives often hold more events than the turns allow: the middle used to drop out.
+BUDGET_RULE = (
+    "목표의 일을 이번 턴 안에 다 담을 수 없으면 앞의 일부터 순서대로 담고, 담지 못한 일의 "
+    "결론이나 결과를 미리 말하지 않는다."
+)
+# Fixed narration, the writer's intro and the lines all told the same moment again.
+REPEAT_RULE = (
+    "recap의 '내레이션:' 줄은 플레이어가 이미 읽은 서술이다. 내레이션이나 대사로 이미 보여 준 "
+    "사건, 행동, 정보는 다시 서술하거나 대사로 되풀이하지 않는다. 목표에 적힌 일이 recap에 이미 "
+    "나왔으면 그 다음부터 이어 간다."
+)
+# A line answered permission nobody gave ("이어가도 된다고 하셨지만") and invented a past
+# detail ("공개 연설 비유") no input mentioned.
+FACT_RULE = (
+    "상대가 하지 않은 말, 허락, 약속을 했다고 전제하지 않는다. 질문을 받았으면 질문에 답한다. "
+    "목표, recap, recent_events, memories에 없는 과거 일, 물건, 비유, 약속은 지어내지 않는다. "
+    "목표의 '배경:'에 적힌 지난 일을 처음 꺼낼 때는 무슨 일인지 알 수 있게 짧게 짚는다."
+)
+# The model shortened or "corrected" a name the player typed (오빠달려 -> 달리).
+NAME_RULE = (
+    "{앱이름}처럼 중괄호로 된 말은 플레이어가 직접 지은 이름의 자리표시다(실제 이름은 "
+    "given_names). 그 이름을 말하거나 쓸 때는 자리표시를 중괄호째 그대로 쓰고, 이름을 줄이거나 "
+    "고치거나 인물 이름으로 바꾸지 않는다. 이미 정해진 이름이니 인물이 이름을 다시 묻지 않는다."
+)
 DIRECTOR_INSTRUCTIONS = (
     "장면 목표를 이루는 대화 블록 하나를 계획한다. 주어진 등장인물에서 참여자와 첫 화자를 "
     "고르고, 1~2턴으로 짧게 잡되 장면의 남은 턴을 넘기지 않는다. 실제 대사는 작성하지 않는다. "
@@ -56,7 +92,7 @@ DIRECTOR_INSTRUCTIONS = (
     "지금 배경의 장소를 벗어나는 이동은 계획하지 않는다. 주어진 등장인물 밖의 인물은 "
     "등장시키지 않고, player는 언제나 주인공 율이다. 장면 목표가 이 블록에서 끝나면 "
     "인사, 다음 약속, 자리를 뜨는 말처럼 장면을 마무리하는 말로 끝낸다. "
-    f"{IDENTITY_RULE}"
+    f"{IDENTITY_RULE} {QUOTE_RULE} {BUDGET_RULE} {REPEAT_RULE} {NAME_RULE} {FACT_RULE}"
 )
 ACTOR_INSTRUCTIONS = (
     "선택된 인물의 대사 한 줄을 한국어로 작성한다. 대사는 1~2문장, 40자 안팎으로 짧게 쓰고 "
@@ -74,7 +110,14 @@ ACTOR_INSTRUCTIONS = (
     "recent_events와 recap에 이미 나온 제안, 질문, 표현은 다시 말하지 않는다. "
     "앞에 소개되지 않은 물건이나 일을 처음 꺼낼 때는 그게 무엇인지 알 수 있게 말한다. "
     "만남이나 수업을 여기서 끝내거나 자리를 뜨는 말을 했으면 ends_scene을 true로 한다. "
-    "마무리 말을 한 뒤에는 대화를 더 잇지 않는다."
+    "마무리 말을 한 뒤에는 대화를 더 잇지 않는다. "
+    "율(player)의 대사에서 율 자신을 이름이나 '{가명} 씨'로 부르지 않고, 상대가 할 질문이나 "
+    "지시(설명해 보라, 대답해 보라 등)를 율이 대신 하지 않는다. "
+    "대사에는 그 인물이 소리 내어 하는 말만 쓴다. '달리가 말한다'처럼 인물을 3인칭으로 "
+    "서술하는 문장, 따옴표, 다른 사람의 말은 넣지 않는다. "
+    "mood가 있으면 이 인물은 율에게 화가 나 있다. 대사의 말투와 표정에 그 감정이 분명히 "
+    "드러나게 쓰고, 웃거나 들뜬 반응을 하지 않는다. 호감도 숫자는 말하지 않는다. "
+    f"{QUOTE_RULE} {REPEAT_RULE} {NAME_RULE} {FACT_RULE}"
 )
 
 
@@ -302,6 +345,9 @@ class DialogueBlock:
             recent_events=recent,
             memories=memories,
             allowed_expressions=sorted(character.expressions),
+            recap=state.request.recap,
+            given_names=state.request.given_names,
+            mood=upset_note(speaker, character.hidden_affection),
         )
         observed_ids = {event.event_id for event in context.recent_events}
         for attempt in range(1, self._policy.invalid_turn_retries + 2):
@@ -325,6 +371,11 @@ class DialogueBlock:
                 continue
             if proposal.expression is not None and proposal.expression not in character.expressions:
                 continue
+            expression = upset_expression(
+                speaker, character.hidden_affection, proposal.expression, character.expressions
+            )
+            if expression != proposal.expression:
+                proposal = proposal.model_copy(update={"expression": expression})
             last_try = attempt > self._policy.invalid_turn_retries
             proposal = _checked_line(state, speaker, proposal, last_try=last_try)
             if proposal is None:
@@ -389,16 +440,34 @@ def _checked_line(
 ) -> ActorProposal | None:
     """Apply the line rules; None asks the Actor again."""
     text = proposal.dialogue
+    # Output guardrail: never let a character talk about the score, prompt or AI.
+    if leaks_internal(text):
+        report_output("leak", text)
+        return None
     if speaker == "player" and state.hide_identity and reveals_identity(text):
+        return None
+    # 율 speaking someone else's line ("…{가명} 씨 말로 설명해 보시겠어요?"): ask again.
+    if speaker == "player" and addresses_self(text):
         return None
     # 1~2 sentences per line: ask again once, then keep the first two sentences.
     if len(sentences(text)) > MAX_SENTENCES:
         if not last_try:
             return None
         text = first_sentences(text)
+    text = _own_words(text, last_try=last_try)
+    if not text:
+        return None
+    return proposal if text == proposal.dialogue else proposal.model_copy(update={"dialogue": text})
+
+
+def _own_words(text: str, *, last_try: bool) -> str | None:
+    """Keep only what the speaker says aloud; None asks the Actor again."""
+    # A line that narrates or quotes someone: ask again, then keep only the spoken part.
+    if narrates(text):
+        if not last_try:
+            return None
+        text = spoken_part(text)
     # One person's line per box: keep only the speaker's own words.
     if line_has_other_speaker(text):
         text = own_part(text)
-        if not text:
-            return None
-    return proposal if text == proposal.dialogue else proposal.model_copy(update={"dialogue": text})
+    return text or None

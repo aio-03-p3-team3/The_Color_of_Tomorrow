@@ -228,6 +228,33 @@
       "season": "winter",
       "description": "은목정 처마 아래에서 온실을 바라본 앞뜰 구도",
       "path": "backgrounds/greenhouse/evening/snow/greenhouse_evening_snow_02.jpg"
+    },
+    {
+      "background_id": "jamsil_christmas_market_night_snow",
+      "location": "jamsil_christmas_market",
+      "time": "night",
+      "weather": "snow",
+      "season": "winter",
+      "description": "석촌호수 옆 잠실 크리스마스 마켓의 트리, 회전목마와 오두막 가게",
+      "path": "backgrounds/jamsil_christmas_market/night/snow/jamsil_christmas_market_night_snow.webp"
+    },
+    {
+      "background_id": "myeongdong_night_snow",
+      "location": "myeongdong",
+      "time": "night",
+      "weather": "snow",
+      "season": "winter",
+      "description": "눈 내리는 크리스마스 밤, 백화점 영상과 명동성당 앞 큰 트리",
+      "path": "backgrounds/myeongdong/night/snow/myeongdong_night_snow.webp"
+    },
+    {
+      "background_id": "namsan_tower_night_snow",
+      "location": "namsan_tower",
+      "time": "night",
+      "weather": "snow",
+      "season": "winter",
+      "description": "눈 내리는 남산서울타워 광장의 계단 끝 트리, 자물쇠 난간과 서울 야경",
+      "path": "backgrounds/namsan_tower/night/snow/namsan_tower_night_snow.webp"
     }
   ],
   "character": [
@@ -295,6 +322,34 @@
               "expression": "smile",
               "path": "characters/heroine_a/bakery/smile.webp"
             }
+          ]
+        },
+        {
+          "outfit": "christmas",
+          "expressions": [
+            {
+              "expression": "accepted",
+              "path": "characters/heroine_a/christmas/accepted.webp"
+            },
+            {
+              "expression": "confession",
+              "path": "characters/heroine_a/christmas/confession.webp"
+            },
+            {
+              "expression": "neutral",
+              "path": "characters/heroine_a/christmas/neutral.webp"
+            },
+            {
+              "expression": "rejected",
+              "path": "characters/heroine_a/christmas/rejected.webp"
+            },
+            {
+              "expression": "smile",
+              "path": "characters/heroine_a/christmas/smile.webp"
+            }
+          ],
+          "tags": [
+            "크리스마스"
           ]
         }
       ]
@@ -364,6 +419,34 @@
               "path": "characters/heroine_b/tutor/smile.webp"
             }
           ]
+        },
+        {
+          "outfit": "christmas",
+          "expressions": [
+            {
+              "expression": "accepted",
+              "path": "characters/heroine_b/christmas/accepted.webp"
+            },
+            {
+              "expression": "confession",
+              "path": "characters/heroine_b/christmas/confession.webp"
+            },
+            {
+              "expression": "neutral",
+              "path": "characters/heroine_b/christmas/neutral.webp"
+            },
+            {
+              "expression": "rejected",
+              "path": "characters/heroine_b/christmas/rejected.webp"
+            },
+            {
+              "expression": "smile",
+              "path": "characters/heroine_b/christmas/smile.webp"
+            }
+          ],
+          "tags": [
+            "크리스마스"
+          ]
         }
       ]
     },
@@ -431,6 +514,34 @@
               "expression": "smile",
               "path": "characters/heroine_c/gym/smile.webp"
             }
+          ]
+        },
+        {
+          "outfit": "christmas",
+          "expressions": [
+            {
+              "expression": "accepted",
+              "path": "characters/heroine_c/christmas/accepted.webp"
+            },
+            {
+              "expression": "confession",
+              "path": "characters/heroine_c/christmas/confession.webp"
+            },
+            {
+              "expression": "neutral",
+              "path": "characters/heroine_c/christmas/neutral.webp"
+            },
+            {
+              "expression": "rejected",
+              "path": "characters/heroine_c/christmas/rejected.webp"
+            },
+            {
+              "expression": "smile",
+              "path": "characters/heroine_c/christmas/smile.webp"
+            }
+          ],
+          "tags": [
+            "크리스마스"
           ]
         }
       ]
@@ -564,6 +675,34 @@
               "expression": "angry",
               "path": "characters/prince/business_suit/angry.png"
             }
+          ]
+        },
+        {
+          "outfit": "christmas",
+          "expressions": [
+            {
+              "expression": "accepted",
+              "path": "characters/prince/christmas/accepted.webp"
+            },
+            {
+              "expression": "confession",
+              "path": "characters/prince/christmas/confession.webp"
+            },
+            {
+              "expression": "neutral",
+              "path": "characters/prince/christmas/neutral.webp"
+            },
+            {
+              "expression": "rejected",
+              "path": "characters/prince/christmas/rejected.webp"
+            },
+            {
+              "expression": "smile",
+              "path": "characters/prince/christmas/smile.webp"
+            }
+          ],
+          "tags": [
+            "크리스마스"
           ]
         }
       ]

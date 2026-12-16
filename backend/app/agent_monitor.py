@@ -77,6 +77,12 @@ class AgentCallMonitor:
                 if index > sequence and event.session_id == session_id
             ]
 
+    def recent(self, limit: int = 50) -> list[AgentCallEvent]:
+        """Return the latest finished calls of every session, newest first (operations log)."""
+        with self._lock:
+            finished = [event for _, event in self._events if event.status != "started"]
+        return finished[::-1][:limit]
+
     @contextmanager
     def track(self, call: AgentCall) -> Iterator[None]:
         """Record a provider call and its terminal state without exposing provider errors."""

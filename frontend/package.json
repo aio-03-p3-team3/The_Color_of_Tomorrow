@@ -18,7 +18,9 @@
     "format:check": "biome format .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "catalog:backgrounds": "node scripts/build-background-catalog.mjs"
+    "catalog:backgrounds": "node scripts/build-background-catalog.mjs",
+    "catalog:characters": "node scripts/build-character-catalog.mjs",
+    "catalog": "node scripts/build-background-catalog.mjs && node scripts/build-character-catalog.mjs"
   },
   "dependencies": {
     "lucide-react": "^1.91.0",

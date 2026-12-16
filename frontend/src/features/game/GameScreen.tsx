@@ -53,7 +53,13 @@ interface HistoryLine {
 
 const HEROINES = new Set(['heroine_a', 'heroine_b', 'heroine_c']);
 const DATE_CARD_MS = 1200;
-const ENDING_LABELS = { couple: '커플 엔딩', rejected: '고백 실패', single: '싱글 엔딩' };
+const BUSY_NOTICE_DELAY_MS = 500;
+const APP_NAME_PROMPT =
+  '서윤과 함께하는 2인 프로젝트 과제는 종이 명단을 대신할 러닝 모임 신청 앱이에요. 그 이름을 지어 주세요.';
+
+function contextualPrompt(text: string, input?: string | null) {
+  return input === 'app_name' && text === '앱 이름을 입력하세요.' ? APP_NAME_PROMPT : text;
+}
 
 function formatDate(date: string) {
   const [month, day] = date.split('-').map(Number);
@@ -61,7 +67,7 @@ function formatDate(date: string) {
 }
 
 // Scenes where 율's real name is known: the palace (진영), and from the 12/23 reveal on.
-const REAL_NAME_SCENES = /^(palace_|reveal_|repair_|christmas_|confession_|ending_)/;
+const REAL_NAME_SCENES = /^(palace_|reveal_|repair_|christmas_|finale_|confession_|ending_)/;
 
 function realNameKnown(view: SessionView) {
   return (
@@ -80,7 +86,7 @@ function lineOf(
   return {
     speakerId: source?.speaker_id ?? undefined,
     speaker: who(source?.speaker_id),
-    text: fill(source?.text ?? ''),
+    text: fill(contextualPrompt(source?.text ?? '', source?.input)),
     input: source?.input ?? undefined,
   };
 }
@@ -96,6 +102,16 @@ export function GameScreen({
 }: GameScreenProps) {
   const [view, setView] = useState(initialView);
   const [busy, setBusy] = useState(false);
+  // Show the waiting notice only when the server is actually slow, not on every quick step.
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!busy) {
+      setSlow(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setSlow(true), BUSY_NOTICE_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [busy]);
   const [error, setError] = useState('');
   const [playerName, setPlayerName] = useState(initialPlayerName);
   const [givenNames, setGivenNames] = useState<GivenNames>(initialGivenNames ?? {});
@@ -127,40 +143,27 @@ export function GameScreen({
   // 율's name tag shows the alias to everyone who only knows him by it.
   const who = (id: string | null | undefined) =>
     id === 'player' && alias ? name : speakerName(id);
-  // At a choice or chat turn the server line is only the Director's question ("어떻게 할까?").
-  // It is not a line anyone says: keep the last spoken line in the box and show the question
-  // as a caption over the choices (or as the chat placeholder).
+  // The choice question is its own beat. Reusing the last line makes that line appear twice.
   const asking = !echo && view.status === 'awaiting_choice';
-  const said = history.at(-1);
   const served = lineOf(view, fill, who);
   const beat = echo
     ? { speakerId: 'player', speaker: who('player'), text: echo, input: undefined }
-    : asking && said
-      ? {
-          speakerId: said.speakerId,
-          speaker: said.speaker,
-          text: fillAs(said.text, said.alias),
-          input: served.input,
-        }
-      : served;
-  const keepsLastLine = !echo && asking && Boolean(said);
+    : served;
   const question = asking ? served.text : '';
   const choices = !echo && view.status === 'awaiting_choice' ? view.scene.choices : [];
   // Narration reads one sentence per page, and any text longer than the fixed box is split
   // into pages that fit; the server is asked for the next beat after the last page.
   const whole = Boolean(beat.input) || choices.length > 0;
   const pages = useMemo(() => {
-    if (whole && !keepsLastLine) return [beat.text];
+    if (whole) return [beat.text];
     const area =
       boxSize > 0 && measuredFor === beat.text
         ? stage.current?.querySelector<HTMLElement>('.dialogue-box__text')
         : null;
     const sentences = beat.speaker ? [beat.text] : narrationPages(beat.text);
     const all = sentences.flatMap((sentence) => fitPages(sentence, area));
-    // At a choice turn the box keeps the line already read: show only where it ended,
-    // instead of paging through it a second time.
-    return keepsLastLine ? all.slice(-1) : all;
-  }, [beat.text, beat.speaker, whole, boxSize, measuredFor, keepsLastLine]);
+    return all;
+  }, [beat.text, beat.speaker, whole, boxSize, measuredFor]);
   const lastPage = part >= pages.length - 1;
   const line = { ...beat, text: pages[Math.min(part, pages.length - 1)] };
   const ended = !echo && view.status === 'ended';
@@ -234,7 +237,7 @@ export function GameScreen({
             current.speaker_id === 'player' && !realNameKnown(view)
               ? name
               : speakerName(current.speaker_id),
-          text: current.text,
+          text: contextualPrompt(current.text, current.input),
           alias: !realNameKnown(view),
         },
       ];
@@ -265,10 +268,14 @@ export function GameScreen({
     setBusy(true);
     setError('');
     try {
-      setView(await next());
+      const result = await next();
+      setView(result);
       setPart(0);
       // Keep the echoed choice on screen as it is; the reply starts on the next press.
       if (!keepLine) setVisibleLength(0);
+      // No reply before the next turn: the echoed line stays as the last line read, so
+      // show the next options under it at once instead of typing the same line again.
+      else if (result.status === 'awaiting_choice') setEcho(undefined);
     } catch (failure) {
       setEcho(undefined);
       setError(failure instanceof Error ? failure.message : String(failure));
@@ -429,15 +436,14 @@ export function GameScreen({
       </div>
     );
   } else if (settled && busy) {
-    overlay = (
+    overlay = slow ? (
       <div className="game-notice" role="status">
         장면을 준비하고 있어요…
       </div>
-    );
+    ) : null;
   } else if (settled && choices.length > 0) {
     overlay = (
       <div className="game-choices" data-keep-keys>
-        {question && <p className="game-choices__question">{question}</p>}
         <ul aria-label={question || '선택지'}>
           {choices.map((choice) => (
             <li key={choice.id}>
@@ -451,13 +457,6 @@ export function GameScreen({
             </li>
           ))}
         </ul>
-      </div>
-    );
-  } else if (settled && ended && view.ending) {
-    overlay = (
-      <div className="game-notice" role="status">
-        {ENDING_LABELS[view.ending.outcome]}
-        {view.ending.target_id ? ` · ${speakerName(view.ending.target_id)}` : ''}
       </div>
     );
   }

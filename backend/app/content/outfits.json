@@ -1,5 +1,5 @@
 {
-  "_comment": "의상 규칙. 장소 묶음(locations)마다 캐릭터별 의상 후보(outfits)를 둔다. 하루 중 그 장소 묶음에 처음 들어갈 때 연출 에이전트가 후보 중 하나를 고르고(고정 장면은 날짜에 따라 하나), 같은 날 같은 장소 묶음에서는 그 옷을 유지한다. 장소 묶음이 바뀌면 갈아입고, 날짜가 바뀌면 다시 고른다. 운동 장소에서는 전용 의상 후보를 쓰고, 운동복이 없는 캐릭터는 직전에 입던 옷을 그대로 입는다. 후보는 문자열 하나 또는 목록으로 적는다.",
+  "_comment": "의상 규칙. 입을 수 있는 옷은 이미지 폴더(frontend/public/assets/characters/<인물>/<의상>/) 전체이고, `npm run catalog:characters`가 wardrobe.json을 다시 만든다. 옷마다 설명 태그가 붙는다: catalog.json 의상 항목에 tags를 적으면 그 값, 없으면 이름에 든 단어로 name_tags에서 찾고, 못 찾으면 평상복. 연출 에이전트가 장면의 장소·시간·분위기와 태그를 보고 고른다. 운동 태그 옷은 운동 장소(sports, fitness 묶음)에서만 입고, 운동 장소에서는 운동 태그 옷만 고른다(없으면 직전 옷). 같은 날 같은 장소 묶음(locations)에서는 처음 고른 옷을 유지하고, 묶음이 바뀌면 갈아입고, 날짜가 바뀌면 다시 고른다. 연출 에이전트가 없는 고정 장면은 prefer의 앞 태그부터 맞는 옷 중 날짜로 하나를 입는다.",
   "locations": {
     "everyday": [
       "palace_office",
@@ -16,6 +16,11 @@
       "arcade",
       "greenhouse"
     ],
+    "christmas": [
+      "myeongdong",
+      "jamsil_christmas_market",
+      "namsan_tower"
+    ],
     "bakery": [
       "bakery"
     ],
@@ -26,66 +31,80 @@
       "fitness_gym"
     ]
   },
-  "outfits": {
-    "player": {
-      "everyday": [
-        "smart_casual",
-        "designer_casual"
-      ],
-      "date": [
-        "date",
-        "designer_casual"
-      ],
-      "bakery": [
-        "date",
-        "designer_casual"
-      ],
-      "fitness": [
-        "sportswear",
-        "under_armour"
-      ]
-    },
-    "heroine_a": {
-      "everyday": [
-        "default"
-      ],
-      "date": [
-        "date"
-      ],
-      "bakery": [
-        "bakery"
-      ]
-    },
-    "heroine_b": {
-      "everyday": [
-        "default"
-      ],
-      "date": [
-        "date"
-      ],
-      "study_room": [
-        "tutor"
-      ]
-    },
-    "heroine_c": {
-      "everyday": [
-        "default"
-      ],
-      "date": [
-        "default"
-      ],
-      "fitness": [
-        "gym"
-      ]
-    }
-  },
-  "sportswear": {
-    "player": [
-      "sportswear",
-      "under_armour"
+  "prefer": {
+    "everyday": [
+      "평상복",
+      "캐주얼"
     ],
-    "heroine_c": [
-      "sportswear"
+    "study_room": [
+      "과외",
+      "평상복",
+      "캐주얼"
+    ],
+    "date": [
+      "데이트",
+      "캐주얼",
+      "평상복"
+    ],
+    "christmas": [
+      "크리스마스",
+      "데이트",
+      "평상복"
+    ],
+    "bakery": [
+      "빵집",
+      "데이트",
+      "캐주얼"
+    ],
+    "sports": [
+      "러닝",
+      "운동"
+    ],
+    "fitness": [
+      "헬스",
+      "운동"
+    ]
+  },
+  "name_tags": {
+    "크리스마스": [
+      "christmas"
+    ],
+    "운동": [
+      "sport",
+      "gym",
+      "armour",
+      "training",
+      "running",
+      "fitness"
+    ],
+    "러닝": [
+      "sportswear",
+      "running"
+    ],
+    "헬스": [
+      "gym",
+      "armour",
+      "fitness"
+    ],
+    "정장": [
+      "suit",
+      "formal",
+      "business"
+    ],
+    "데이트": [
+      "date"
+    ],
+    "캐주얼": [
+      "casual"
+    ],
+    "평상복": [
+      "default"
+    ],
+    "과외": [
+      "tutor"
+    ],
+    "빵집": [
+      "bakery"
     ]
   }
 }

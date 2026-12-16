@@ -3,12 +3,15 @@
 # ruff: noqa: S101, RUF001
 
 from app.agents.line_rules import (
+    addresses_self,
     first_sentences,
     line_has_other_speaker,
+    narrates,
     narration_has_speech,
     own_part,
     reveals_identity,
     sentences,
+    spoken_part,
 )
 
 
@@ -48,3 +51,21 @@ def test_long_lines_keep_their_first_two_sentences() -> None:
     ]
     assert first_sentences(text) == "흐름이 좋아. 화면도 선명해졌어."
     assert first_sentences("짧아요.") == "짧아요."
+
+
+def test_yul_calling_himself_by_name_is_caught() -> None:
+    """율 does not call himself "{가명} 씨" or "율 씨": that line belongs to someone else."""
+    assert addresses_self("이 원리를 {가명} 씨 말로 설명해 보시겠어요?")
+    assert addresses_self("율 씨는 어떻게 생각해요?")
+    assert not addresses_self("주문이 들어갔는지 먼저 확인해야겠네요.")
+    assert not addresses_self("비율이 이상해요. 효율이 떨어지네요.")
+
+
+def test_a_spoken_line_does_not_narrate_or_quote() -> None:
+    """Catch narration put in a speaker's box and keep only the spoken part."""
+    text = "달리가 다시 나란히 달리며 말한다. “페이스가 너무 빠른데요."
+    assert narrates(text)
+    assert spoken_part(text) == "페이스가 너무 빠른데요."
+    assert narrates("“한자리” 앱 써 봤어요?")
+    assert not narrates("페이스가 너무 빠른데요. 천천히 가요.")
+    assert not narrates("달리는 사람이 많네요.")

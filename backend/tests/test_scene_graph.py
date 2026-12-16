@@ -506,3 +506,22 @@ def test_an_off_answer_costs_a_little_even_when_the_analysis_fails(
     assert progress.analysis_status == "deferred"
     assert progress.characters[A].hidden_affection == -SMALL_CHANGE
     assert progress.characters[C].hidden_affection == 0
+
+
+def test_blocks_carry_on_from_the_beat_before_and_lead_into_the_next_line(
+    scene: GeneratedSceneInput, responses: dict[type[BaseModel], list[object]]
+) -> None:
+    """A later beat starts from the last line; the last block sets up the authored line after it."""
+    scene.follows_beat = True
+    scene.next_line = "율은 전단을 접어 주머니에 넣었다."
+    model = ScriptedSceneModel(responses)
+    graph = GeneratedSceneGraph(model, checkpointer=InMemorySaver())
+    graph.start(scene, thread_id=THREAD)
+    graph.submit_choice("invite", thread_id=THREAD)
+    opening, reaction = [
+        context.objective for _, context in model.calls if isinstance(context, DialogueBlockInput)
+    ][:2]
+    assert "recap 마지막 대사에 바로 이어서" in opening
+    assert scene.next_line not in opening
+    assert scene.next_line in reaction
+    assert "recap 마지막 대사에 바로 이어서" not in reaction

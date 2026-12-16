@@ -1,0 +1,13 @@
+{
+  "_comment": "에이전트가 고르는 장소 후보. 장면(EventContent)의 venue가 date이면 작가 에이전트가 아래 장소의 배경 중 장면에 맞는 하나를 고르고, 내레이션 첫 문장에 그 장소 이름을 쓴다. 고른 장소는 그날 같은 venue 장면(고백·결말)에서 그대로 쓴다. 새 데이트 장소 배경을 넣으면 장소 이름(파일 이름의 장소 부분)과 한국어 이름을 여기에 추가한다.",
+  "date": {
+    "myeongdong": "명동 크리스마스 거리",
+    "jamsil_christmas_market": "잠실 크리스마스 마켓",
+    "namsan_tower": "남산서울타워",
+    "palace_street": "서림궁 담장 길",
+    "cafe": "한옥 카페",
+    "market": "등불 시장",
+    "riverside_park": "강변 공원",
+    "greenhouse": "은목정 옆 온실 앞뜰"
+  }
+}

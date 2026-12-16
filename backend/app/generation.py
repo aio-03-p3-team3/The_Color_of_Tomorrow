@@ -13,13 +13,12 @@ import psycopg
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.checkpoint.postgres import PostgresSaver
 from psycopg.rows import dict_row
-from sqlalchemy import URL, Row, select
+from sqlalchemy import URL, Row, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.engine import Engine
 
 from app.affection import (
-    STANDARD_CHANGE,
     STARTING_AFFECTION,
     apply_affection,
     generated_relationship,
@@ -40,11 +39,13 @@ from app.agents.schemas import (
     SceneDraftProposal,
     ScenePlanInput,
 )
-from app.given_names import fill_given_names
+from app.given_names import given_name_notes
+from app.history import HistoryWriter
 from app.memory import MemorySearch
-from app.outfits import options
+from app.outfits import described, options
+from app.places import venue_backgrounds
 from app.recovery import current_session
-from app.scenario_content import AssetCatalog, GenerateDialogue, Option
+from app.scenario_content import AssetCatalog, Dialogue, GenerateDialogue, Narration, Option
 from app.scenario_runtime import (
     Cursor,
     InvalidMoveError,
@@ -66,6 +67,8 @@ from app.settings import Settings
 
 logger = logging.getLogger(__name__)
 PREFETCH_WAIT_SECONDS = 120
+# A confession verdict waits at most this long for the last scene's choice analysis.
+ANALYSIS_WAIT_SECONDS = 30
 
 
 @contextmanager
@@ -159,6 +162,8 @@ class GenerationService:
         self._lock = threading.RLock()
         # Work being computed right now (a player's request or the next turn written ahead).
         self._inflight: dict[UUID, threading.Event] = {}
+        # Choice analyses still running in the background, by session.
+        self._analyses: dict[UUID, Future[None]] = {}
 
     def write_next_turn(self, job: Callable[[], object], key: UUID) -> None:
         """Run the player's next plain advance in the background so its line is ready."""
@@ -169,6 +174,59 @@ class GenerationService:
             if running is not None and not running.done():
                 return
             self._pending[key] = self.prefetch.submit(_quietly, job, key)
+
+    def analyze_later(self, session_id: UUID, progress: GeneratedSceneProgress) -> None:
+        """Score a committed scene's queued choice without making the next scene wait."""
+        if self.graph is None or progress.analysis_status != "queued":
+            return
+        if self.prefetch is None:
+            self._record_analysis(session_id, progress)
+            return
+        with self._lock:
+            self._analyses[session_id] = self.prefetch.submit(
+                self._record_analysis_quietly, session_id, progress
+            )
+
+    def wait_for_analysis(self, session_id: UUID) -> None:
+        """Wait for the session's background analysis before a step that reads its score."""
+        with self._lock:
+            running = self._analyses.get(session_id)
+        if running is None:
+            return
+        try:
+            running.result(timeout=ANALYSIS_WAIT_SECONDS)
+        except TimeoutError:
+            logger.warning("choice analysis not ready session=%s", session_id)
+
+    def _record_analysis_quietly(self, session_id: UUID, progress: GeneratedSceneProgress) -> None:
+        try:
+            self._record_analysis(session_id, progress)
+        except Exception:
+            # Losing one analysis only means this choice moves no score.
+            logger.exception("choice analysis failed session=%s", session_id)
+
+    def _record_analysis(self, session_id: UUID, progress: GeneratedSceneProgress) -> None:
+        current_session.set(session_id)
+        services = SceneRuntime(
+            session_id=session_id,
+            scene_id=progress.scene.authored.scene_id,
+            monitor=self.monitor,
+        )
+        scored = self.graph.analyze(progress, services)
+        with self.engine.begin() as connection:
+            # Take the session's row lock so event numbering never races a player's step.
+            connection.execute(
+                update(game_sessions)
+                .where(game_sessions.c.id == session_id)
+                .values(revision=game_sessions.c.revision)
+            )
+            HistoryWriter(connection, session_id).record_analysis(scored, progress)
+        logger.info(
+            "choice analysis recorded session=%s scene=%s status=%s",
+            session_id,
+            progress.scene.authored.scene_id,
+            scored.analysis_status,
+        )
 
     def write_ahead(
         self, session_id: UUID, scenario_id: UUID, timeline: Timeline, cursor: Cursor
@@ -256,30 +314,24 @@ class GenerationService:
         if payload is None:
             return None
         early = GeneratedSceneProgress.model_validate(payload["progress"])
-        if early.scene.authored.objective != progress.scene.authored.objective:
+        if (early.scene.authored.objective, early.scene.authored.given_names) != (
+            progress.scene.authored.objective,
+            progress.scene.authored.given_names,
+        ):
             # The player named something (the app, ...) after the early draft was written.
             logger.info("director prefetch stale request_id=%s objective changed", thread_id)
             return None
-        basis = payload["basis"]
-        for name, character in progress.characters.items():
-            before = basis.get(name, STARTING_AFFECTION)
-            now = character.hidden_affection
-            if abs(now - before) >= STANDARD_CHANGE or qualifies_for_couple(
-                now
-            ) != qualifies_for_couple(before):
-                logger.info(
-                    "director prefetch stale request_id=%s character=%s affection %s->%s",
-                    thread_id,
-                    name,
-                    before,
-                    now,
-                )
-                return None
         logger.info("director prefetch reused request_id=%s", thread_id)
         # The Director wrote ahead; dialogue blocks still read the latest lines of play.
-        fresh = progress.scene.authored.recap
+        # Scores moved since then (an evening choice is +2): keep the written scene, but its
+        # lines are played with today's scores, record report and recap.
+        fresh = progress.scene.authored
         scene = early.scene.model_copy(
-            update={"authored": early.scene.authored.model_copy(update={"recap": fresh})}
+            update={
+                "authored": early.scene.authored.model_copy(
+                    update={"recap": fresh.recap, "report": fresh.report}
+                )
+            }
         )
         return early.model_copy(
             update={"run_id": thread_id, "characters": progress.characters, "scene": scene}
@@ -384,6 +436,7 @@ class GenerationService:
             scene_id=progress.scene.authored.scene_id,
             monitor=self.monitor,
             recall=self.memory.recall if self.memory is not None else None,
+            defer_analysis=self.prefetch is not None,
         )
         step = self.graph.advance_visible(
             progress,
@@ -476,6 +529,15 @@ class GenerationService:
                 .where(event_observers.c.session_id == request.session_id)
                 .order_by(game_events.c.sequence.desc())
             ).all()
+            shown = connection.execute(
+                select(game_events.c.type, game_events.c.payload)
+                .where(
+                    game_events.c.session_id == request.session_id,
+                    game_events.c.type.in_(("narration", "dialogue", "choice_confirmed")),
+                )
+                .order_by(game_events.c.sequence.desc())
+                .limit(RECAP_LINES * 2)
+            ).all()
             given_names = connection.execute(
                 select(game_sessions.c.given_names).where(game_sessions.c.id == request.session_id)
             ).scalar_one_or_none()
@@ -488,7 +550,7 @@ class GenerationService:
                 .order_by(game_events.c.sequence.desc())
             ).all()
         by_name = {row.name: row for row in rows}
-        recap = _recap(observations)
+        recap = _with_preceding(_recap(shown), event, request.cursor.step_index)
         report = _record_report(request, event, by_name, observations, analyses)
         incidents = _incidents(analyses)
         characters = {}
@@ -519,6 +581,7 @@ class GenerationService:
             )
         scene = _named(_scene_input(event, marker, catalog, characters), given_names)
         day = event.date.isoformat()
+        scene = _with_venue(scene, event, request.cursor.venues.get(day), catalog)
         wardrobe = request.cursor.wardrobe
         outfits = {
             name: choices
@@ -529,15 +592,33 @@ class GenerationService:
             update={
                 "authored": scene.authored.model_copy(update={"recap": recap, "report": report}),
                 "outfits": outfits,
+                "outfit_tags": {
+                    name: described(name, choices) for name, choices in outfits.items()
+                },
                 "hide_identity": event.date < date(event.date.year, *REVEAL)
                 and "minjae" not in event.content.character_ids,
                 "last_beat": not any(
                     isinstance(step, GenerateDialogue)
                     for step in event.content.steps[request.cursor.step_index + 1 :]
                 ),
+                "follows_beat": any(
+                    isinstance(step, GenerateDialogue)
+                    for step in event.content.steps[: request.cursor.step_index]
+                ),
+                "next_line": _next_line(event, request.cursor.step_index),
             }
         )
         return GeneratedSceneProgress(run_id=thread_id, scene=scene, characters=characters)
+
+
+def _next_line(event: ScenarioEvent, index: int) -> str | None:
+    """Find the authored narration or line that follows a generated beat, if one comes next."""
+    for step in event.content.steps[index + 1 :]:
+        if isinstance(step, GenerateDialogue):
+            return None
+        if isinstance(step, (Narration, Dialogue)):
+            return step.text
+    return None
 
 
 RECAP_LINES = 10
@@ -628,25 +709,56 @@ def _incidents(analyses: list[Row]) -> dict[str, list[tuple[UUID, str]]]:
     return {name: list(reversed(items)) for name, items in found.items()}
 
 
-def _recap(observations: list[Row]) -> list[str]:
-    """
-    Summarise the play so far from the game record for the Director and block planner.
+def _recap_line(kind: str, payload: dict) -> str | None:
+    text = payload.get("text")
+    if kind == "dialogue" and payload.get("speaker_id") and text:
+        return f"{payload['speaker_id']}: {text}"
+    if kind == "narration" and text:
+        return f"내레이션: {text}"
+    if kind == "choice_confirmed" and payload.get("label"):
+        return f"율의 선택: {payload['label']}"
+    return None
 
-    Keeps the last confirmed lines and choices once each (every observer has a row), oldest first.
+
+def _recap(shown: list[Row]) -> list[str]:
     """
-    seen, lines = set(), []
-    for row in observations:  # newest first
-        if row.id in seen:
-            continue
-        seen.add(row.id)
-        payload = row.payload
-        if payload.get("speaker_id") and payload.get("text"):
-            lines.append(f"{payload['speaker_id']}: {payload['text']}")
-        elif payload.get("label"):
-            lines.append(f"율의 선택: {payload['label']}")
+    Summarise the play so far from the game record for the Director, writer and block planner.
+
+    Keeps the last narration, lines and choices the player saw, oldest first. Narration is
+    included so no agent tells again what the narration already showed.
+    """
+    lines = []
+    for row in shown:  # newest first
+        line = _recap_line(row.type, row.payload)
+        if line is not None:
+            lines.append(line)
         if len(lines) == RECAP_LINES:
             break
     return list(reversed(lines))
+
+
+def _with_preceding(recap: list[str], event: ScenarioEvent, index: int) -> list[str]:
+    """
+    Add the fixed lines just before this generated beat, even if not shown yet.
+
+    The Director writes a scene ahead, before the player has read the authored lines in front
+    of it; without them the writer told the same moment again.
+    """
+    start = max(
+        (
+            offset + 1
+            for offset, step in enumerate(event.content.steps[:index])
+            if isinstance(step, GenerateDialogue)
+        ),
+        default=0,
+    )
+    preceding = [
+        line
+        for step in event.content.steps[start:index]
+        if (line := _recap_line(step.type, step.model_dump(mode="json"))) is not None
+    ]
+    missing = [line for line in preceding if line not in recap]
+    return [*recap, *missing][-RECAP_LINES:]
 
 
 def _entry_score(request: GenerationRequest, name: str, prior: Row | None) -> float:
@@ -671,16 +783,52 @@ def _prefetch_key(thread_id: UUID) -> UUID:
     return uuid5(thread_id, "director-prefetch")
 
 
-def _named(scene: GeneratedSceneInput, names: dict[str, str] | None) -> GeneratedSceneInput:
-    """Write the player's names (the app, ...) into the authored objective and fallback."""
+def _with_venue(
+    scene: GeneratedSceneInput,
+    event: ScenarioEvent,
+    chosen: str | None,
+    catalog: AssetCatalog,
+) -> GeneratedSceneInput:
+    """Open a venue scene's place to the screenwriter, or keep the place chosen today."""
+    venue = event.content.venue
+    if venue is None:
+        return scene
+    if chosen is not None:
+        return scene.model_copy(
+            update={
+                "background_id": chosen,
+                "authored": scene.authored.model_copy(update={"background_id": chosen}),
+            }
+        )
+    places = venue_backgrounds(venue, catalog.backgrounds)
+    if not places:
+        return scene
     return scene.model_copy(
         update={
-            "authored": scene.authored.model_copy(
-                update={"objective": fill_given_names(scene.authored.objective, names)}
-            ),
+            "background_id": None,
+            "authored": scene.authored.model_copy(update={"background_id": None, "venues": places}),
             "fallback": scene.fallback.model_copy(
-                update={"narration": fill_given_names(scene.fallback.narration, names)}
+                update={"background_id": event.content.background_id}
             ),
+        }
+    )
+
+
+def _named(scene: GeneratedSceneInput, names: dict[str, str] | None) -> GeneratedSceneInput:
+    """
+    Tell the agents the player's names (the app, ...) while they keep writing placeholders.
+
+    The objective and lines keep ``{앱이름}``; the client shows the player's name with fitting
+    particles. Writing the name out let the model shorten or "correct" it (오빠달려 -> 달리).
+    An early draft written before the player named something is not reused (_prefetched).
+    """
+    notes = given_name_notes(names)
+    used = {key: value for key, value in notes.items() if key in scene.authored.objective}
+    if not used:
+        return scene
+    return scene.model_copy(
+        update={
+            "authored": scene.authored.model_copy(update={"given_names": used}),
         }
     )
 

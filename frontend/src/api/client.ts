@@ -264,3 +264,91 @@ export async function savePlayerName(game: GameConnection, name: string): Promis
   );
   return player_name;
 }
+
+/** One model invocation in the operations log (no input or output text). */
+export interface AgentCall {
+  call_id: string;
+  session_id: string;
+  scene_id: string;
+  agent: string;
+  purpose: string;
+  character_id: string | null;
+  attempt: number;
+  status: 'started' | 'succeeded' | 'failed';
+  started_at: string;
+  duration_ms: number | null;
+  error_code: string | null;
+}
+
+export interface OpsSummary {
+  agents: { agent: string; calls: number; failed: number; average_ms: number | null }[];
+  calls: AgentCall[];
+  recovery: {
+    incidents: number;
+    recovered_by_retry: number;
+    recovered_by_interlude: number;
+    escalated: number;
+    success_rate: number | null;
+    retry_rate: number | null;
+    by_category: Record<string, number>;
+    recent: {
+      occurred_at: string;
+      scope: string;
+      category: string;
+      outcome: string;
+      attempts: number;
+      detail: string;
+    }[];
+  };
+  guard: {
+    blocked: number;
+    by_stage: Record<string, number>;
+    by_rule: Record<string, number>;
+    recent: { occurred_at: string; stage: string; rule: string; excerpt: string }[];
+  };
+  server: {
+    started_at: string | null;
+    starts: number;
+    clean_stops: number;
+    unclean_stops: number;
+    resumed_after_restart: number;
+    saved_sessions: number;
+    last_saved_at: string | null;
+    recent: { occurred_at: string; category: string; detail: string }[];
+  };
+}
+
+/** 운영 로그: agent calls, AutoHealing results and guardrail blocks on this server. */
+export function opsSummary(): Promise<OpsSummary> {
+  return request<OpsSummary>('/api/ops/summary');
+}
+
+export interface AffectionView {
+  session_id: string;
+  heroines: {
+    character_id: string;
+    name: string;
+    affection: number;
+    stage: string;
+    couple: boolean;
+  }[];
+  changes: {
+    sequence: number;
+    source: string;
+    label: string;
+    deltas: Record<string, number>;
+    reason: string | null;
+  }[];
+}
+
+/** The hidden scores of this browser's latest game, or null when it has none. */
+export async function latestAffection(): Promise<AffectionView | null> {
+  if (!storedGuest()) return null;
+  const token = await guestToken();
+  try {
+    return await request<AffectionView>('/api/game/sessions/latest/affection', {}, token);
+  } catch (error) {
+    if (error instanceof GameApiError && error.status === 404) return null;
+    throw error;
+  }
+}

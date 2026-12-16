@@ -8,7 +8,7 @@ const menuItems = [
   { label: '처음부터', icon: 'play' },
   { label: '이어하기', icon: 'folder', message: '이어할 기록이 없습니다.' },
   { label: '불러오기', icon: 'load', message: '불러올 저장 기록이 없습니다.' },
-  { label: '환경설정', icon: 'settings', message: '환경설정 화면은 다음 단계에서 연결됩니다.' },
+  { label: '운영 로그', icon: 'logs', message: '운영 로그를 열지 못했습니다.' },
   { label: '게임 종료', icon: 'exit', message: '게임을 종료하려면 이 창을 닫아 주세요.' },
 ] as const;
 
@@ -19,13 +19,16 @@ interface StartScreenProps {
   onResume?: () => Promise<string | undefined>;
   /** 불러오기: opens the save list, or resolves to a message when there are no saves. */
   onLoad?: () => Promise<string | undefined>;
+  /** 운영 로그: opens the operations screen (agent calls, recovery, guardrails, reports). */
+  onOps?: () => Promise<string | undefined>;
 }
 
-export function StartScreen({ onStart, onResume, onLoad }: StartScreenProps) {
+export function StartScreen({ onStart, onResume, onLoad, onOps }: StartScreenProps) {
   const [message, setMessage] = useState('');
   const handlers: Partial<Record<string, () => Promise<string | undefined>>> = {
     이어하기: onResume,
     불러오기: onLoad,
+    '운영 로그': onOps,
   };
 
   async function select(label: string, fallback: string) {

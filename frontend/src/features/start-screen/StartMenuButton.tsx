@@ -1,8 +1,16 @@
+import {
+  Activity,
+  Bookmark,
+  FolderOpen,
+  type LucideIcon,
+  Play,
+  Power,
+  Settings,
+} from 'lucide-react';
 import type { ReactNode } from 'react';
-import { Bookmark, FolderOpen, type LucideIcon, Play, Power, Settings } from 'lucide-react';
 import './StartMenuButton.css';
 
-type MenuIcon = 'play' | 'folder' | 'load' | 'settings' | 'exit';
+type MenuIcon = 'play' | 'folder' | 'load' | 'settings' | 'logs' | 'exit';
 
 interface StartMenuButtonProps {
   children: ReactNode;
@@ -16,6 +24,7 @@ const icons: Record<MenuIcon, LucideIcon> = {
   folder: FolderOpen,
   load: Bookmark,
   settings: Settings,
+  logs: Activity,
   exit: Power,
 };
 

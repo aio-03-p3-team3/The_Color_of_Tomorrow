@@ -1,12 +1,16 @@
 """
 Outfit rule (판정 규칙, not an agent).
 
-Each location group (outfits.json) lists outfit candidates per character. The first time in a
-day a character is seen in a location group, the staging agent picks one of the candidates
-(fixed scenes without staging take a candidate by date). That outfit stays for the rest of the
-day whenever the character is back in the same location group, and the wardrobe empties when
-the date changes. On exercise backgrounds characters wear the location's exercise outfit;
-characters without sportswear keep the outfit they last wore that day.
+Every outfit in a character's image folder may be worn (wardrobe.json, rebuilt by
+``npm run catalog:characters``). Each outfit carries description tags: the ``tags`` written in
+catalog.json, else tags found from words in its name (outfits.json ``name_tags``), else 평상복.
+The first time in a day a character is seen in a location group, the staging agent picks an
+outfit from the tags, the place and the time (fixed scenes without staging take the location
+group's preferred tags, by date). That outfit stays for the rest of the day whenever the
+character is back in the same location group, and the wardrobe empties when the date changes.
+Exercise outfits (운동) are worn only on exercise backgrounds, where only they are offered;
+characters without one keep the outfit they last wore that day.
+Christmas outfits are reserved for the three finale backgrounds.
 """
 
 import json
@@ -18,11 +22,23 @@ from pydantic import BaseModel, Field
 
 DEFAULT_GROUP = "everyday"
 SPORTS_GROUPS = {"sports", "fitness"}
+SPORT_TAG = "운동"
+PLAIN_TAG = "평상복"
+CHRISTMAS_TAG = "크리스마스"
+
+
+def _content(name: str) -> dict:
+    return json.loads(files("app").joinpath("content", name).read_text("utf-8"))
 
 
 @cache
 def _rules() -> dict:
-    return json.loads(files("app").joinpath("content", "outfits.json").read_text("utf-8"))
+    return _content("outfits.json")
+
+
+@cache
+def _wardrobe() -> dict[str, dict[str, list[str]]]:
+    return _content("wardrobe.json")
 
 
 def location_group(background_id: str | None) -> str:
@@ -39,25 +55,51 @@ def location_group(background_id: str | None) -> str:
     return DEFAULT_GROUP
 
 
+def tags(character_id: str, outfit: str) -> list[str]:
+    """Return an outfit's description tags: catalog tags, else tags from its name."""
+    written = _wardrobe().get(character_id, {}).get(outfit)
+    if written:
+        return list(written)
+    found = [
+        tag for tag, words in _rules()["name_tags"].items() if any(word in outfit for word in words)
+    ]
+    return found or [PLAIN_TAG]
+
+
+def wardrobe(character_id: str) -> list[str]:
+    """Return every outfit a character has images for (none when there is nothing to choose)."""
+    outfits = list(_wardrobe().get(character_id, {}))
+    return outfits if len(outfits) > 1 else []
+
+
 def sportswear(character_id: str) -> list[str]:
-    """Return the sportswear a character changes into while exercising."""
-    return list(_rules()["sportswear"].get(character_id, []))
-
-
-def _listed(value: str | list[str] | None) -> list[str]:
-    if value is None:
-        return []
-    return [value] if isinstance(value, str) else list(value)
+    """Return the outfits a character changes into while exercising."""
+    return [outfit for outfit in wardrobe(character_id) if SPORT_TAG in tags(character_id, outfit)]
 
 
 def candidates(character_id: str, group: str) -> list[str]:
     """Return the outfits a character may wear in a location group (empty without images)."""
-    outfits = _rules()["outfits"].get(character_id)
-    if outfits is None:
-        return []
-    if group in SPORTS_GROUPS and sportswear(character_id):
-        return _listed(outfits.get(group)) or sportswear(character_id)
-    return _listed(outfits.get(group)) or _listed(outfits.get(DEFAULT_GROUP))
+    sports = sportswear(character_id)
+    if group in SPORTS_GROUPS and sports:
+        return sports
+    ordinary = [outfit for outfit in wardrobe(character_id) if outfit not in sports]
+    if group == "christmas":
+        christmas = [outfit for outfit in ordinary if CHRISTMAS_TAG in tags(character_id, outfit)]
+        return christmas or ordinary
+    return [outfit for outfit in ordinary if CHRISTMAS_TAG not in tags(character_id, outfit)]
+
+
+def described(character_id: str, outfits: list[str]) -> dict[str, list[str]]:
+    """Return the description tags of the given outfits, for the staging agent."""
+    return {outfit: tags(character_id, outfit) for outfit in outfits}
+
+
+def recommended(character_id: str, group: str, pool: list[str]) -> list[str]:
+    """Return the outfits in ``pool`` with the location group's first matching preferred tag."""
+    for tag in _rules()["prefer"].get(group, []):
+        if matching := [outfit for outfit in pool if tag in tags(character_id, outfit)]:
+            return matching
+    return pool
 
 
 class Wardrobe(BaseModel):
@@ -96,8 +138,9 @@ def dress(
     Dress everyone for a scene and return the updated wardrobe.
 
     A new date empties the wardrobe. In a location group seen earlier today a character keeps
-    that outfit. Otherwise the staging pick is used when it is a candidate, else a candidate
-    chosen by date. Characters without sportswear keep their last outfit on the sports ground.
+    that outfit. Otherwise the staging pick is used when it is a candidate, else a preferred
+    candidate chosen by date. Characters without sportswear keep their last outfit on the
+    sports ground.
     """
     staged = staged or {}
     if wardrobe.date != day:
@@ -117,5 +160,5 @@ def dress(
         elif staged.get(name) in pool:
             here[name] = staged[name]
         else:
-            here[name] = _by_date(day, name, group, pool)
+            here[name] = _by_date(day, name, group, recommended(name, group, pool))
     return Wardrobe(date=day, worn=worn, last_group=group)

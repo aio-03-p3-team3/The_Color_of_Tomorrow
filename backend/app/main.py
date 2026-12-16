@@ -12,6 +12,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, FastAPI
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.affection_view import AffectionView
 from app.agent_monitor import AgentCallMonitor
 from app.agents.scene_graph import CHAT_CHOICE
 from app.api.agent_calls import router as agent_calls_router
@@ -19,11 +20,13 @@ from app.api.auth import AccountOwner, Owner, require_token
 from app.api.auth import router as auth_router
 from app.api.dependencies import Store
 from app.api.errors import Error, error_responses, register_error_handlers
+from app.api.ops import router as ops_router
 from app.api.recovery import router as recovery_router
 from app.api.snapshots import router as snapshots_router
 from app.database import database_url, game_engine
 from app.generation import configured_graph
 from app.given_names import GIVEN_NAME_PATTERN, GIVEN_NAMES
+from app.guard import DEFLECTED_LINE, openai_moderation
 from app.memory import configured_embeddings
 from app.sessions import SessionStore
 from app.settings import Settings, get_settings
@@ -50,8 +53,17 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
                 prefetch=prefetch,
                 foreground=foreground,
                 scene_wait_seconds=settings.scene_wait_seconds,
+                moderation=openai_moderation(settings.openai_api_key.get_secret_value())
+                if graph is not None and settings.openai_api_key is not None
+                else None,
             )
-            yield
+            lifecycle = application.state.session_store.lifecycle
+            lifecycle.start()
+            try:
+                yield
+            finally:
+                # Runs on SIGTERM (docker stop): a kill skips it, and the next start says so.
+                lifecycle.stop()
     finally:
         engine.dispose()
 
@@ -190,6 +202,12 @@ def resume_latest(owner: AccountOwner, store: Store) -> SessionView:
     return store.latest(owner)
 
 
+@game_router.get("/latest/affection")
+def latest_affection(owner: AccountOwner, store: Store) -> AffectionView:
+    """Show the latest game's hidden scores and why they moved (operations screen only)."""
+    return store.latest_affection(owner)
+
+
 @game_router.get("/{session_id}")
 def read_session(session_id: UUID, store: Store, owner: Owner) -> SessionView:
     """Resume at the current scene, choice, or ending."""
@@ -215,7 +233,13 @@ def submit_choice(
 @game_router.post("/{session_id}/chat")
 def send_chat(session_id: UUID, command: SendChat, store: Store, owner: Owner) -> SessionView:
     """Say one line as 율 when the scene waits for free chat."""
-    return store.move(session_id, owner, command.revision, CHAT_CHOICE, chat=command.text)
+    text = command.text
+    rule = store.guard.check(text)
+    if rule is not None:
+        # Input guardrail: record the attack and let the scene hear a harmless line instead.
+        store.guard.record(session_id, rule, text)
+        text = DEFLECTED_LINE
+    return store.move(session_id, owner, command.revision, CHAT_CHOICE, chat=text)
 
 
 @game_router.put("/{session_id}/player-name")
@@ -271,8 +295,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(auth_router, prefix="/api")
     application.include_router(game_router)
     application.include_router(snapshots_router)
+    # The operations log (agent calls, recovery rate, blocked attacks) is part of the demo.
+    application.state.agent_monitor = AgentCallMonitor()
+    application.include_router(ops_router)
     if config.app_env == "development":
-        application.state.agent_monitor = AgentCallMonitor()
         application.include_router(agent_calls_router)
         application.include_router(recovery_router)
     return application

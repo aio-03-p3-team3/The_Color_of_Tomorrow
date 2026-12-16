@@ -85,6 +85,13 @@ class Cursor(BaseModel):
     interlude: Interlude | None = None
     # How many times a generated scene was started again after an interlude, by marker.
     marker_retries: dict[str, int] = Field(default_factory=dict)
+    # The place the screenwriter chose for a venue scene, by date (places.py).
+    venues: dict[str, str] = Field(default_factory=dict)
+
+
+# The heroine's answer to a confession option (Option.verdict), kept with the decisions.
+ACCEPTED = "accepted"
+DECLINED = "declined"
 
 
 def marker_key(cursor: Cursor) -> str:
@@ -174,10 +181,13 @@ class Timeline:
     def dress(self, cursor: Cursor) -> Cursor:
         """Dress everyone for the scene the player is looking at and keep it in the cursor."""
         event = self.by_id[cursor.event_id]
-        background = event.content.background_id
+        background = self.background(cursor)
         staged = {}
+        day = event.date.isoformat()
         if cursor.generated is not None:
             background = cursor.generated.progress.draft.background_id or background
+            if event.content.venue is not None and background and day not in cursor.venues:
+                cursor = cursor.model_copy(update={"venues": {**cursor.venues, day: background}})
             directive = cursor.generated.progress.directive
             if directive is not None:
                 staged = {
@@ -185,6 +195,9 @@ class Timeline:
                     for name, cue in directive.staging.character_cues.items()
                     if cue.outfit is not None
                 }
+        if event.content.venue is not None:
+            # Wherever the date goes, the scene's own place decides the clothes (christmas).
+            background = event.content.background_id
         wardrobe = dress(
             cursor.wardrobe,
             event.date.isoformat(),
@@ -193,6 +206,15 @@ class Timeline:
             staged,
         )
         return cursor.model_copy(update={"wardrobe": wardrobe})
+
+    def background(self, cursor: Cursor) -> str | None:
+        """Return the authored background, or the place chosen today for a venue scene."""
+        event = self.by_id[cursor.event_id]
+        if event.content.venue is not None:
+            chosen = cursor.venues.get(event.date.isoformat())
+            if chosen is not None:
+                return chosen
+        return event.content.background_id
 
     def skip_closed(self, cursor: Cursor) -> Cursor:
         """
@@ -301,8 +323,25 @@ class Timeline:
         step = self.by_id[cursor.event_id].content.steps[cursor.step_index]
         return step.affection_target if isinstance(step, EndingStep) else None
 
-    def move(self, cursor: Cursor, choice_name: str | None) -> Transition:
-        """Advance one step or apply a choice before moving to the next step."""
+    def verdict_target(self, cursor: Cursor) -> str | None:
+        """Read the heroine whose answer a pending confession choice asks for."""
+        step = self.by_id[cursor.event_id].content.steps[cursor.step_index]
+        if cursor.ended or not isinstance(step, ChoiceRequest):
+            return None
+        return next((option.verdict for option in step.choices if option.verdict), None)
+
+    def move(
+        self,
+        cursor: Cursor,
+        choice_name: str | None,
+        affection: dict[str, float] | None = None,
+    ) -> Transition:
+        """
+        Advance one step or apply a choice before moving to the next step.
+
+        A confession option (``Option.verdict``) also records the heroine's answer, read from
+        ``affection``: accepted at the couple threshold, declined below it.
+        """
         current = self.by_id[cursor.event_id]
         step = current.content.steps[cursor.step_index]
         choice_affection = None
@@ -319,11 +358,15 @@ class Timeline:
                 raise InvalidMoveError(MoveError.INVALID_CHOICE)
             choice_affection = choice.affection_delta
             current_choices = cursor.decisions.get(current.name, [])
+            answers = [choice.name]
+            if choice.verdict is not None:
+                score = (affection or {}).get(choice.verdict, STARTING_AFFECTION)
+                answers.append(ACCEPTED if qualifies_for_couple(score) else DECLINED)
             cursor = cursor.model_copy(
                 update={
                     "decisions": {
                         **cursor.decisions,
-                        current.name: [*current_choices, choice.name],
+                        current.name: [*current_choices, *answers],
                     },
                     "pending_jump": choice.jump_to or cursor.pending_jump,
                 }
@@ -399,7 +442,7 @@ class Timeline:
         expressions = _authored_expressions(content, cursor.step_index)
         choices = []
         ending = None
-        background, bgm = content.background_id, content.bgm_id
+        background, bgm = self.background(cursor), content.bgm_id
         if cursor.interlude is not None:
             line = Line(text=cursor.interlude.lines[cursor.interlude.index])
             if cursor.generated is not None:
@@ -427,7 +470,7 @@ class Timeline:
                 ]
         elif isinstance(step, EndingStep):
             result = _ending_text(step, cursor, affection)
-            line = Line(text=result.text, speaker_id=result.result.target_id)
+            line = _ending_line(result)
             ending = result.result
         else:
             line = Line(text=step.text, input=step.input) if isinstance(step, Narration) else None
@@ -475,6 +518,14 @@ def _undecided(
     return bool(names & needed.get(event_name, set())) and not names & set(
         decisions.get(event_name, [])
     )
+
+
+def _ending_line(result: EndingText) -> Line:
+    """Show a quoted closing line as the heroine's words and anything else as narration."""
+    text = result.text.strip()
+    if len(text) > 1 and text[0] == "“" and text[-1] == "”" and "“" not in text[1:-1]:
+        return Line(text=text[1:-1], speaker_id=result.result.target_id)
+    return Line(text=text)
 
 
 def _ending_text(step: EndingStep, cursor: Cursor, affection: float) -> EndingText:

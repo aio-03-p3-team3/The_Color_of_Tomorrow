@@ -122,6 +122,16 @@ recovery_events = sa.Table(
     sa.Column("detail", sa.String(500), nullable=False),
 )
 sa.Index("ix_recovery_events_occurred_at", recovery_events.c.occurred_at)
+guard_events = sa.Table(
+    "guard_events",
+    metadata,
+    sa.Column("id", sa.Uuid, primary_key=True),
+    sa.Column("occurred_at", sa.DateTime(timezone=True), nullable=False),
+    sa.Column("session_id", sa.Uuid, nullable=True),
+    sa.Column("rule", sa.String(32), nullable=False),
+    sa.Column("excerpt", sa.String(80), nullable=False),
+)
+sa.Index("ix_guard_events_occurred_at", guard_events.c.occurred_at)
 sa.Index(
     "uq_sessions_demo_request",
     game_sessions.c.client_request_id,

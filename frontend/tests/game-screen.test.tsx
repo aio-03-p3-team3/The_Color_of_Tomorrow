@@ -341,7 +341,12 @@ it('asks the player to name the app and fills the name in later lines', async ()
     />,
   );
   expect(screen.getByRole('button', { name: '다음 대사' })).toHaveProperty('disabled', true);
-  const input = screen.getByLabelText('앱 이름');
+  expect(
+    screen.getByText(/2인 프로젝트 과제는 종이 명단을 대신할 러닝 모임 신청 앱이에요/, {
+      selector: '.name-input__prompt',
+    }),
+  ).toBeTruthy();
+  const input = screen.getByLabelText('러닝 모임 신청 앱 이름');
   fireEvent.change(input, { target: { value: '모여라' } });
   fireEvent.submit(input);
   await waitFor(() => expect(actions.saveGivenName).toHaveBeenCalledWith('app_name', '모여라'));
@@ -349,7 +354,7 @@ it('asks the player to name the app and fills the name in later lines', async ()
   expect(await screen.findByText(/‘모여라’/)).toBeTruthy();
 });
 
-it('keeps the last spoken line in the box and shows the question only over the choices', async () => {
+it('shows the choice question without repeating the preceding spoken line', async () => {
   const actions = {
     advance: vi.fn(async () =>
       beat(
@@ -368,20 +373,22 @@ it('keeps the last spoken line in the box and shows the question only over the c
     <GameScreen
       animateText={false}
       initialPlayerName="하준"
-      initialView={beat(1, { text: '그렇게 뛰면 세 바퀴 못 가요.', speaker_id: 'heroine_c' })}
+      initialView={beat(1, {
+        text: '오래 못 간다니, 제 페이스가 그렇게 티 나나요? 그래도 조금 더 달려볼게요.',
+        speaker_id: 'player',
+      })}
       actions={actions}
       onReturn={() => {}}
     />,
   );
   fireEvent.click(screen.getByRole('button', { name: '다음 대사' }));
   await screen.findByRole('button', { name: '내기를 건다.' });
-  expect(screen.getByText('달리가 페이스를 지적한다. 어떻게 받아칠까?').className).toBe(
-    'game-choices__question',
-  );
-  expect(screen.getAllByText('그렇게 뛰면 세 바퀴 못 가요.').length).toBeGreaterThan(0);
+  const box = screen.getAllByRole('status')[0];
+  expect(box.textContent).toContain('달리가 페이스를 지적한다. 어떻게 받아칠까?');
+  expect(box.textContent).not.toContain('오래 못 간다니');
 });
 
-it('does not page through the narration again when the choices appear', async () => {
+it('replaces the preceding narration with the choice question', async () => {
   const actions = {
     advance: vi.fn(async () =>
       beat(
@@ -411,7 +418,7 @@ it('does not page through the narration again when the choices appear', async ()
   expect(screen.getAllByRole('status')[0].textContent).toBe('오늘 저녁은 한 사람과 보낼 수 있다.');
   next();
   await screen.findByRole('button', { name: '서윤과 보낸다.' });
-  expect(screen.getAllByRole('status')[0].textContent).toBe('오늘 저녁은 한 사람과 보낼 수 있다.');
+  expect(screen.getAllByRole('status')[0].textContent).toBe('누구와 시간을 보낼까?');
 });
 
 it('shows a short date card only when the day changes, and Space skips it', async () => {
@@ -443,4 +450,101 @@ it('shows a short date card only when the day changes, and Space skips it', asyn
   fireEvent.keyDown(window, { key: ' ' });
   await waitFor(() => expect(screen.queryByText('12월 5일 (토)')).toBeNull());
   expect(actions.advance).toHaveBeenCalledTimes(2);
+});
+
+it('shows the waiting notice only when the server is slow', async () => {
+  let answer: (view: SessionView) => void = () => {};
+  const actions = {
+    advance: vi
+      .fn()
+      .mockResolvedValueOnce(beat(2, { text: '바로 온 대사.' }))
+      .mockImplementationOnce(
+        () =>
+          new Promise<SessionView>((resolve) => {
+            answer = resolve;
+          }),
+      ),
+    choose: vi.fn(),
+    saveName: vi.fn(),
+    save: vi.fn(),
+    chat: vi.fn(),
+  };
+  render(
+    <GameScreen
+      animateText={false}
+      initialPlayerName="하준"
+      initialView={beat(1, { text: '첫 장면.' })}
+      actions={actions}
+      onReturn={() => {}}
+    />,
+  );
+  const next = () => fireEvent.click(screen.getByRole('button', { name: '다음 대사' }));
+  next();
+  await screen.findByText('바로 온 대사.', { selector: '[role="status"]' });
+  expect(screen.queryByText('장면을 준비하고 있어요…')).toBeNull();
+  next();
+  expect(screen.queryByText('장면을 준비하고 있어요…')).toBeNull();
+  expect(await screen.findByText('장면을 준비하고 있어요…', {}, { timeout: 2000 })).toBeTruthy();
+  answer(beat(3, { text: '늦게 온 대사.' }));
+  await waitFor(() => expect(screen.queryByText('장면을 준비하고 있어요…')).toBeNull());
+});
+
+it('does not show the chosen line twice when the next turn comes without a reply', async () => {
+  const line = '느린 게 아니라 벌써 네 바퀴째예요. 내기라도 걸어보실래요?';
+  const actions = {
+    advance: vi.fn(),
+    choose: vi.fn(async () =>
+      beat(
+        3,
+        { text: '무엇을 걸까?' },
+        { choices: [{ id: 'b', label: '저녁을 건다.', line: '진 사람이 저녁 사요.' }] },
+        'awaiting_choice',
+      ),
+    ),
+    saveName: vi.fn(),
+    save: vi.fn(),
+    chat: vi.fn(),
+  };
+  render(
+    <GameScreen
+      animateText={false}
+      initialPlayerName="하준"
+      initialView={beat(
+        2,
+        { text: '어떻게 받아칠까?' },
+        { choices: [{ id: 'a', label: '내기를 건다.', line }] },
+        'awaiting_choice',
+      )}
+      actions={actions}
+      onReturn={() => {}}
+    />,
+  );
+  fireEvent.click(screen.getByRole('button', { name: '내기를 건다.' }));
+  // The next options come straight under the line, without another press or a second typing.
+  expect(await screen.findByRole('button', { name: '저녁을 건다.' })).toBeTruthy();
+  expect(screen.getAllByText(line).length).toBeGreaterThan(0);
+  expect(actions.advance).not.toHaveBeenCalled();
+});
+
+it('ends on the last line without a separate result card', () => {
+  const view = {
+    ...beat(9, { text: '달리는 고개를 저었다.' }, {}, 'ended'),
+    ending: { outcome: 'rejected', target_id: 'heroine_c' },
+  } as SessionView;
+  render(
+    <GameScreen
+      animateText={false}
+      initialPlayerName="하준"
+      initialView={view}
+      actions={{
+        advance: vi.fn(),
+        choose: vi.fn(),
+        saveName: vi.fn(),
+        save: vi.fn(),
+        chat: vi.fn(),
+      }}
+      onReturn={() => {}}
+    />,
+  );
+  expect(screen.queryByText(/고백 실패/)).toBeNull();
 });

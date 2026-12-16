@@ -31,6 +31,10 @@ class ScenePlanInput(ContentModel):
     # The scene's background and every registered background the story may use.
     background_id: Name | None = None
     backgrounds: list[Name] = Field(default_factory=list)
+    # Places to choose from (background id -> place name) when the scene's place is open.
+    venues: dict[Name, str] = Field(default_factory=dict)
+    # Names the player gave things ({앱이름} -> 오빠달려): write the placeholder, never the name.
+    given_names: dict[str, str] = Field(default_factory=dict)
     # The last confirmed lines of the play so far, oldest first (from the game record).
     recap: list[AgentText] = Field(default_factory=list)
     # The record's report on each heroine, built from the game record without a model call.
@@ -87,6 +91,8 @@ class DialogueBlockInput(ContentModel):
     recent_events: list[KnownEvent]
     choice_id: Name | None = None
     recap: list[AgentText] = Field(default_factory=list)
+    # Names the player gave things ({앱이름} -> 오빠달려): write the placeholder, never the name.
+    given_names: dict[str, str] = Field(default_factory=dict)
 
 
 class DialogueBlockProposal(ContentModel):
@@ -121,6 +127,8 @@ class SceneDraftInput(ContentModel):
     published_decision: "DecisionProposal | None" = None
     player_input: Literal["choice", "chat", "director"] = "choice"
     recap: list[AgentText] = Field(default_factory=list)
+    # Places to choose from (background id -> place name) when the scene's place is open.
+    venues: dict[Name, str] = Field(default_factory=dict)
 
 
 class DecisionProposal(ContentModel):
@@ -183,6 +191,12 @@ class ActorInput(ContentModel):
     recent_events: list[KnownEvent]
     memories: list[KnownEvent]
     allowed_expressions: list[Name] = Field(default_factory=list)
+    # What the player has read just before (narration included), so it is not told again.
+    recap: list[AgentText] = Field(default_factory=list)
+    # Names the player gave things ({앱이름} -> 오빠달려): write the placeholder, never the name.
+    given_names: dict[str, str] = Field(default_factory=dict)
+    # Set while the heroine's affection is below zero: how she shows she is upset.
+    mood: AgentText | None = None
 
 
 class ActorProposal(ContentModel):
@@ -282,6 +296,8 @@ class StagingInput(ContentModel):
     expressions: dict[Name, list[Name]]
     # Outfits staging may pick per character: candidates for this place, or the one kept today.
     outfits: dict[Name, list[Name]] = Field(default_factory=dict)
+    # Description tags per outfit (정장, 캐주얼, 데이트, 운동 ...), to match place and time.
+    outfit_tags: dict[Name, dict[Name, list[str]]] = Field(default_factory=dict)
 
 
 class StagingProposal(ContentModel):
