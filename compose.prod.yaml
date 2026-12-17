@@ -32,11 +32,15 @@ services:
       INSTANCE_NAME: api-2
     labels:
       autoheal: "true"
+    # Start after api is healthy: both set up the LangGraph checkpointer tables on first boot,
+    # and doing it at the same time deadlocks in Postgres.
     depends_on:
       db:
         condition: service_healthy
       migrate:
         condition: service_completed_successfully
+      api:
+        condition: service_healthy
 
   frontend:
     build:
