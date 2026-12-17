@@ -30,3 +30,6 @@
 | [에셋 관리 가이드](docs/ASSET_MANAGEMENT.md) | 에셋 디렉터리와 등록·사용 규칙 |
 | [에셋 라이선스](docs/ASSET_LICENSES.md) | 저장소에서 사용하는 에셋의 출처와 라이선스 |
 | [배포 계획](docs/deploy.md) | 기존 배포 계획 문서 |
+| [멀티 에이전트 아키텍처 설계서](docs/reports/architecture.md) | 제출 산출물: 에이전트 역할·작업 전달·구조 선택 이유 |
+| [배포 및 장애 복구 보고서](docs/reports/deployment-recovery.md) | 제출 산출물: 배포 구성, 장애 감지·복구, 시험 결과 |
+| [파이프라인 구현 결과 보고서](docs/reports/pipeline.md) | 제출 산출물: CI/CD 흐름, 검사 기준, 알림 |
