@@ -16,7 +16,7 @@ flowchart LR
     C --> F[Nginx: 정적 화면·API 프록시]
     F -->|IP 해시 / 장애 우회| A1[FastAPI api]
     F -->|IP 해시 / 장애 우회| A2[FastAPI api2]
-    A1 --> DB[(PostgreSQL + pgvector)]
+    A1 --> DB[(PostgreSQL)]
     A2 --> DB
     H[autoheal] -->|unhealthy 재시작| F
     H --> A1
@@ -30,7 +30,7 @@ flowchart LR
 | Nginx 프런트엔드 | 빌드된 React 화면 제공, `/api/`를 두 API에 전달 | `/healthz` 검사, 실패한 업스트림 재시도, 동적 Docker DNS 재해석 |
 | `api` / `api2` | 같은 FastAPI 이미지 2개, 영속 상태는 공유 DB | `/api/health` 검사. 첫 API가 healthy된 뒤 두 번째 API 시작 |
 | `migrate` | API 이미지로 Alembic `upgrade head`를 먼저 실행 | DB가 healthy일 때 실행, 성공해야 API 시작 |
-| PostgreSQL | `pgvector/pgvector:pg17`, `postgres_data` 이름 붙은 볼륨 | `pg_isready`, 컨테이너 종료 시 재시작, 볼륨에 데이터 보존 |
+| PostgreSQL | 데이터베이스와 `postgres_data` 이름 붙은 볼륨 | `pg_isready`, 컨테이너 종료 시 재시작, 볼륨에 데이터 보존 |
 | `autoheal` | 10초 주기로 라벨이 있는 unhealthy 컨테이너 감시 | Docker 소켓을 통해 대상 컨테이너 재시작 |
 
 Compose 설정은 [`compose.yaml`](compose.yaml)과 [`compose.prod.yaml`](compose.prod.yaml)을 합쳐 사용한다. 공개 진입점은 Caddy이며 프런트엔드·API·DB는 Compose 내부 네트워크로 연결한다. Nginx는 클라이언트 IP를 기준으로 API를 선택해 프로세스 메모리에 있는 선행 생성 결과를 재활용하기 쉽게 하고, 502/503/504 또는 연결 오류가 나면 다른 API로 재시도한다.
@@ -58,7 +58,6 @@ EC2에서 새 릴리스의 `compose up`이나 **서버 내부** HTTPS 상태 확
 | 모델 호출 일시 장애 | 시간 초과, 연결 오류, 429, 서버 오류 | 호출별 최대 2회 추가 재시도. 기본 간격 0.5초·1초 |
 | 생성 장면 지연 | 플레이어가 기다리는 단계가 기본 30초를 넘김 | 긴급 호출 막간극으로 이야기 흐름을 이어 주고 다음 위치에서 다시 시도 |
 | 막간극 이후 재시도 | 다음 장면도 준비되지 않음 | `503 SCENE_DELAYED`와 `escalated` 이벤트로 운영자 확인 지점을 명시 |
-| 기억 검색 예외 | 임베딩·벡터 조회 오류 | 최근 관찰을 활용해 대화 진행 |
 | 유휴 DB 연결 단절 | SQLAlchemy `pool_pre_ping`, 체크포인트 풀의 연결 검사 | 사용 전 연결을 확인해 새 연결 사용 |
 | API 인스턴스 상태 저하 | API healthcheck, Nginx 업스트림 오류 | 다른 API로 요청을 전달하고 autoheal이 컨테이너 재시작 |
 | 배포 중 서비스 상태 저하 | Compose `--wait`와 서버 내부 HTTPS 검사 | 직전 릴리스 Compose 구성 재기동 |

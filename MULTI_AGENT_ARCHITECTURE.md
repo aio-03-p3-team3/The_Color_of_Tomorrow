@@ -15,7 +15,7 @@ The Color of Tomorrow는 12월의 이야기 속에서 플레이어의 선택과 
 | 목표 | 구현 방식 | 코드 근거 |
 | --- | --- | --- |
 | 이야기 일관성 | 게시 시나리오가 필수 사건·순서·턴 한도를 제공하고, 생성 제안을 서버가 검증 | [`scene_graph.py`](backend/app/agents/scene_graph.py), [`scene_state.py`](backend/app/agents/scene_state.py) |
-| 인물별 지식 분리 | 사건의 관찰자를 저장하고 세션·캐릭터 범위에서 기억 검색 | [`history.py`](backend/app/history.py), [`memory.py`](backend/app/memory.py) |
+| 인물별 지식 분리 | 사건의 관찰자를 기록하고 캐릭터별로 알고 있는 사실을 구분 | [`history.py`](backend/app/history.py) |
 | 입력에 따른 반응 | 선택지 또는 자유 입력 뒤 반응 블록 생성, 분석 결과를 관계 상태에 반영 | [`dialogue_block.py`](backend/app/agents/dialogue_block.py), [`affection.py`](backend/app/affection.py) |
 | 긴 대기와 중복 처리 완화 | 다음 장면 사전 생성, 작업 영수증 저장, 요청별 실행 키, 30초 전경 대기 제한 | [`generation.py`](backend/app/generation.py) |
 | 관찰 가능성 | 역할별 호출 시간·상태, 복구 이벤트, 가드레일 차단을 운영 화면에 집계 | [`agent_monitor.py`](backend/app/agent_monitor.py), [`ops.py`](backend/app/api/ops.py) |
@@ -35,7 +35,7 @@ flowchart LR
     A --> V[서버 검증 / 사건 확정]
     V --> N[분석: 선택의 관계 영향]
     N --> E
-    V --> M[관찰자별 기억 / 벡터 검색]
+    V --> M[사건 기록 / 관찰자별 기억]
     M --> A
     E <--> DB[(PostgreSQL: 세션·사건·기억·체크포인트)]
     E --> U
@@ -53,7 +53,6 @@ flowchart LR
 | 대화 블록 작가 | 차례 목표, 등장인물 말투, 남은 대사 수 | 화자 순서가 있는 짧은 대본과 사건 체크리스트 | 참여자·화자·턴 예산·목표 사건을 검증. 유효하지 않은 대본은 재작성 또는 Actor 개별 생성으로 전환 |
 | 캐릭터 Actor | 해당 인물의 페르소나·감정·호감도, 직접 관찰한 사건과 기억, 확인된 대본 한 줄 | 대사·표정·감정 변화 | 등록 표정과 화자, 문장 규칙, 내부 정보 노출 여부를 검증. 대본에서 이탈하면 확인된 대본을 유지 |
 | 선택 분석(Analysis) | 확정된 선택과 반응 대사, 근거 사건 ID | 인물별 관계 변화·이유·기억 중요도 | 실제 관찰한 인물과 확정 사건만 근거로 인정. 일반 생성 장면의 변화는 ±2 이내, 총점은 -2~10 |
-| 기억 검색(Memory) | 세션 ID, 인물 ID, 현재 장면 문맥 | 인물에게 허용된 기억 최대 3개 | 관찰자와 세션으로 먼저 제한한 뒤 유사도 검색. 검색 실패는 장면을 중단시키지 않음 |
 
 역할별 제안은 [`schemas.py`](backend/app/agents/schemas.py)의 Pydantic 모델로 구조화한다. 외부 모델 호출은 [`model.py`](backend/app/agents/model.py)의 `ProposalModel` 경계 뒤에 두어 실제 모델과 테스트용 대역을 같은 게임 규칙으로 검증한다. 계획·초안 요청에는 별도의 추론 수준과 시간 제한을 적용하고, 짧은 대사·연출 요청과 구분한다.
 
@@ -79,7 +78,7 @@ flowchart LR
 
 ### 5.2 인물별 기억과 접근 제한
 
-사건은 `game_events`, 누가 그 사건을 봤는지는 `event_observers`, 오래 남길 사실은 `character_memories`, 검색용 벡터는 `memory_embeddings`로 분리된다. Actor는 **자기 세션에서 자기 인물이 관찰한 사건**만 검색한다. 중요한 선택과 반응은 중요도 조건을 충족할 때 기억으로 남기며, 벡터는 필요할 때 생성한다. 검색 실패 시 최근 관찰을 이용해 대화를 계속한다. 이 구조는 캐릭터가 보지 못한 장면을 갑자기 알고 말하는 문제를 줄인다.
+사건은 `game_events`, 누가 그 사건을 봤는지는 `event_observers`, 오래 남길 사실은 `character_memories`에 기록한다. Actor에게는 해당 캐릭터가 관찰한 최근 사건을 전달한다. 중요한 선택과 반응은 출처 사건과 함께 기억으로 남는다. 이 구조는 캐릭터가 보지 못한 장면을 갑자기 알고 말하는 문제를 줄인다.
 
 감독이 다음 장면을 계획할 때는 히로인별 현재 호감 단계, 만난 횟수, 기억, 최근 분석 이유와 중요한 불편 사건을 요약한 기록 보고서를 받는다. 최근 대화만으로는 놓치기 쉬운 관계의 누적 변화를 계획 단계에 되돌려 주는 장치다.
 
@@ -110,5 +109,5 @@ flowchart LR
 | 대본, Actor, 발화 검증 | [`backend/app/agents/dialogue_block.py`](backend/app/agents/dialogue_block.py) |
 | 요청·응답 계약 | [`backend/app/agents/schemas.py`](backend/app/agents/schemas.py) |
 | 체크포인트·선행 생성·중복 결과 재사용 | [`backend/app/generation.py`](backend/app/generation.py) |
-| 사건·관찰자·기억 | [`backend/app/history.py`](backend/app/history.py), [`backend/app/memory.py`](backend/app/memory.py) |
+| 사건·관찰자·기억 기록 | [`backend/app/history.py`](backend/app/history.py) |
 | 게임 규칙·가드레일·운영 화면 | [`backend/app/affection.py`](backend/app/affection.py), [`backend/app/guard.py`](backend/app/guard.py), [`frontend/src/features/ops/OpsScreen.tsx`](frontend/src/features/ops/OpsScreen.tsx) |
