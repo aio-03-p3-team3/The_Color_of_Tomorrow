@@ -23,15 +23,18 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
       EC2_HOST: ${{ secrets.EC2_HOST }}
       EC2_USER: ${{ secrets.EC2_USER }}
       BASE_DIR: color-of-tomorrow
     steps:
-      - name: Check out the tested commit
-        uses: actions/checkout@v4
+      # checkout@v7 + branch name: this repo uses SHA-256 object IDs, which checkout@v4 can't fetch by hash.
+      - name: Check out the tested branch
+        uses: actions/checkout@v7
         with:
-          ref: ${{ env.SHA }}
+          ref: ${{ github.event.workflow_run.head_branch || github.ref_name }}
+
+      - name: Use the checked-out commit
+        run: echo "SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
 
       - name: Set up SSH
         env:
