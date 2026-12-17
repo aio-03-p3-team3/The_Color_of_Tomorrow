@@ -9,10 +9,10 @@ from dataclasses import dataclass, field
 from datetime import date
 from uuid import UUID, uuid4, uuid5
 
-import psycopg
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.checkpoint.postgres import PostgresSaver
 from psycopg.rows import dict_row
+from psycopg_pool import ConnectionPool
 from sqlalchemy import URL, Row, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
@@ -84,21 +84,31 @@ def configured_graph(settings: Settings, database: URL) -> Iterator[GeneratedSce
         )
         return
     dsn = database.set(drivername="postgresql").render_as_string(hide_password=False)
-    with psycopg.connect(
+    # A pool, not one long-lived connection: each checkpoint call borrows a connection that is
+    # checked first, so a connection the database dropped (restart, idle cut) is replaced
+    # instead of failing every scene with "the connection is closed".
+    with ConnectionPool(
         dsn,
-        autocommit=True,
-        prepare_threshold=0,
-        row_factory=dict_row,
-        options="-c search_path=game",
-    ) as connection:
-        saver = PostgresSaver(connection)
-        connection.execute("SELECT pg_advisory_lock(581237442911)")
-        try:
-            saver.setup()
-        finally:
-            connection.execute("SELECT pg_advisory_unlock(581237442911)")
+        min_size=1,
+        max_size=4,
+        open=True,
+        check=ConnectionPool.check_connection,
+        max_idle=300,
+        kwargs={
+            "autocommit": True,
+            "prepare_threshold": 0,
+            "row_factory": dict_row,
+            "options": "-c search_path=game",
+        },
+    ) as pool:
+        with pool.connection() as connection:
+            connection.execute("SELECT pg_advisory_lock(581237442911)")
+            try:
+                PostgresSaver(connection).setup()
+            finally:
+                connection.execute("SELECT pg_advisory_unlock(581237442911)")
         yield GeneratedSceneGraph(
-            model, checkpointer=saver, relationship_policy=generated_relationship
+            model, checkpointer=PostgresSaver(pool), relationship_policy=generated_relationship
         )
 
 
