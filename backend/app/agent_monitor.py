@@ -20,6 +20,7 @@ INPUT_SUMMARIES = {
     "draft_scene": "장면 계획과 에셋 목록",
     "stage_scene": "감독 지시서와 등록된 배경·표정 목록",
     "plan_block": "장면 진행과 남은 턴",
+    "write_script": "차례 목표, 등장인물 말투, 남은 턴",
     "write_utterance": "캐릭터 상태와 접근 가능한 사건",
     "analyze_choice": "확정 선택과 반응 블록",
     "embed_query": "현재 장면의 기억 검색 문맥",
