@@ -1,0 +1,53 @@
+# Production on EC2: docker compose -f compose.yaml -f compose.prod.yaml --env-file .env up -d --build
+# nginx (port 80) serves the game and load-balances /api across api and api2.
+services:
+  migrate:
+    extends:
+      file: compose.yaml
+      service: api
+    command: ["uv", "run", "--no-sync", "alembic", "upgrade", "head"]
+    restart: "no"
+    healthcheck:
+      disable: true
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    environment:
+      INSTANCE_NAME: api-1
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+  api2:
+    extends:
+      file: compose.yaml
+      service: api
+    environment:
+      INSTANCE_NAME: api-2
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+  frontend:
+    build:
+      context: ./frontend
+      target: production
+    ports:
+      - "80:80"
+    depends_on:
+      api:
+        condition: service_healthy
+      api2:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
