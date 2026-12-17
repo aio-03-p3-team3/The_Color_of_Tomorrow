@@ -46,8 +46,9 @@ services:
     build:
       context: ./frontend
       target: production
-    ports:
-      - "80:80"
+    # Not published: caddy (80/443) is the only way in.
+    expose:
+      - "80"
     labels:
       autoheal: "true"
     depends_on:
@@ -62,6 +63,30 @@ services:
       retries: 5
       start_period: 5s
 
+  caddy:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    environment:
+      SITE_DOMAIN: ${SITE_DOMAIN:-otaku-love.duckdns.org}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      frontend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:2019/config/"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    labels:
+      autoheal: "true"
+
   # Container recovery: restart: unless-stopped brings back a container that exits;
   # autoheal restarts one that is still running but has turned unhealthy (healthcheck failing).
   autoheal:
@@ -73,3 +98,7 @@ services:
       AUTOHEAL_START_PERIOD: "60"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
+
+volumes:
+  caddy_data:
+  caddy_config:

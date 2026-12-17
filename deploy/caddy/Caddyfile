@@ -1,0 +1,6 @@
+# HTTPS edge: gets and renews a Let's Encrypt certificate automatically,
+# redirects http -> https, and hands everything to the nginx container.
+{$SITE_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy frontend:80
+}

@@ -26,6 +26,7 @@ jobs:
       EC2_HOST: ${{ secrets.EC2_HOST }}
       EC2_USER: ${{ secrets.EC2_USER }}
       BASE_DIR: color-of-tomorrow
+      SITE_DOMAIN: ${{ vars.SITE_DOMAIN || 'otaku-love.duckdns.org' }}
     steps:
       # checkout@v7 + branch name: this repo uses SHA-256 object IDs, which checkout@v4 can't fetch by hash.
       - name: Check out the tested branch
@@ -57,12 +58,12 @@ jobs:
           echo "RELEASE=$release" >> "$GITHUB_ENV"
 
       - name: Build, start and health-check (rolls back on failure)
-        run: $SSH "BASE_DIR=\$HOME/$BASE_DIR bash \$HOME/$RELEASE/deploy/ec2/deploy.sh \$HOME/$RELEASE"
+        run: $SSH "SITE_DOMAIN=$SITE_DOMAIN BASE_DIR=\$HOME/$BASE_DIR bash \$HOME/$RELEASE/deploy/ec2/deploy.sh \$HOME/$RELEASE"
 
       - name: Health check from outside
         run: |
           for i in $(seq 1 20); do
-            if curl -fsS "http://$EC2_HOST/api/health"; then echo; exit 0; fi
+            if curl -fsS "https://$SITE_DOMAIN/api/health"; then echo; exit 0; fi
             sleep 6
           done
           exit 1

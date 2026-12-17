@@ -8,14 +8,18 @@ RELEASE_DIR="$1"
 PROJECT="${COMPOSE_PROJECT:-color-prod}"
 ENV_FILE="$BASE_DIR/.env"
 WAIT_SECONDS="${WAIT_SECONDS:-300}"
+SITE_DOMAIN="${SITE_DOMAIN:-otaku-love.duckdns.org}"
 
 compose() {
   docker compose -p "$PROJECT" --env-file "$ENV_FILE" -f compose.yaml -f compose.prod.yaml "$@"
 }
 
 healthy() {
-  for _ in $(seq 1 30); do
-    if curl -fsS http://127.0.0.1/api/health >/dev/null; then return 0; fi
+  for _ in $(seq 1 40); do
+    # Through caddy over HTTPS on this host (the first certificate can take a few seconds).
+    if curl -fsS --resolve "$SITE_DOMAIN:443:127.0.0.1" "https://$SITE_DOMAIN/api/health" >/dev/null; then
+      return 0
+    fi
     sleep 3
   done
   return 1
